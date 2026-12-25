@@ -89,7 +89,7 @@ export function makeStage(paint, { px, slots }) {
       words.loose(new Float32Array(put));
       return t => t < from ? null : [dir[0], dir[1], -half - .8 + clamp(stroke((t - from) / seconds), 0, 1.2) * (2 * half + 1.6), 1.1];
     },
-    draw(t, { cam, dawn = 0, look = null, lampAt = null, pulse = null, chalk, ledge = null, diya = null, own = null, bird = null, sweep = null, motes = 70, live = null, stream = true, bowls = [], foot = null, into = null } = {}) {
+    draw(t, { cam, dawn = 0, look = null, lampAt = null, pulse = null, chalk, ledge = null, diya = null, own = null, bird = null, sweep = null, motes = 70, live = null, stream = true, bowls = [], foot = null, into = null, growing = null } = {}) {          // growing: whether any line is being drawn now. Whoever says it lets the painter save work on what stands still
       if (t < last - .001) for (const w of queue) w.put = false; last = t;
       for (const w of queue) if (!w.put && t > w.come - .7 && t < w.go + 1.4) { w.put = true; words.put({ ...w, right: [Math.cos(cam.roll || 0), Math.sin(cam.roll || 0)] }); } else if (t >= w.go + 1.4) w.put = true;
       const { step } = plan.shape, strands = [], going = live && !live.ended ? live : null, falling = [];
@@ -98,7 +98,7 @@ export function makeStage(paint, { px, slots }) {
       if (stream && going) falling.push({ ...air, first: going.first + going.dir * Math.max(0, going.drawn - 44), dir: going.dir, count: Math.min(44, going.drawn) });
       else if (stream) for (const p of plan.parts) if (p.start <= t + .45 && t < p.end + .4) { const k = Math.max(0, Math.floor(p.far(t) / step) - 3); falling.push({ ...air, first: p.first + p.dir * k, dir: p.dir, count: Math.min(p.count - k, 50) }); }
       const spot = plan.shape.at(going ? going.hand : plan.hand(t)), L = look || lightAt(dawn, ...(lampAt || [spot.x, spot.y]), cam.span);
-      paint.draw({ time: t, cam, look: L, strands, dots, pulse: pulse && [(pulse[0] / step % plan.shape.n + plan.shape.n) % plan.shape.n, pulse[1] / step, pulse[2], 0], chalk, ledge, diya, own, bird, sweep, motes, pour: falling, bowls, foot, into, flying: t < words.until });
+      paint.draw({ time: t, cam, look: L, strands, dots, pulse: pulse && [(pulse[0] / step % plan.shape.n + plan.shape.n) % plan.shape.n, pulse[1] / step, pulse[2], 0], chalk, ledge, diya, own, bird, sweep, motes, pour: falling, bowls, foot, into, growing, flying: t < words.until });
     },
   };
   return stage;

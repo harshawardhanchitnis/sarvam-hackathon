@@ -47,6 +47,7 @@ h1 span { transition: opacity .7s .8s }
 #sound .go, #sound.on .halt { display: none } #sound.on .go { display: inline }
 :focus-visible { outline: 3px solid var(--turmeric); outline-offset: 4px }
 #bowl:focus-visible { outline-offset: 10px } .side:focus-visible { outline: 0 } .side:focus-visible i { outline: 3px solid var(--turmeric); outline-offset: 5px }
+#hold { transition: bottom .2s } .busy #hold { bottom: calc(100% + 38 * var(--u)) }          /* out of the ring of light, which grows with the voice */
 .busy .side { pointer-events: none } .busy .side span { opacity: .3 }
 .side span { transition: opacity .3s }
 #listen[hidden] { display: grid; visibility: hidden }
