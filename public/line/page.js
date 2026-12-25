@@ -22,7 +22,7 @@ const say = (el, text, small) => { el.textContent = text || ''; if (small) { con
 const tell = (text, small) => { say($('said'), text, small); $('status').textContent = [text, small].filter(Boolean).join(' '); };
 
 let stage, shape, plan, voices = [], closed = false, clock = 0, last = 0, slave = null, mode = 'open', light = 0, day = 0, sunrise = false;
-let cam = null, home = null, rest = 0, ledge = 0, full = 1, press = 0, loud = 0, pulse = null, diya = null;
+let cam = null, home = null, plain = null, rest = 0, ledge = 0, full = 1, press = 0, loud = 0, pulse = null, diya = null;
 let broom = null, stopping = false, skip = false, ctx = null, voice = null, mic = null, keep = true, live = null, before = [], ends = { a: 0, b: 0 }, tilt = 0, busy = false, zero = 0, began = 0, tapped = false, source = null, current = null;
 
 // ---------- where everything is ----------
@@ -35,7 +35,7 @@ function put(bowl, el) { const b = el.getBoundingClientRect(); bowl.x = (b.left 
 function measureUp() {
   const H = innerHeight, W = innerWidth, said = getComputedStyle($('said')), text = parseFloat(said.minHeight) || 0; stage.paint.resize(W * sharp, H * sharp);
   rest = wide() ? W * .42 : H - parseFloat(said.bottom) - text - Math.max(18, text * .46); ledge ||= rest;
-  home = stage.whole(shape, wide() ? { left: .455, right: .985, top: .045, bottom: .955 } : { left: .03, right: .97, top: ($('ask').getBoundingClientRect().bottom + 12) / H, bottom: (rest - 12) / H }); home.tilt = .15; cam ||= { ...home };
+  home = stage.whole(shape, wide() ? { left: .455, right: .985, top: .045, bottom: .955 } : { left: .03, right: .97, top: ($('ask').getBoundingClientRect().bottom + 12) / H, bottom: (rest - 12) / H }); home.tilt = .15; home.top = ($('ask').getBoundingClientRect().bottom + 12) / H; plain = { ...home, tilt: 0 }; cam ||= { ...home };
   diya = { ...stage.beside(shape, { room: 1.7 }), size: clamp(shape.radius * .44, 2.8, 4.4), turn: -.35, on: diya?.on || 0 };
   put(flour, $('bowl')); for (const k in cups) put(cups[k], $(k).querySelector('i'));
 }
@@ -54,7 +54,7 @@ async function title(at) {
 function write(text, r, at, stay) {
   const span = document.querySelector('h1 span'), g = title.g ||= document.createElement('canvas').getContext('2d'), size = parseFloat(getComputedStyle(span).fontSize);
   g.font = `800 ${size}px ${FONT}`; const m = g.measureText('क'), y = r.top + (r.height - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent - m.actualBoundingBoxAscent, widest = (wide() ? innerWidth * .34 : innerWidth - 32) / (measure(text, .95, 0) * size), k = Math.min(1, widest), w = measure(text, .95, 0) * size * k;
-  const x = wide() ? r.left + w / 2 : innerWidth / 2, [fx, fy] = stage.paint.toFloor(home, x * sharp, y * sharp), unit = home.span / innerWidth; stage.paint.setVoice(TITLE, '#fff6e6', 1.9);
+  const x = wide() ? r.left + w / 2 : innerWidth / 2, [fx, fy] = stage.paint.toFloor(plain, x * sharp, y * sharp), unit = home.span / innerWidth; stage.paint.setVoice(TITLE, '#fff6e6', 1.9);
   return stage.words.put({ text, x: fx, y: fy, em: size * k * unit, voice: TITLE, come: at, go: at + stay, loud: .95, rush: 3.2 });
 }
 // On a phone the question lies where the camera will go. So the wind takes it when the camera leaves, and it is poured again afterwards.
@@ -90,7 +90,7 @@ function aim() {
   if (mode === 'ready') { const e = nextEnd(shape, ends.a, ends.b), p = shape.at(e.from + e.dir * 1.5); return [at(p.x, p.y, Math.min(close * 1.5, home.span * .8), .24), 1.3]; }
   if (mode === 'play' && current) return [current.view, 1.9];
   if (mode === 'listen' && !broom) { const [x, y, r] = follow(plan, clock, .6), out = ease((clock - plan.end + .4) / 2.4); return [out > .02 ? home : at(x, y, close * 1.12, .34, r), out > .02 ? 1.0 : 3.2]; }
-  return [home, 1.5];
+  const up = wide() ? 0 : rest - edge(); if (up > 6) { const top = home.top, at = stage.whole(shape, { left: .03, right: .97, top, bottom: (rest - up - 12) / innerHeight }); return [{ ...at, tilt: home.tilt }, 1.5]; } return [home, 1.5];
 }
 // The view that holds one whole stretch, words and all, on the part of the ground that can be seen.
 function around(on, length, roll, tilt) {
@@ -103,9 +103,14 @@ function move(dt) { const [to, k] = aim(), q = calm ? 1 : 1 - Math.exp(-dt * k *
 // ---------- one picture ----------
 const near = (dt, k) => 1 - Math.exp(-dt * k), lamp = { x: 0, y: 0 };
 function frame(now) {
-  requestAnimationFrame(frame); const real = Math.min(.1, (now - last) / 1000 || 0), dt = Math.min(.05, real); last = now; if (document.hidden) return;
-  if (slave) clock = Math.max(clock, slave()); else clock += dt;
+  requestAnimationFrame(frame); const real = Math.min(.1, (now - last) / 1000 || 0); last = now; if (document.hidden) return; step(Math.min(.05, real));
   frames++; slow += real; if (frames === 45) { const each = slow / frames; if (each > .0215 && sharp > .8 && mode !== 'open') { sharp = Math.max(.8, sharp - .3); measureUp(); } frames = 0; slow = 0; }          // a slower phone gets a slightly softer floor
+  const still = mode === 'home' && !pulse && clock > stage.words.until && Math.abs(cam.span - home.span) < .01; skip = still && !skip; if (skip) return;          // at rest, every other picture is enough
+  stage.draw(clock, { cam, own: plain, dawn: day, lampAt: [lamp.x, lamp.y], live, stream: !calm, pulse: pulse && [pulse.d, pulse.w, pulse.k], sweep: broom?.(clock), bowls, ledge: { way: wide() ? [-1, 0] : [0, 1], at: (wide() ? -ledge : ledge) * sharp, unit: 2 / flour.r }, diya });
+}
+// Everything that moves, a little further on.
+function step(dt) {
+  if (slave) clock = Math.max(clock, slave()); else clock += dt;
   const heard = mic ? ear(mic.level(), dt) : 0;          // listens even at rest, to know how noisy the room is
   if (mode === 'speak' && live) { loud += ((source === mic ? heard : source ? source.level() : 0) - loud) * .8; live.hear(loud, clock); full = clamp(1 - (clock - began) / BREATH); if (clock - began >= BREATH) finish(); } else { loud *= .8; if (mode !== 'wait') full += (1 - full) * near(dt, 2.2); }
   press += ((mode === 'speak' ? 1 : 0) - press) * near(dt, 12); light += (1 - light) * near(dt, 1.6); day += ((sunrise ? 1 : closed ? .8 : .05 + .62 * grown() ** 1.25) - day) * near(dt, sunrise ? .5 : 1.4); ledge += (edge() - ledge) * near(dt, 5); diya.on = calm ? 1 : ease((clock - .15) / .7); idle(); move(dt);
@@ -114,8 +119,6 @@ function frame(now) {
   Object.assign(flour, { full, press, loud: loud * (1 + .1 * Math.sin(clock * 30)), shown: flour.shown + ((mode === 'listen' || closed ? 0 : light) - flour.shown) * near(dt, 7), ready: mode === 'home' || mode === 'open' || mode === 'ready' ? 1 : 0 });
   cups.listen.sign = mode === 'listen' ? 2 : 1; for (const k in cups) { const c = cups[k], el = $(k); c.shown += ((el.hidden ? 0 : light) - c.shown) * near(dt, 7); c.press += ((el.matches(':active') ? 1 : 0) - c.press) * near(dt, 18); }
   const focus = live && mode !== 'home' ? live.view || shape.at(live.hand) : mode === 'play' && current ? current.view : mode === 'listen' && clock < plan.end + .3 ? shape.at(plan.hand(clock)) : { x: 0, y: 0 }; lamp.x += (focus.x - lamp.x) * near(dt, 4); lamp.y += (focus.y - lamp.y) * near(dt, 4);
-  const still = mode === 'home' && !pulse && clock > stage.words.until && Math.abs(cam.span - home.span) < .01; skip = still && !skip; if (skip) return;          // at rest, every other picture is enough
-  stage.draw(clock, { cam, own: home, dawn: day, lampAt: [lamp.x, lamp.y], live, stream: !calm, pulse: pulse && [pulse.d, pulse.w, pulse.k], sweep: broom?.(clock), bowls, ledge: { way: wide() ? [-1, 0] : [0, 1], at: (wide() ? -ledge : ledge) * sharp, unit: 2 / flour.r }, diya });
 }
 
 // ---------- at rest: somebody's words climb out of the line, hang a while, and fall back ----------
@@ -142,7 +145,7 @@ function playAt(buf, when) { const s = ctx.createBufferSource(); s.buffer = buf;
 async function play(p) {
   if (busy) return; busy = true; hush(); wake(); hurry(); lull(); caption(p.voice); current = { view: around(d => p.on(d), p.length, p.roll * .85, .22) }; mode = 'play';
   const buf = await sound(p.voice), at = ctx.currentTime + .25, t0 = clock + .25; busy = false; if (!current) return; if (buf) playAt(buf, at);
-  plan.parts.forEach(q => stage.paint.light(q.i, q === p ? 1.35 : .42)); const far = t => p.on(p.far(p.start + t * (p.end - p.start) / p.voice.seconds)), right = [Math.cos(p.roll * .85), Math.sin(p.roll * .85)];
+  plan.parts.forEach(q => stage.paint.light(q.i, q === p ? 1.3 : .6)); const far = t => p.on(p.far(p.start + t * (p.end - p.start) / p.voice.seconds)), right = [Math.cos(p.roll * .85), Math.sin(p.roll * .85)];
   if (!LINE.hung) p.words.forEach((w, i) => stage.words.put({ ...w, right, voice: p.i, come: t0 + p.voice.words[i].start, go: t0 + p.voice.seconds + .9 + i * .08, from: 'line' }));
   pulse = { d: p.from, w: .8, k: 0, step() { const t = clock - t0; this.d = far(clamp(t, 0, p.voice.seconds)); this.k = t > 0 && t < p.voice.seconds ? .5 * p.soft(t) : this.k * .9; } };
   const mine = current; current.step = () => { if (current === mine && clock > t0 + p.voice.seconds + 1.5) leave(); };
@@ -261,6 +264,6 @@ async function start() {
   pour(.12); if (closed) stage.words.hold?.(plan.parts.reduce((s, p) => s + p.words.length, 24)); body.classList.toggle('closed', closed); $('listen').hidden = !voices.length; if (!voices.length) tell(...LINE.empty); measureUp(); hands(); stage.ready();
   if (calm) { clock = plan.end + 9; light = 1; mode = 'home'; }
   body.classList.add('on'); requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); }); title(calm ? -9 : .3);
-  window.line = { get mode() { return mode; }, get clock() { return clock; }, get plan() { return plan; }, get stage() { return stage; }, get live() { return live; }, get cam() { return cam; }, hurry, write(text) { LINE.asks = [text]; asking = 0; measureUp(); title(clock + .35); } };             // for looking at from the console
+  window.line = { get mode() { return mode; }, get clock() { return clock; }, get plan() { return plan; }, get stage() { return stage; }, get live() { return live; }, get cam() { return cam; }, hurry, jump(s) { for (; s > 0; s -= .04) step(.04); }, write(text) { LINE.asks = [text]; asking = 0; measureUp(); title(clock + .35); } };             // for looking at from the console
 }
 start().catch(e => { console.error(e); body.classList.remove('on'); });

@@ -37,6 +37,8 @@ uniform sampler2D uGrain, uLeaves, uCloud, uLoops, uFills; uniform vec3 uSun, uS
 const vec3 EAST = vec3(.36, -.74, .57);                                // the side the day comes from
 vec4 grainAt(vec2 p){ vec4 g = texture(uGrain, p/(uG*${GRAINS}.)); g.xy = g.xy*2.-1.; return g; }
 vec4 cloud(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return texture(uCloud, (i+f+.5)/256.); }          // four soft noises for the price of one look
+vec3 at(vec2 a, float z){ float ry = (z*(uTurn.z+a.y*uTurn.w/uCam.z)-a.y)/(uTurn.w-a.y*uTurn.z/uCam.z), rx = a.x*(1.-(ry*uTurn.z+z*uTurn.w)/uCam.z); return vec3(uCam.xy+vec2(rx*uTurn.x-ry*uTurn.y, rx*uTurn.y+ry*uTurn.x), z); }
+vec2 turned(vec2 v){ return vec2(v.x*uTurn.x-v.y*uTurn.y, v.x*uTurn.y+v.y*uTurn.x); }
 float left(vec2 p, float id){ return uSweep.w <= 0. ? 1. : step(id, clamp((dot(p, uSweep.xy)-uSweep.z)/uSweep.w+cloud(p*3.).x*.7, .012, 1.)); }          // a broom always leaves a few grains
 float leaves(vec2 p){ if(uDapple <= 0.) return 1.; vec2 s = vec2(sin(uT*.61)+.6*sin(uT*.93+1.), cos(uT*.47)+.5*sin(uT*1.21))*.012;
   float a = textureLod(uLeaves, p*.027+s+.3, 1.1).r, b = textureLod(uLeaves, p.yx*vec2(-.021,.021)+s*1.7+.71, 2.6).r; float m = dot(p-uPool.xy, vec2(.50, .866))/(uPool.z*1.05); return (1.-uDapple*clamp(a*.85+b*.5, 0., 1.))*(.55+.70*exp(-m*m)); }                // palm shadows, and a broad band of sun
@@ -98,25 +100,13 @@ void main(){ int i = gl_InstanceID*3; vA = texelFetch(uPath, cell(i), 0).xy; vB 
 precision highp float; in vec2 vP; flat in vec2 vA, vB; out vec4 o; void main(){ vec2 p = vP-vA, d = vB-vA; o = vec4(min(1., length(p-d*clamp(dot(p, d)/dot(d, d), 0., 1.)))); }`],
 
   floor: [HEAD + `out vec2 vN; void main(){ vec2 p = vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2)); vN = p*2.-1.; gl_Position = vec4(vN, 1., 1.); }`, HEAD + LIGHT + `
-in vec2 vN; out vec4 o; uniform vec3 uFloorA, uFloorB, uStoneA, uStoneB, uFootOf, uSpill[3]; uniform float uSheen, uChalk; uniform sampler2D uNear, uFloor, uGrit, uStone; uniform vec4 uLedge, uBowls[3];
-vec3 at(vec2 a, float z){ float ry = (z*(uTurn.z+a.y*uTurn.w/uCam.z)-a.y)/(uTurn.w-a.y*uTurn.z/uCam.z), rx = a.x*(1.-(ry*uTurn.z+z*uTurn.w)/uCam.z); return vec3(uCam.xy+vec2(rx*uTurn.x-ry*uTurn.y, rx*uTurn.y+ry*uTurn.x), z); }
-vec2 turned(vec2 v){ return vec2(v.x*uTurn.x-v.y*uTurn.y, v.x*uTurn.y+v.y*uTurn.x); }
-// The step the visitor sits on: granite, worn round along its edge. It belongs to the picture and not to the ground, so
-// it stays where it is when the camera moves, and nothing that is drawn can ever run through the words written on it.
-vec3 stone(vec2 px, vec2 q, float t, vec3 P){
-  vec4 big = cloud(q*.29+3.), mid = cloud(q*1.6), few = cloud(q*5.7+1.), s = grainAt(q.yx*.47+.7), g = mix(texture(uStone, q/6.7), texture(uStone, q.yx/7.9+.37), smoothstep(.42, .58, big.y)); float lip = 1.-smoothstep(0., .44, t+(few.z-.5)*.16); vec2 out_ = turned(-uLedge.xy);
-  vec3 tint = mix(uStoneA, uStoneB, clamp(.25+.35*big.x+.20*(mid.x-.4), 0., 1.))*(.22+1.55*g.r*g.r+.45*g.r);          // two samples of one slab, so that it never repeats
-  vec3 N = normalize(vec3((mid.yz-.5)*.10+(g.ba-.5)*.55, 1.)); N = normalize(mix(N, vec3(out_*1.15+N.xy*2., .62), lip*lip)); vec3 c = lit(tint*(1.+.25*lip), N, P, 1., .10), R = reflect(vec3(0., 0., -1.), N);
-  c += (uSky*.55+uGlow*1.1+uSunCol*.35)*(.02+.30*lip)*pow(max(0., dot(R, EAST)), 5.); vec3 l = uDiya.xyz-P; c += uDiyaCol*uDiya.w*(.02+.10*lip*lip)*pow(max(0., dot(R, normalize(l))), 10.)/(.8+dot(l, l)*.42);
-  for(int i = 0; i < 3; i++) if(uBowls[i].z > 0.){ float r = length(px-uBowls[i].xy)/uBowls[i].z, much = .62*exp(-(r-1.)*(i == 0 ? 3.2 : 4.6))*(.15+1.7*mid.w*few.z); c = mix(c, lit(uSpill[i]*(.75+.4*fract(s.a*37.)), normalize(vec3(s.xy*.5, 1.)), P, 1., .3), step(s.a, much)*smoothstep(.30, .55, s.b)); }          // what was spilled round the bowls
-  return c; }
-void main(){ vec2 n = (vN-uShift)/uLens.xy, px = vec2(gl_FragCoord.x, 1./uPix.y-gl_FragCoord.y); vec3 P = at(n, 0.); float before = 1e3;
-  if(uLedge.w > 0.){ vec2 q = px*uLedge.w; float e = dot(q, vec2(-uLedge.y, uLedge.x)), t = dot(q, uLedge.xy)-uLedge.z*uLedge.w; if(abs(t) < .5){ vec4 a = cloud(vec2(e*.23, 3.)), b = cloud(vec2(e*2.1, 7.)), c = cloud(vec2(e*6.3, 11.)); t += (a.x-.5)*.16-smoothstep(.60, .95, b.x)*.17*(.4+c.x)-(c.y-.5)*.05; } if(t > 0.){ o = finish(stone(px, q, t, at(n, 1.2)), 1.); return; } before = -t; }          // cut by hand, so never quite straight
+in vec2 vN; out vec4 o; uniform vec3 uFloorA, uFloorB, uFootOf; uniform float uSheen, uChalk; uniform sampler2D uNear, uFloor, uGrit;
+void main(){ vec3 P = at((vN-uShift)/uLens.xy, 0.);
   vec4 f = texture(uFloor, P.xy/24.), d = texture(uGrit, P.yx/4.3+.37), gr = grainAt(P.xy*.61); vec3 g = gr.xyz; float near = smoothstep(1.2, 4., uGrainPx);
-  float tone = clamp(.5+(f.r-.5)*.70+(d.r-.5)*.62, 0., 1.), damp = smoothstep(.22, .80, f.g*.9+d.g*.1), hole = smoothstep(0., 2.2, before); vec3 tint = mix(uFloorA, uFloorB, tone)*mix(1.16, .52, damp)*(1.+(g.z-.4)*.14*near);          // dark where it is still wet
-  vec3 N = normalize(vec3((f.ba-.5)*.80+(d.ba-.5)*.70*mix(1., .55, damp)+g.xy*.04*near, 1.)); vec3 c = lit(tint, N, P, mix(.25, 1., hole), .05)*mix(.30, 1., hole);          // it is dark under the step
+  float tone = clamp(.5+(f.r-.5)*.70+(d.r-.5)*.62, 0., 1.), damp = smoothstep(.22, .80, f.g*.9+d.g*.1); vec3 tint = mix(uFloorA, uFloorB, tone)*mix(1.16, .52, damp)*(1.+(g.z-.4)*.14*near);          // dark where it is still wet
+  vec3 N = normalize(vec3((f.ba-.5)*.80+(d.ba-.5)*.70*mix(1., .55, damp)+g.xy*.04*near, 1.)); vec3 c = lit(tint, N, P, 1., .05);
   // freshly washed, so it holds a broken picture of the sky, of the day behind the houses and of the flame
-  vec2 down = turned(vec2(0., 1.)); vec3 eye = normalize(vec3(down*(uTurn.z+.34)+(uCam.xy-P.xy)/uCam.z*.9, uTurn.w)), R = reflect(-eye, N); float gloss = (.14+.86*damp)*uSheen*hole, edge = pow(1.-max(0., dot(N, eye)), 3.);
+  vec2 down = turned(vec2(0., 1.)); vec3 eye = normalize(vec3(down*(uTurn.z+.34)+(uCam.xy-P.xy)/uCam.z*.9, uTurn.w)), R = reflect(-eye, N); float gloss = (.14+.86*damp)*uSheen, edge = pow(1.-max(0., dot(N, eye)), 3.);
   c += gloss*((uSky*.10+uGlow*.55*pow(max(0., dot(R, normalize(vec3(EAST.xy, .34)))), 5.))*(.55+4.*edge)+uSunCol*leaves(P.xy)*.05*pow(max(0., dot(N, normalize(uSun+eye))), 22.));
   c += uLampCol*gloss*pool(P.xy)*(.034*pow(max(0., dot(N, normalize(normalize(uLamp-P)+eye))), 14.)+.060*pow(max(0., dot(N, normalize(normalize(uLamp-P)+eye))), 70.));
   if(uDiya.w > 0.){ vec3 l = uDiya.xyz-P; float s = max(0., dot(N, normalize(normalize(l)+eye))); c += uDiyaCol*uDiya.w*gloss*(.05*pow(s, 24.)+.12*pow(s, 110.))/(.8+dot(l, l)*.42); }
@@ -127,6 +117,23 @@ void main(){ vec2 n = (vN-uShift)/uLens.xy, px = vec2(gl_FragCoord.x, 1./uPix.y-
     if(uChalk > 0. && away < .2){ float rub = cloud(P.xy*2.3).x*.55+cloud(P.xy*9.1).y*.45, e = max(.008, fwidth(away)*.9), mark = smoothstep(.034+e, .018-e*.3, away+(k.b-.42)*.026*fine)*smoothstep(.24, .66, rub+(k.b-.4)*.5*fine)*mix(1., .62, fine); c = mix(c, lit(vec3(.80, .76, .70), N, P, 1., .3), mark*uChalk); }
     vec4 q = pigment(P.xy, away, k, fine); if(q.a > 0.){ vec4 r = cloud(P.xy*6.1); vec3 M = normalize(vec3(k.xy*.62*fine+(r.xy-.5)*.60+(f.ba-.5)*.4, 1.)); c = mix(c, lit(q.rgb, M, P, mix(.7, 1., smoothstep(0., .25, away)), .30), q.a); } }
   o = finish(c, 1.); }`],
+
+  // The step lies in front of everything on the ground, and the ground is dark beside it.
+  step: [HEAD + `out vec2 vN; void main(){ vec2 p = vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2)); vN = p*2.-1.; gl_Position = vec4(vN, 1., 1.); }`, HEAD + LIGHT + `
+in vec2 vN; out vec4 o; uniform vec3 uStoneA, uStoneB, uSpill[3]; uniform sampler2D uStone; uniform vec4 uLedge, uBowls[3];
+// The step the visitor sits on: granite, worn round along its edge. It belongs to the picture and not to the ground, so
+// it stays where it is when the camera moves, and nothing that is drawn can ever run through the words written on it.
+vec3 stone(vec2 px, vec2 q, float t, vec3 P){
+  vec4 big = cloud(q*.29+3.), mid = cloud(q*1.6), few = cloud(q*5.7+1.), s = grainAt(q.yx*.47+.7), g = mix(texture(uStone, q/6.7), texture(uStone, q.yx/7.9+.37), smoothstep(.42, .58, big.y)); float lip = 1.-smoothstep(0., .44, t+(few.z-.5)*.16); vec2 out_ = turned(-uLedge.xy);
+  vec3 tint = mix(uStoneA, uStoneB, clamp(.25+.35*big.x+.20*(mid.x-.4), 0., 1.))*(.22+1.55*g.r*g.r+.45*g.r);          // two samples of one slab, so that it never repeats
+  vec3 N = normalize(vec3((mid.yz-.5)*.10+(g.ba-.5)*.55, 1.)); N = normalize(mix(N, vec3(out_*1.15+N.xy*2., .62), lip*lip)); vec3 c = lit(tint*(1.+.25*lip), N, P, 1., .10), R = reflect(vec3(0., 0., -1.), N);
+  c += (uSky*.55+uGlow*1.1+uSunCol*.35)*(.02+.30*lip)*pow(max(0., dot(R, EAST)), 5.); vec3 l = uDiya.xyz-P; c += uDiyaCol*uDiya.w*(.02+.10*lip*lip)*pow(max(0., dot(R, normalize(l))), 10.)/(.8+dot(l, l)*.42);
+  for(int i = 0; i < 3; i++) if(uBowls[i].z > 0.){ float r = length(px-uBowls[i].xy)/uBowls[i].z, much = .62*exp(-(r-1.)*(i == 0 ? 3.2 : 4.6))*(.15+1.7*mid.w*few.z); c = mix(c, lit(uSpill[i]*(.75+.4*fract(s.a*37.)), normalize(vec3(s.xy*.5, 1.)), P, 1., .3), step(s.a, much)*smoothstep(.30, .55, s.b)); }          // what was spilled round the bowls
+  return c; }
+void main(){ vec2 px = vec2(gl_FragCoord.x, 1./uPix.y-gl_FragCoord.y), q = px*uLedge.w; float e = dot(q, vec2(-uLedge.y, uLedge.x)), t = dot(q, uLedge.xy)-uLedge.z*uLedge.w;
+  if(abs(t) < .5){ vec4 a = cloud(vec2(e*.23, 3.)), b = cloud(vec2(e*2.1, 7.)), c = cloud(vec2(e*6.3, 11.)); t += (a.x-.5)*.14-smoothstep(.55, .95, b.x)*smoothstep(.52, .86, cloud(vec2(e*.61, 17.)).y)*.34*(.4+c.x)-(c.y-.5)*.035-(b.z-.5)*.03; }          // dressed by hand: nearly straight, with a few chips
+  float on = clamp(t/uLedge.w+.5, 0., 1.), dark = .86*pow(1.-smoothstep(0., 2.3, -t), 1.5); if(on+dark < .004) discard; vec4 c = vec4(0.); if(on > 0.) c = finish(stone(px, q, max(t, 0.), at((vN-uShift)/uLens.xy, 1.2)), 1.);
+  float a = on+(1.-on)*dark; o = vec4(c.rgb*on/max(a, 1e-3), a); }`],
 
   // The line. Each short run of it is drawn twice in one go, first its shadow and then the flour, so a later run lies
   // on top of an earlier one and shades it, the way it does when a hand crosses its own line.
@@ -320,9 +327,9 @@ export function openPowder(canvas, { fine = true, glyphs = 2048, grain = .021 } 
         i1('uN', shape?.n || 1); f3('uSun', look.sun); f3('uSunCol', look.sunCol); f3('uSky', look.sky); f3('uGlow', look.glow || [0, 0, 0]); f1('uReach', shape ? reach : 0); f3('uLamp', lamp); f3('uLampCol', look.lampCol); f3('uPool', look.pool); f1('uDapple', look.dapple || 0); f1('uGrainPx', grainPx); f1('uG', grain); f1('uVignette', look.vignette ?? .8); f2('uPix', 1 / W, 1 / H); f2('uFoot', ...(foot || [.1, 0]));
         f3('uCast', [cx / cl, cy / cl, .62 * low]); f1('uDark', look.shadow ?? .8); f4('uDiya', tip[0], tip[1], diya ? diya.size * .42 : 1, lit); f3('uDiyaCol', look.diya || [5.2, 2.6, .95]); f1('uPx', px); f1('uSpan', c.span); return { f1, f2, f3, f4, i1 };
       };
-      gl.bindVertexArray(empty); gl.disable(gl.BLEND);
-      let s = use(P.floor); s.f3('uFloorA', look.floorA); s.f3('uFloorB', look.floorB); s.f1('uSheen', look.sheen ?? 1); s.f1('uChalk', chalk); s.f3('uStoneA', look.stoneA || [.05, .045, .04]); s.f3('uStoneB', look.stoneB || [.18, .16, .14]); s.f4('uLedge', ...(ledge ? [...ledge.way, ledge.at, ledge.unit] : [0, 0, 0, 0]));
-      if (ledge) { const at = new Float32Array(12), heap = new Float32Array(9); bowls.slice(0, 3).forEach((b, i) => { at.set([b.x, b.y, b.shown > .05 ? b.r : 0, 0], i * 4); heap.set(b.heap || FLOUR, i * 3); }); gl.uniform4fv(P.floor.u.uBowls, at); gl.uniform3fv(P.floor.u.uSpill, heap); } s.f3('uFootOf', diya && tex.lamp ? [diya.x - way[0] * .02, diya.y, diya.size * .40] : [0, 0, 0]); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const beyond = ledge && Math.round(ledge.at + .6 / ledge.unit), within = on => { if (!ledge) return; gl.enable(gl.SCISSOR_TEST); const m = Math.round(3.2 / ledge.unit); ledge.way[1] ? (on ? gl.scissor(0, 0, W, Math.max(0, H - beyond + m)) : gl.scissor(0, H - beyond, W, beyond)) : (on ? gl.scissor(0, 0, Math.max(0, m - beyond), H) : gl.scissor(-beyond, 0, W, H)); };          // nothing is painted twice
+      gl.bindVertexArray(empty); gl.disable(gl.BLEND); within(false);
+      let s = use(P.floor); s.f3('uFloorA', look.floorA); s.f3('uFloorB', look.floorB); s.f1('uSheen', look.sheen ?? 1); s.f1('uChalk', chalk); s.f3('uFootOf', diya && tex.lamp ? [diya.x - way[0] * .02, diya.y, diya.size * .40] : [0, 0, 0]); gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       if (diya && tex.lamp) { bind(UNIT.uPicture, tex.lamp); s = use(P.lamp); s.f4('uAt', diya.x, diya.y, diya.size, 0); s.f2('uWay', ...way); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
       const spots = dots ? Math.min(96, dots.length / 4) : 0;
@@ -330,11 +337,12 @@ export function openPowder(canvas, { fine = true, glyphs = 2048, grain = .021 } 
       if (spots) { s = use(P.dots); s.f1('uUnder', 0); s.f3('uGold', look.gold); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, spots); }
       if (strands.length) { s = use(P.strand); s.f4('uPulse', ...(pulse || [0, 1, 0, 0]));
         for (const q of strands) { const back = q.dir < 0 ? 1 : 0, count = Math.min(shape.n, q.count + back); if (q.count < 1) continue; s.i1('uFrom', q.first + back); s.i1('uDir', q.dir); s.i1('uCount', count); s.i1('uVoice', q.voice); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, CROSS * 2, Math.ceil(count / RUN) * (2 * RUN + 3)); } }
-      const turns = own ? [[0, near, cam], [1, self.lens(own), own]] : [[-1, near, cam]];
-      if (wordCount) for (const [who, lens, c] of turns) { gl.bindVertexArray(wordVao); s = use(P.words, lens, c); s.i1('uOwn', who); s.f2('uGlyphPx', glyphs, glyphs); for (const under of [1, 0]) { s.f1('uUnder', under); gl.drawArrays(gl.TRIANGLES, 0, wordCount); } gl.bindVertexArray(empty); }
-      if (flightCount && flying) for (const [who, lens, c] of turns) { gl.bindVertexArray(flightVao); s = use(P.flight, lens, c); s.i1('uOwn', who); gl.drawArrays(gl.POINTS, 0, flightCount); gl.bindVertexArray(empty); }
+      const written = (who, lens, c) => { if (wordCount) { gl.bindVertexArray(wordVao); s = use(P.words, lens, c); s.i1('uOwn', who); s.f2('uGlyphPx', glyphs, glyphs); for (const under of [1, 0]) { s.f1('uUnder', under); gl.drawArrays(gl.TRIANGLES, 0, wordCount); } gl.bindVertexArray(empty); }
+        if (flightCount && flying) { gl.bindVertexArray(flightVao); s = use(P.flight, lens, c); s.i1('uOwn', who); gl.drawArrays(gl.POINTS, 0, flightCount); gl.bindVertexArray(empty); } }; written(own ? 0 : -1, near, cam);
       if (pour?.length) { s = use(P.pour); for (const q of pour) { if (q.count < 1) continue; s.i1('uFrom', q.first); s.i1('uDir', q.dir); s.i1('uEach', q.each); s.f1('uFall', q.fall); s.f1('uHigh', q.high); gl.drawArrays(gl.POINTS, 0, q.count * q.each); } }
       if (lit > 0) { gl.blendFunc(gl.ONE, gl.ONE); s = use(P.flame); s.f4('uAt', diya.x, diya.y, diya.size, 0); s.f2('uWay', ...way); for (const halo of [1, 0]) { s.f1('uHalo', halo); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
+      if (ledge) { within(true); s = use(P.step); s.f3('uStoneA', look.stoneA || [.05, .045, .04]); s.f3('uStoneB', look.stoneB || [.18, .16, .14]); s.f4('uLedge', ...ledge.way, ledge.at, ledge.unit); const at = new Float32Array(12), heap = new Float32Array(9); bowls.slice(0, 3).forEach((b, i) => { at.set([b.x, b.y, b.shown > .05 ? b.r : 0, 0], i * 4); heap.set(b.heap || FLOUR, i * 3); }); gl.uniform4fv(P.step.u.uBowls, at); gl.uniform3fv(P.step.u.uSpill, heap); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST); }
+      if (own) written(1, self.lens(own), own);
       for (const b of bowls) if (b.shown > .01) { s = use(P.bowl); s.f4('uBowl', b.x, b.y, b.r, b.full ?? 1); s.f4('uFeel', b.loud || 0, b.press || 0, b.shown, b.ready || 0); s.f3('uHeap', b.heap || FLOUR); s.f1('uSign', b.sign || 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
       if (motes) { gl.blendFunc(gl.ONE, gl.ONE); use(P.motes); gl.drawArrays(gl.POINTS, 0, motes); }
     },

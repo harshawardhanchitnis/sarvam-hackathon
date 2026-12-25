@@ -1,4 +1,5 @@
 # A small brass oil lamp (deepam), modelled here from nothing, rendered twice: lit by its own flame, and by the sky before sunrise.
+#   python3 lamp.py -- 512 128        # size of the picture, samples. Needs Blender as a Python module (bpy), numpy and Pillow. Writes lamp.webp here
 import bpy, math, sys
 from mathutils import Vector
 S=int(sys.argv[sys.argv.index('--')+1]) if '--' in sys.argv else 384; N=int(sys.argv[sys.argv.index('--')+2]) if '--' in sys.argv else 128
@@ -59,7 +60,13 @@ rig.rotation_euler=(0,0,math.radians(-58))           # the spout points down and
 cam=bpy.data.cameras.new('c'); cam.type='ORTHO'; cam.ortho_scale=3.5; co=bpy.data.objects.new('c',cam); sc.collection.objects.link(co); d=Vector((.20,-.42,1)).normalized(); tgt=Vector((.22,-.36,.30)); co.location=tgt+d*12; co.rotation_euler=(d).to_track_quat('Z','Y').to_euler(); sc.camera=co
 sc.render.engine='CYCLES'; cy=sc.cycles; cy.samples=N; cy.use_denoising=True; cy.max_bounces=8; cy.sample_clamp_indirect=6; sc.render.film_transparent=True; sc.render.resolution_x=sc.render.resolution_y=S; sc.view_settings.view_transform='Raw'; sc.render.image_settings.file_format='OPEN_EXR'; sc.render.image_settings.color_depth='16'; sc.render.image_settings.color_mode='RGBA'
 w=bpy.data.worlds.new('w'); sc.world=w; w.use_nodes=True; bg=w.node_tree.nodes['Background']
-bg.inputs[1].default_value=0; sc.render.filepath='//flame.exr'; bpy.context.scene.render.filepath='/tmp/claude-0/s/499157108688/scratchpad/bl/flame.exr'; bpy.ops.render.render(write_still=True)
+import os; HERE=os.path.dirname(os.path.abspath(__file__))
+bg.inputs[1].default_value=0; sc.render.filepath=HERE+'/flame.exr'; bpy.ops.render.render(write_still=True)
 fl.hide_render=True; tc=w.node_tree.nodes.new('ShaderNodeTexCoord'); se=w.node_tree.nodes.new('ShaderNodeSeparateXYZ'); ra=w.node_tree.nodes.new('ShaderNodeValToRGB'); w.node_tree.links.new(tc.outputs['Generated'],se.inputs[0]); w.node_tree.links.new(se.outputs['X'],ra.inputs[0]); ra.color_ramp.elements[0].color=(.10,.13,.24,1); ra.color_ramp.elements[1].color=(1.9,1.0,.55,1); w.node_tree.links.new(ra.outputs[0],bg.inputs[0]); bg.inputs[1].default_value=1
-sc.render.filepath='/tmp/claude-0/s/499157108688/scratchpad/bl/sky.exr'; bpy.ops.render.render(write_still=True)
+sc.render.filepath=HERE+'/sky.exr'; bpy.ops.render.render(write_still=True)
 from bpy_extras.object_utils import world_to_camera_view as wv; bpy.context.view_layer.update(); print('FLAME at', [round(v,3) for v in wv(sc,co,rig.matrix_world@FL)], 'wick', [round(v,3) for v in wv(sc,co,rig.matrix_world@Vector((1.36,0,.80)))], 'foot', [round(v,3) for v in wv(sc,co,Vector((0,0,0)))])
+# Side by side in one small picture, as square roots, so that the dark parts keep their detail: flame / 7 on the left, sky / 1.4 on the right.
+import numpy as np; from PIL import Image
+def half(name,most):
+    i=bpy.data.images.load(HERE+'/'+name); a=np.array(i.pixels[:]).reshape(i.size[1],i.size[0],4)[::-1]; return np.dstack([np.sqrt(np.clip(a[...,:3]/most,0,1)),np.clip(a[...,3],0,1)])
+Image.fromarray((np.hstack([half('flame.exr',7.),half('sky.exr',1.4)])*255+.5).astype('uint8'),'RGBA').save(HERE+'/lamp.webp',quality=84,method=6)

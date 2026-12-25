@@ -5,7 +5,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 process.env.DATA_DIR = await mkdtemp(path.join(tmpdir(), 'line-')); process.env.SARVAM_MOCK = '1'; process.env.LINE_ANSWER = 'a paper boat'; process.env.LINE_OWNER_PASSWORD = 'correct horse battery';
-const { makeShape } = await import('../public/line/shape.js'), { follow, makePlan, needs } = await import('../public/line/plan.js'), { hang, lap, spread } = await import('../public/line/hang.js'), { practice } = await import('../public/line/practice.js');
+const { makeShape, SIZES } = await import('../public/line/shape.js'), { follow, makePlan, needs } = await import('../public/line/plan.js'), { hang, lap, spread } = await import('../public/line/hang.js'), { practice } = await import('../public/line/practice.js');
 const guess = await import('../api/line-guess.js'), speak = await import('../api/line-say.js'), voices = await import('../api/line-voices.js'), owner = await import('../api/line-owner.js');
 const { wav, fakeSpeech } = await import('../api/_sample.js'), book = await import('../tools/line/book.mjs');
 const measure = t => [...t].length * .5, at = (p, init) => new Request('http://x/api/' + p, init);
@@ -15,8 +15,8 @@ const lines = async r => (await r.text()).trim().split('\n').map(l => JSON.parse
 const own = (body, headers = key) => owner.POST(at('line-owner', { method: 'POST', headers, body: JSON.stringify(body) }));
 
 test('every size is one closed line', () => {
-  for (const dots of [13, 21, 29, 37, 45]) {
-    const s = makeShape(1, { dots }); assert.equal(s.size, dots); assert.equal(s.dots.length, dots); 
+  assert.deepEqual(SIZES, [13, 21, 25, 37, 41, 61]); for (const dots of SIZES) {
+    const s = makeShape(1, { dots }); assert.equal(s.size, dots); assert.equal(s.dots.length, dots);
     let far = 0; for (let i = 0; i < s.n; i++) { const a = s.at(i * s.step), b = s.at((i + 1) * s.step); far = Math.max(far, Math.hypot(a.x - b.x, a.y - b.y)); } assert.ok(far < s.step * 1.2, 'no jump anywhere, the last point included');
   }
 });
