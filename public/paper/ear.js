@@ -6,7 +6,7 @@
 //   ear.deaf(ms)                                         // ignore the microphone while the page makes a noise like a laugh
 //   ear.learn(); ...he reads his greeting...; ear.learned()    // how much of his own voice gets in on this phone, so it is not taken for a laugh
 //   ear.close()
-// The model is about 10 MB. On a slow phone it can come in the middle of a round, and it is used from that moment on.
+// The model is about 6 MB. On a slow phone it can come in the middle of a round, and it is used from that moment on.
 export const loading = { began: null, ms: null, tries: 0 }; // for report.js
 
 let module = null,

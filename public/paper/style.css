@@ -539,6 +539,8 @@ select:focus-visible {
   appearance: none;
   -webkit-appearance: none;
   height: 50px;
+  padding-block: 3px 0; /* Safari cuts off whatever stands above the line, and in Hindi that is half the word */
+  line-height: 1.9;
   padding-right: 38px;
   background: no-repeat right 14px center / 11px
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23f6f2e8'/%3E%3C/svg%3E");
@@ -550,6 +552,11 @@ select:focus-visible {
 #stop,
 #skip {
   flex: 0 0 auto;
+}
+@media (max-width: 619px) {
+  #hold {
+    flex: 1 0 100%;
+  }
 }
 #hush {
   flex: 0 0 50px;

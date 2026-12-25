@@ -317,7 +317,7 @@ paper.size();
 cover().then(() => {
   requestAnimationFrame(frame);
 });
-// What hears the laughing is 7 MB. It is fetched at the first sign that somebody wants to play, if the line is quick. Otherwise it waits
+// What hears the laughing is 6 MB. It is fetched at the first sign that somebody wants to play, if the line is quick. Otherwise it waits
 // until he has his voice (see round.js).
 const quick = () => {
   const line = navigator.connection;

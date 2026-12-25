@@ -1,7 +1,7 @@
 // laugh.js: hears a person laugh, in a live microphone or in a clip. Plain ES module, no build step.
 //
 //   import { start, stop, mute, preload } from './laugh.js';
-//   preload();                                              // on the landing screen: about 10 MB compressed
+//   preload();                                              // on the landing screen: about 6 MB compressed
 //   const stream = await navigator.mediaDevices.getUserMedia({ audio: MIC });
 //   await start(stream, { onLaugh: e => burst(), onLevel: s => meter(s.level, s.seconds) });
 //   mute(performance.now(), performance.now() + clipMs);    // while the page plays its own laugh
@@ -9,6 +9,7 @@
 // start() also takes a File, Blob, URL or AudioBuffer and plays through it silently in real time;
 // score(clip) does the same as fast as it can and returns every decision, for tests.
 // Needs, beside this file: yamnet.tflite and mp/ (a copy of @mediapipe/tasks-audio). Serve over http(s).
+// Not a newer version of it: from 1.2 on it asks for WebAssembly.Suspending, which Safari does not have, and is four times as large.
 
 export const MIC = { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
 
@@ -33,8 +34,8 @@ const HERE = new URL('.', import.meta.url).href;
 
 // ---------- the model, in a worker so that the picture never waits for it ----------
 async function loadModel(base) {
-  const { AudioClassifier, FilesetResolver } = await import(new URL('mp/audio_bundle.mjs', base).href);
-  const files = await FilesetResolver.forAudioTasks(new URL('mp/wasm', base).href, true);
+  const { AudioClassifier, FilesetResolver } = await import(new URL('mp/1.1.1/audio_bundle.mjs', base).href);
+  const files = await FilesetResolver.forAudioTasks(new URL('mp/1.1.1/wasm', base).href, true);
   const net = await AudioClassifier.createFromOptions(files, {
     baseOptions: { modelAssetPath: new URL('yamnet.tflite', base).href },
     maxResults: -1,
