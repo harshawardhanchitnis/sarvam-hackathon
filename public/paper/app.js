@@ -15,10 +15,11 @@ let turn = kept.read().turn || 0,
   lang = 'hi',
   next = 0,
   snort = 0;
-const today = () => {
+const paperOf = day => {
     const has = NEWS.filter(n => n[lang]);
-    return edition(has[turn % has.length], lang);
+    return edition(has[day % has.length], lang);
   },
+  today = () => paperOf(turn),
   spare = () => {
     // one he has recorded, for when Sarvam cannot help
     const news = today();
@@ -102,6 +103,7 @@ const ended = () => {
   if (!now.news.live) kept.write({ turn: ++turn });
 }; // the first paper anyone sees is the best one, then the next
 setUp({ spare, lang, ended, oops });
+now.tomorrow = () => paperOf(now.live ? turn : turn + 1); // your own news does not use up a day
 $('go').onclick = start;
 $('warn').open = matchMedia('(min-width: 900px) and (min-height: 760px)').matches; // where there is room, all of it shows
 $('stop').onclick = $('back').onclick = $('enough').onclick = home;

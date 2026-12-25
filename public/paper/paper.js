@@ -578,10 +578,10 @@ export function Paper(canvas, { calm = false } = {}) {
     }
     // three "ha"s leap out and land where the news was: the headline, the story, and the boxes under it
     [
-      [AT.head.x + AT.head.w / 2, AT.head.y + 88, 1.02, -0.09],
-      [AT.text.x + 112, AT.text.y + 74, 1.22, 0.06],
-      [108, 508, 0.62, -0.05],
-    ].forEach(([x, y, z, r], i) => S.giants.push({ x, y, z, r, i, at: at + 0.03 + i * BEAT * 0.5 }));
+      [AT.head.x + AT.head.w / 2, AT.head.y + 88, 1.02, -0.09, 178],
+      [AT.text.x + 114, AT.text.y + 74, 1.22, 0.06, 242],
+      [108, 508, 0.62, -0.05, 128],
+    ].forEach(([x, y, z, r, most], i) => S.giants.push({ x, y, z: Math.min(z, most / laid.card.giant[i].pw), r, i, at: at + 0.03 + i * BEAT * 0.5 }));
     // and some of the club jump clean out of their photograph
     [3, 9, 1, 12, 6, 4].forEach((i, n) => leap(i, at + 0.16 + n * 0.085));
     for (let i = 0; i < 90; i++) {
@@ -1469,7 +1469,8 @@ export function Paper(canvas, { calm = false } = {}) {
         // he calls: "ho", "ho", one on each beat, across the whole box
         const call = S.phase.kind === 'call',
           x = beats(S.phase.at),
-          c = laid.card.call;
+          c = laid.card.call,
+          z = Math.min(0.94, 94 / c.pw);
         for (const j of [0, 1]) {
           const u = call ? clamp((x - j) / 0.24) : 1 - clamp(x / 0.16);
           if (u <= 0 || (!call && S.phase.kind !== 'answer')) continue;
@@ -1477,7 +1478,7 @@ export function Paper(canvas, { calm = false } = {}) {
             mid + (j ? 41 : -42),
             178 + (j ? 14 : -8),
             j ? 0.09 : -0.1,
-            call ? mix(2.3, 0.94, u * u) : 0.94 * u,
+            call ? z * mix(2.45, 1, u * u) : z * u,
             c,
             c.pw,
             c.ph,
@@ -1493,7 +1494,7 @@ export function Paper(canvas, { calm = false } = {}) {
         else if (S.phase) {
           // nobody has laughed yet, so the box shows how
           const c = laid.card.giant[S.part % 3];
-          add(mid, 178, -0.05, 0.8 + 0.24 * me.beat, c, c.pw, c.ph, 3, 1, [1, 1, 1], 3);
+          add(mid, 178, -0.05, Math.min(1, 160 / c.pw) * (0.8 + 0.24 * me.beat), c, c.pw, c.ph, 3, 1, [1, 1, 1], 3);
         }
       }
     };

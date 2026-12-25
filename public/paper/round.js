@@ -303,6 +303,14 @@ async function club() {
   const m = metronome();
   keeping = m;
   count = { m, mine: 0, club: 0, open: 0, next: 0, joined: 0, answering: false, holding: false, helped: false, silent: false };
+  let set = null;
+  const exercise = next => {
+    if (next === set) return;
+    set = next;
+    $('move').textContent = set[1];
+    $('how').textContent = set[2];
+  };
+  exercise(SETS[0]);
   show('club');
   paper.sweep();
   paper.score(0);
@@ -310,16 +318,11 @@ async function club() {
   paper.aim('club', 1.2);
   paper.glide('clock', 1, 1.2);
   const call = await Promise.race([clip('hoho', now.news.lang), null]);
-  let set = SETS[0];
   try {
     for (const [i, [from]] of GROUPS.entries()) {
       const next = SETS.findLast(q => q[3] <= i);
       await m.until(from - 0.3); // a little early, so that the sound can be put exactly on the beat
-      if (!i || next !== set) {
-        set = next;
-        $('move').textContent = set[1];
-        $('how').textContent = set[2];
-      }
+      exercise(next);
       now.ear?.deaf(2 * BEAT * 1000, 0.3 * BEAT * 1000 - 60);
       if (call && m.playing) now.sound.call(call, m.when(from), BEAT);
       else now.sound.hum('hoho', { gain: LOUD.hohoMade, late: 0.3 * BEAT });
@@ -425,6 +428,9 @@ function finish(m) {
             ? `Then the club laughed for ${secondsOf(theirs)}. Allow the microphone next time, and the seconds will be yours.`
             : 'The minute of laughing was skipped. The paper has noticed.';
   $('imprint').textContent = now.live?.credit || '';
+  const next = now.tomorrow?.();
+  $('tomorrow').textContent = next ? 'Tomorrow’s paper: ' : '';
+  if (next) $('tomorrow').append(Object.assign(document.createElement('span'), { lang: next.lang, textContent: next.headline }));
   show('end');
   paper.aim('end', 1.4);
   boards({ slow: true, click: () => now.sound.hum('flap') });

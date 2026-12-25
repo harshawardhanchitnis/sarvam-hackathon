@@ -406,6 +406,14 @@ main > section:is(#tell, #press, #ask, #sorry) {
 .imprint:empty {
   display: none;
 }
+#tomorrow {
+  font-size: 14.5px;
+}
+#tomorrow span {
+  font-family: var(--bold, Head), Head, sans-serif;
+  font-weight: 700;
+  font-size: 17px;
+}
 .help {
   background: #fff3d8;
   color: #17161a;
@@ -635,6 +643,18 @@ body.bright .pick select {
   }
   .line {
     font-size: 19px;
+  }
+}
+@media (max-width: 340px) {
+  #end .row:nth-of-type(2) button,
+  #cover .row button:not(.main) {
+    padding-inline: 8px;
+    font-size: 17px;
+  }
+}
+@media (max-height: 600px) {
+  #tomorrow {
+    display: none;
   }
 }
 @media (max-width: 380px) {
