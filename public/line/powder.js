@@ -1,10 +1,11 @@
-// Paints rice flour and coloured powder on a red-oxide floor, lit from low down.
+// Paints rice flour and coloured powder on swept, damp ground in front of a door, lit from low down.
 //
 //   const paint = openPowder(canvas);            // null when the browser has no WebGL 2
 //   paint.setShape(shape);                       // from shape.js
 //   paint.ink                                    // Float32Array, 4 per point: born, half width, voice, dyed (times in seconds)
 //   paint.inked(from, to)                        // sends that part to the graphics card
 //   paint.setVoice(i, '#ffc021', light)          // light: 1 is normal, 0.3 is held back, 1.6 is lit
+//   paint.fill(id, time, '#b3124f')              // from then on a loop of the line fills with colour
 //   paint.draw({ time, cam, light, ... })
 //
 // Everything is worked out from `time`, so a picture can be made for any moment, in any order. The page uses that to
@@ -77,16 +78,36 @@ void main(){ vec2 u = gl_FragCoord.xy/uSize; float e = 1./uSize.x, a = relief(u)
   float tone = .55*fbm(u*3.+bend, 3.)+.30*fbm(u*13., 13.)+.15*n(u*200., 200.); float c = crack((u+(vec2(fbm(u*4., 4.), fbm(u*4.+9., 4.))-.5)*.16)*4., 4.); tone -= (1.-smoothstep(0., .010, c))*smoothstep(.56, .70, fbm(u*3.+31., 3.))*.30;
   float polish = smoothstep(.30, .66, fbm(u*5.+bend*1.6+3., 5.)); vec2 g = vec2(a-relief(u+vec2(e, 0)), a-relief(u+vec2(0, e)))*uSize.x/512.; o = vec4(tone, polish, clamp(g*1.4, -.5, .5)+.5); }`],
 
+  // The ground from its picture: R tone, G height, B damp. Packed like bakeFloor: tone, shine, slope.
+  bakeGround: [`#version 300 es\n${FULL}`, `#version 300 es
+precision highp float; uniform vec2 uSize; uniform sampler2D uPicture; out vec4 o; float h(vec2 u){ return textureLod(uPicture, u, 0.).g; }
+void main(){ vec2 u = gl_FragCoord.xy/uSize, e = vec2(1.2/uSize.x, 0.); vec3 t = textureLod(uPicture, u, 0.).rgb; vec2 g = vec2(h(u-e.xy)-h(u+e.xy), h(u-e.yx)-h(u+e.yx))*uSize.x/1024.; o = vec4(t.r, t.b, clamp(g*1.6, -.5, .5)+.5); }`],
+  // How near the line is, for every spot of ground. Made once for each figure.
+  near: [`#version 300 es
+precision highp float; uniform sampler2D uPath; uniform int uN; uniform float uReach; out vec2 vP; flat out vec2 vA, vB;
+ivec2 cell(int i){ i %= uN; return ivec2(i%${WIDE}, i/${WIDE}); }
+void main(){ int i = gl_InstanceID*3; vA = texelFetch(uPath, cell(i), 0).xy; vB = texelFetch(uPath, cell(i+3), 0).xy; vec2 d = normalize(vB-vA), s = vec2(-d.y, d.x); vP = mix(vA, vB, float(gl_VertexID>>1))+d*(float(gl_VertexID>>1)*2.-1.)*1.02+s*(float(gl_VertexID&1)*2.-1.)*1.02; gl_Position = vec4(vP/uReach, 0., 1.); }`, `#version 300 es
+precision highp float; in vec2 vP; flat in vec2 vA, vB; out vec4 o; void main(){ vec2 p = vP-vA, d = vB-vA; o = vec4(min(1., length(p-d*clamp(dot(p, d)/dot(d, d), 0., 1.)))); }`],
+
   floor: [HEAD + `out vec2 vN; void main(){ vec2 p = vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2)); vN = p*2.-1.; gl_Position = vec4(vN, 1., 1.); }`, HEAD + LIGHT + `
-in vec2 vN; out vec4 o; uniform vec3 uFloorA, uFloorB; uniform float uSheen;
+in vec2 vN; out vec4 o; uniform vec3 uFloorA, uFloorB; uniform float uSheen, uReach, uChalk; uniform sampler2D uNear, uLoops, uFills;
 void main(){ vec2 n = (vN-uShift)/uLens.xy; float ry = -n.y/(uTurn.w-n.y*uTurn.z/uCam.z), w = 1.-ry*uTurn.z/uCam.z, rx = n.x*w;
   vec3 P = vec3(uCam.xy+vec2(rx*uTurn.x-ry*uTurn.y, rx*uTurn.y+ry*uTurn.x), 0.);
-  vec4 f = texture(uFloor, P.xy/9.), d = texture(uFloor, P.yx/2.3+.37); vec3 g = grainAt(P.xy*.61).xyz; float near = smoothstep(1.2, 4., uGrainPx);
-  float tone = clamp((f.r-.5)*2.1+(d.r-.5)*.9+.5, 0., 1.); vec3 tint = mix(uFloorA, uFloorB, tone)*(1.+(g.z-.4)*.10*near);
-  vec3 N = normalize(vec3((f.ba-.5)*.50+(d.ba-.5)*mix(.26, .11, near)+g.xy*.03*near, 1.)); vec3 c = lit(tint, N, P, 1., .05);
-  // an oxide floor is rubbed until it shines: a broad, broken reflection of the lamp and of the sky
-  vec3 eye = normalize(vec3(-uTurn.y*uTurn.z*-1., uTurn.x*uTurn.z, uTurn.w)+vec3(uCam.xy-P.xy, 0.)/uCam.z*.9), H = normalize(normalize(uLamp-P)+eye), Hs = normalize(uSun+eye); float gloss = (.25+.75*f.g)*uSheen; 
-  c += uLampCol*gloss*(.030*pow(max(0., dot(N, H)), 16.)+.050*pow(max(0., dot(N, H)), 80.))*pool(P.xy)+uSunCol*leaves(P.xy)*gloss*.06*pow(max(0., dot(N, Hs)), 24.)+uSky*gloss*.35*pow(1.-max(0., dot(N, eye)), 3.);
+  vec4 f = texture(uFloor, P.xy/13.), d = texture(uFloor, P.yx/4.3+.37), gr = grainAt(P.xy*.61); vec3 g = gr.xyz; float near = smoothstep(1.2, 4., uGrainPx);
+  float tone = clamp(.5+(f.r-.5)*.72+(d.r-.5)*.30, 0., 1.), damp = smoothstep(.25, .85, f.g*.8+d.g*.2); vec3 tint = mix(uFloorA, uFloorB, tone)*(1.-.30*damp)*(1.+(g.z-.4)*.16*near);
+  vec3 N = normalize(vec3((f.ba-.5)*.95+(d.ba-.5)*.38+g.xy*.05*near, 1.)); vec3 c = lit(tint, N, P, 1., .05);
+  // freshly washed: a broad, broken reflection of the lamp and of the sky
+  vec3 eye = normalize(vec3(uTurn.y*uTurn.z, uTurn.x*uTurn.z, uTurn.w)+vec3(uCam.xy-P.xy, 0.)/uCam.z*.9), H = normalize(normalize(uLamp-P)+eye), Hs = normalize(uSun+eye); float gloss = (.18+.82*damp)*uSheen;
+  c += uLampCol*gloss*(.034*pow(max(0., dot(N, H)), 14.)+.060*pow(max(0., dot(N, H)), 70.))*pool(P.xy)+uSunCol*leaves(P.xy)*gloss*.06*pow(max(0., dot(N, Hs)), 24.)+uSky*gloss*.30*pow(1.-max(0., dot(N, eye)), 3.);
+  // the figure, chalked in advance, and the loops that are already closed
+  vec2 m = P.xy/(2.*uReach)+.5; if(uReach > 0. && all(greaterThan(m, vec2(0.))) && all(lessThan(m, vec2(1.)))){
+    float away = texture(uNear, m).r; vec4 k = grainAt(P.xy); float fine = smoothstep(.9, 2.6, uGrainPx), rub = noise(P.xy*2.3)*.55+noise(P.xy*9.1)*.45;
+    if(uChalk > 0.){ float e = max(.008, fwidth(away)*.9), mark = smoothstep(.034+e, .018-e*.3, away+(k.b-.42)*.026*fine)*smoothstep(.24, .66, rub+(k.b-.4)*.5*fine)*mix(1., .62, fine)*left(P.xy, k.a); c = mix(c, lit(vec3(.80, .76, .70), N, P, 1., .3), mark*uChalk); }
+    int id = int(texelFetch(uLoops, ivec2(m*vec2(textureSize(uLoops, 0))), 0).r*255.+.5); if(id > 0){ vec4 q = texelFetch(uFills, ivec2(id, 0), 0); float age = uT-q.x;
+      if(age > 0.){ float u = min(1., age/1.5), front = 1.05-1.02*u*(2.-u), wob = (noise(P.xy*5.7+float(id)*3.1)-.5)*.075+(noise(P.xy*17.)-.5)*.045, thick = .55*noise(P.xy*3.1+float(id))+.45*noise(P.xy*8.7), e = mix(.045, .016, fine);
+        float on = smoothstep(.125-e, .125+e, away+wob+(k.b-.42)*.085*fine)*smoothstep(front-.12, front+.10, away+wob*2.+(k.a-.5)*.22); on *= mix(1., step(.10+.16*smoothstep(.62, .2, thick), k.b+.30*thick), .75*fine)*left(P.xy, k.a);
+        vec3 own = q.yzw*(.74+.40*fract(k.a*37.7))*(.82+.34*thick); own = mix(own, vec3(.90, .84, .74), step(.972, fract(k.a*91.3))*.75*fine);
+        vec3 M = normalize(vec3(k.xy*.62*fine+vec2(noise(P.xy*6.1)-.5, noise(P.yx*6.1+4.)-.5)*.55, 1.)); c = mix(c, lit(own, M, P, 1., .30), on*.97); } } }
   o = finish(c, 1.); }`],
 
   // The line. Each short run of it is drawn twice in one go, first its shadow and then the flour, so a later run lies
@@ -98,16 +119,16 @@ void main(){ int run = gl_InstanceID/BLOCK, in_ = gl_InstanceID-run*BLOCK, seg; 
   if(seg >= uCount){ gl_Position = vec4(9., 9., 9., 1.); return; } int k = gl_VertexID>>1, i = uFrom+uDir*(seg+(gl_VertexID&1)); vec4 p = texelFetch(uPath, cell(i), 0); vInk = texelFetch(uInk, cell(i), 0); if(max(vInk.x, texelFetch(uInk, cell(uFrom+uDir*(seg+1-(gl_VertexID&1))), 0).x) > uT+.5){ gl_Position = vec4(9., 9., 9., 1.); return; } vec2 go = vec2(cos(p.z), sin(p.z)), side = vec2(-go.y, go.x);
   float grow = smoothstep(0., .3, uT-vInk.x), w = vInk.y*(.45+.55*grow), u = float(k)/float(${CROSS - 1})*2.-1.; vSide = side; vAlong = go; vGlow = 0.; vClimb = 0.;
   if(vShade > .5){ int e = seg+(gl_VertexID&1); float tuck = smoothstep(0., 10., float(min(e, uCount-e))); vec2 fall = uCast.xy*w*uCast.z; float across = dot(fall, side)*tuck; vQ = u; vPos = vec3(p.xy+side*(across*.5+u*(w*1.05+abs(across)*.5+.018)), 0.); vInk.w = grow*step(.0005, vInk.y)*(.25+.75*tuck); }
-  else { vQ = sign(u)*(abs(u) <= .75 ? abs(u)/.75 : 1.+(abs(u)-.75)*9.); float up = p.w*min(1., w*8.); vPos = vec3(p.xy+side*vQ*w, max(0., 1.-pow(abs(vQ), 3.))*w*.56*grow+up*.07);
+  else { vQ = sign(u)*(abs(u) <= .75 ? abs(u)/.75 : 1.+(abs(u)-.75)*9.); float up = p.w*min(1., w*8.); vPos = vec3(p.xy+side*vQ*w, max(0., 1.-pow(abs(vQ), 3.))*w*.40*grow+up*.05);
     vClimb = (texelFetch(uPath, cell(i+1), 0).w-texelFetch(uPath, cell(i-1), 0).w)*.55; float away = float(round_(i))-uPulse.x, n = float(uN); away -= n*floor(away/n+.5); vGlow = uPulse.z*exp(-away*away/(uPulse.y*uPulse.y)); }
   vVoice = texelFetch(uVoices, ivec2(uVoice, 0), 0); gl_Position = project(vPos); }`, HEAD + LIGHT + `
 in vec4 vInk; in vec3 vPos; in vec2 vSide, vAlong; in float vQ, vGlow, vShade, vClimb; flat in vec4 vVoice; out vec4 o; uniform float uWhite, uDark;
 void main(){ float q = abs(vQ); if(vShade > .5){ if(uT < vInk.x) discard; o = vec4(.045, .008, .012, uDark*vInk.w*(1.-smoothstep(.25, 1., q))*left(vPos.xy, .5)); return; }
   vec4 g = grainAt(vPos.xy); float age = uT-vInk.x-g.a*.09; if(age < 0. || vInk.y < .0005 || left(vPos.xy, g.a) < .5) discard;
-  q *= 1.+.26*(noise(vPos.xy*11.)-.5)+.16*(noise(vPos.xy*29.+7.)-.5);                     // a hand is never quite even
-  float h = max(0., 1.-pow(q, 3.))*(.86+.28*noise(vPos.xy*9.)), loose = .17*exp(-max(0., q-.9)*1.25)*smoothstep(3.2, 1.8, q);
+  q *= 1.+.34*(noise(vPos.xy*9.)-.5)+.30*(noise(vPos.xy*27.+7.)-.5);                     // a hand is never quite even
+  float h = max(0., 1.-pow(q, 2.2))*(.80+.40*noise(vPos.xy*13.)), loose = .30*exp(-max(0., q-.8)*1.35)*smoothstep(3.6, 1.6, q);
   float dyed = smoothstep(0., .7, uT-vInk.w-fract(g.a*5.3)*.35)*(1.-uWhite), light = vVoice.a;
-  vec4 c = powder(vPos, h, vSide*sign(vQ)*pow(min(q, 1.05), 2.)*1.55-vAlong*vClimb*smoothstep(1.1, .7, q), loose, vVoice.rgb, dyed, max(0., light-1.)*.55+vGlow, g); c.rgb *= min(1., light); o = c; }`],
+  vec4 c = powder(vPos, h, vSide*sign(vQ)*pow(min(q, 1.05), 2.)*.95-vAlong*vClimb*.8*smoothstep(1.1, .7, q), loose, vVoice.rgb, dyed, max(0., light-1.)*.55+vGlow, g); c.rgb *= min(1., light); o = c; }`],
 
   dots: [HEAD + `uniform vec4 uDots[64]; uniform vec3 uCast; uniform float uUnder; out vec2 vC; out vec3 vPos; flat out vec4 vDot;
 void main(){ vDot = uDots[gl_InstanceID]; vC = (vec2(float(gl_VertexID&1), float(gl_VertexID>>1))*2.-1.)*2.4; float R = abs(vDot.w); vec2 c = vDot.xy+vC*R; if(uUnder > .5) c += uCast.xy*uCast.z*R*.42; vPos = vec3(c, uUnder > .5 ? .0005 : .002); gl_Position = project(vPos); }`, HEAD + LIGHT + `
@@ -178,7 +199,7 @@ export function openPowder(canvas, { tile = 1024, glyphs = 2048, grain = .021 } 
     if (!gl.getProgramParameter(q.p, gl.LINK_STATUS)) throw new Error(`${q.name}: ${gl.getShaderInfoLog(q.a) || ''}${gl.getShaderInfoLog(q.b) || ''}${gl.getProgramInfoLog(q.p) || ''}`);
     q.u = {}; for (let i = 0, n = gl.getProgramParameter(q.p, gl.ACTIVE_UNIFORMS); i < n; i++) { const { name } = gl.getActiveUniform(q.p, i), k = name.replace(/\[0\]$/, ''); q.u[k] = gl.getUniformLocation(q.p, name); }
   }
-  const UNIT = { uPath: 0, uInk: 1, uVoices: 2, uGrain: 3, uLeaves: 4, uFloor: 5, uGlyphs: 6 };
+  const UNIT = { uPath: 0, uInk: 1, uVoices: 2, uGrain: 3, uLeaves: 4, uFloor: 5, uGlyphs: 6, uNear: 7, uLoops: 8, uFills: 9, uPicture: 10 }, MAP = tile > 1024 ? 1024 : 768; let reach = 0, fills = new Float32Array(256 * 4).fill(NEVER), fillsNew = true, ground = null;
   const bind = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); };
   const wrap = (s, min, mag = gl.LINEAR) => { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, s); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, s); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mag); };
   function bake(q, size, unit) {
@@ -195,16 +216,31 @@ export function openPowder(canvas, { tile = 1024, glyphs = 2048, grain = .021 } 
         const len = (62 + leaf[i * 3] * 12) * Math.sin(Math.min(1, u * .9 + .16) * Math.PI) ** .7; for (const side of [-1, 1]) { const b = a + side * (.98 - .5 * u + (leaf[i * 3 + (side > 0 ? 2 : 1)] - .5) * .16); g.lineWidth = 3.3; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(b) * len * .6, y + Math.sin(b) * len * .6, x + Math.cos(b + side * .22) * len, y + Math.sin(b + side * .22) * len); g.stroke(); } x = nx; y = ny; } } }
     const t = gl.createTexture(); bind(UNIT.uLeaves, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); wrap(gl.REPEAT, gl.LINEAR_MIPMAP_LINEAR); return t;
   }
+  // Where the line runs and which loop is which, as two pictures of the ground under the figure.
+  function mapOf(s) {
+    reach = s.half + 1.2; for (const k of ['near', 'loops']) if (tex[k]) gl.deleteTexture(tex[k]);
+    const t = tex.near = gl.createTexture(), f = gl.createFramebuffer(); bind(UNIT.uNear, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, MAP, MAP); wrap(gl.CLAMP_TO_EDGE, gl.LINEAR); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.viewport(0, 0, MAP, MAP); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindVertexArray(empty); gl.useProgram(P.near.p); gl.uniform1i(P.near.u.uN, s.n); gl.uniform1f(P.near.u.uReach, reach); gl.enable(gl.BLEND); gl.blendEquation(gl.MIN); gl.blendFunc(gl.ONE, gl.ONE); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.ceil(s.n / 3)); gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f);
+    const n = 512, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), at = v => (v / (2 * reach) + .5) * n; g.fillStyle = '#000'; g.fillRect(0, 0, n, n);
+    for (const l of s.faces || []) { g.fillStyle = `rgb(${l.id},${l.id},${l.id})`; g.beginPath(); l.points.forEach((i, k) => { if (k % 2 === 0) g.lineTo(at(s.points[i * 4]), at(s.points[i * 4 + 1])); }); g.fill(); }
+    tex.loops = gl.createTexture(); bind(UNIT.uLoops, tex.loops); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, c); wrap(gl.CLAMP_TO_EDGE, gl.NEAREST, gl.NEAREST);
+  }
+  // The scanned ground takes the place of the drawn one when it is here. Until then nothing is missing.
+  function bakeGround() {
+    if (!ground || lost) return; const t = gl.createTexture(); bind(UNIT.uPicture, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, ground); wrap(gl.REPEAT, gl.LINEAR);
+    gl.deleteTexture(tex.floor); gl.bindVertexArray(empty); tex.floor = bake(P.bakeGround, 1024, UNIT.uFloor); gl.deleteTexture(t);
+  }
   const table = (unit, w, h) => { const t = gl.createTexture(); bind(unit, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, w, h); wrap(gl.CLAMP_TO_EDGE, gl.NEAREST, gl.NEAREST); return t; };
   let empty, wordVao, wordBuf, flightVao, flightBuf;
   function build() {
     P = {}; for (const [k, src] of Object.entries(PROGRAMS)) P[k] = program(src, k); for (const q of Object.values(P)) ready(q);
     empty = gl.createVertexArray(); gl.bindVertexArray(empty); tex = {};
-    tex.grain = bake(P.bakeGrain, 1024, UNIT.uGrain); tex.floor = bake(P.bakeFloor, tile, UNIT.uFloor); tex.leaves = leaves(); tex.voices = table(UNIT.uVoices, 256, 1);
+    tex.grain = bake(P.bakeGrain, 1024, UNIT.uGrain); tex.floor = bake(P.bakeFloor, tile, UNIT.uFloor); tex.leaves = leaves(); tex.voices = table(UNIT.uVoices, 256, 1); tex.fills = table(UNIT.uFills, 256, 1); fillsNew = true;
     tex.glyphs = gl.createTexture(); bind(UNIT.uGlyphs, tex.glyphs); gl.texStorage2D(gl.TEXTURE_2D, 6, gl.R8, glyphs, glyphs); wrap(gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR);
     const pack = (n) => { const v = gl.createVertexArray(), b = gl.createBuffer(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, b); for (let i = 0; i < n; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, n * 16, i * 16); } return [v, b]; };
     [wordVao, wordBuf] = pack(3); [flightVao, flightBuf] = pack(3); gl.bindVertexArray(empty);
     for (const q of Object.values(P)) { gl.useProgram(q.p); for (const [k, u] of Object.entries(UNIT)) if (q.u[k]) gl.uniform1i(q.u[k], u); }
+    bakeGround();
   }
   const self = {
     gl, glyphSize: glyphs, ink: new Float32Array(4), get width() { return W; }, get height() { return H; },
@@ -213,8 +249,11 @@ export function openPowder(canvas, { tile = 1024, glyphs = 2048, grain = .021 } 
       shape = s; wide = Math.ceil(s.n / WIDE); for (const k of ['path', 'ink']) if (tex[k]) gl.deleteTexture(tex[k]);
       course = new Float32Array(WIDE * wide * 4); for (let i = 0; i < s.n; i++) course.set([s.points[i * 4], s.points[i * 4 + 1], Math.atan2(s.points[i * 4 + 3], s.points[i * 4 + 2]), 0], i * 4); tex.path = table(UNIT.uPath, WIDE, wide); self.climb(null);
       self.ink = new Float32Array(WIDE * wide * 4); for (let i = 0; i < self.ink.length; i += 4) { self.ink[i] = NEVER; self.ink[i + 3] = NEVER; }
-      tex.ink = table(UNIT.uInk, WIDE, wide); self.inked(0, s.n);
+      tex.ink = table(UNIT.uInk, WIDE, wide); self.inked(0, s.n); mapOf(s); fills.fill(NEVER); fillsNew = true;
     },
+    fill(id, t, hex) { fills[id * 4] = t; if (hex) fills.set(linear(hex), id * 4 + 1); fillsNew = true; },
+    filled: id => fills[id * 4],
+    setGround(picture) { ground = picture; bakeGround(); },
     climb(up) { if (up) for (let i = 0; i < shape.n; i++) course[i * 4 + 3] = up[i]; bind(UNIT.uPath, tex.path); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDE, wide, gl.RGBA, gl.FLOAT, course); },              // how far each point is lifted by what lies under it
     inked(from, to) { if (lost || !shape) return; const a = Math.floor(Math.max(0, from) / WIDE), b = Math.min(wide, Math.floor(Math.max(0, to - 1) / WIDE) + 1); bind(UNIT.uInk, tex.ink); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, a, WIDE, b - a, gl.RGBA, gl.FLOAT, self.ink, a * WIDE * 4); },
     setVoice(i, hex, light = 1) { voices.set(linear(hex), i * 4); voices[i * 4 + 3] = light; voicesNew = true; },
@@ -230,9 +269,10 @@ export function openPowder(canvas, { tile = 1024, glyphs = 2048, grain = .021 } 
     toFloor(cam, X, Y) { const l = self.lens(cam), nx = (X / W * 2 - 1 - l.px) / l.sx, ny = (1 - Y / H * 2 - l.py) / l.sy, ry = -ny / (l.ct - ny * l.st / l.D), rx = nx * (1 - ry * l.st / l.D); return [cam.x + rx * l.cr - ry * l.sr, cam.y + rx * l.sr + ry * l.cr]; },
 
     // strands: [{ first, dir, count, voice }], the earliest first, so that later ones lie on top
-    draw({ time, cam, look, strands = [], dots, pulse = null, white = 0, sweep = null, motes = 60, pour = null, bowl = null, foot = null, into = null, flying = true }) {
+    draw({ time, cam, look, strands = [], dots, pulse = null, white = 1, chalk = .42, sweep = null, motes = 60, pour = null, bowl = null, foot = null, into = null, flying = true }) {
       if (lost) return;
       const l = self.lens(cam), px = W * l.sx / 2, lamp = look.lamp, grainPx = px * grain;
+      if (fillsNew) { bind(UNIT.uFills, tex.fills); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 1, gl.RGBA, gl.FLOAT, fills); fillsNew = false; }
       if (voicesNew) { bind(UNIT.uVoices, tex.voices); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 1, gl.RGBA, gl.FLOAT, voices); voicesNew = false; }
       gl.bindFramebuffer(gl.FRAMEBUFFER, into); gl.viewport(0, 0, W, H);
       // Which way shadows fall: away from whichever of lamp and sun is stronger here.
@@ -245,7 +285,7 @@ export function openPowder(canvas, { tile = 1024, glyphs = 2048, grain = .021 } 
         f3('uCast', [cx / cl, cy / cl, .62 * low]); f1('uDark', look.shadow ?? .8); f1('uPx', px); f1('uSpan', cam.span); return { f1, f2, f3, f4, i1 };
       };
       gl.bindVertexArray(empty); gl.disable(gl.BLEND);
-      let s = use(P.floor); s.f3('uFloorA', look.floorA); s.f3('uFloorB', look.floorB); s.f1('uSheen', look.sheen ?? 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      let s = use(P.floor); s.f3('uFloorA', look.floorA); s.f3('uFloorB', look.floorB); s.f1('uSheen', look.sheen ?? 1); s.f1('uReach', shape ? reach : 0); s.f1('uChalk', chalk); gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       const spots = dots ? Math.min(64, dots.length / 4) : 0;
       if (spots) { s = use(P.dots); s.f1('uUnder', 1); gl.uniform4fv(P.dots.u.uDots, dots); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, spots); }

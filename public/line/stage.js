@@ -7,10 +7,10 @@
 // `span` is how many floor units fit across the picture. `dawn` goes from 0, one lamp in the dark, to 1, morning sun.
 import { openPowder, linear, NEVER } from './powder.js';
 import { openWords } from './words.js';
-import { clamp, climbs, ease } from './plan.js';
+import { clamp, climbs, closings, COLOURS, DEEP, ease } from './plan.js';
 
 const mix = (a, b, u) => Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * u) : a + (b - a) * u;
-const FLOOR = { floorA: linear('#4a130c'), floorB: linear('#8d3120'), gold: linear('#ffb516') };
+const FLOOR = { floorA: linear('#1b120d'), floorB: linear('#4d392b'), gold: linear('#ffb516') };
 const LIGHT = [                                                        // lamp only, first light, morning
   { floor: .95, sky: [.030, .034, .062], lampCol: [2.75, 1.86, 1.10], sun: [.80, -.52, .20], sunCol: [0, 0, 0], dapple: 0, shadow: .82, vignette: .95, sheen: .45 },
   { floor: 1.12, sky: [.105, .102, .165], lampCol: [1.75, 1.13, .64], sun: [.80, -.50, .19], sunCol: [.92, .43, .23], dapple: .35, shadow: .74, vignette: .8, sheen: .6 },
@@ -23,7 +23,8 @@ export function lightAt(dawn, x, y, span, { swing = 0 } = {}) {
 }
 
 export function openStage(canvas, { tile, px, glyphs, grain, slots, small = false } = {}) {
-  const paint = openPowder(canvas, { tile: tile || (small ? 1024 : 2048), glyphs: glyphs || 2048, grain }); return paint && makeStage(paint, { px: px || (small ? 54 : 80), slots });
+  const paint = openPowder(canvas, { tile: tile || (small ? 1024 : 2048), glyphs: glyphs || 2048, grain }); if (!paint) return null; const stage = makeStage(paint, { px: px || (small ? 54 : 80), slots });
+  stage.ground = new Promise(ok => { const i = new Image(); i.onload = () => { paint.setGround(i); ok(true); }; i.onerror = () => ok(false); i.src = new URL('ground.webp', import.meta.url).href; }); return stage;
 }
 export function makeStage(paint, { px, slots }) {
   const words = openWords(paint, null, { px, slots });
@@ -34,7 +35,12 @@ export function makeStage(paint, { px, slots }) {
     show(p, { dotted = r => -9 + r * 0, keep = false } = {}) {
       if (p.shape !== plan?.shape) { paint.setShape(p.shape); words.setShape(p.shape); dots = new Float32Array(p.shape.dots.length * 4); }
       plan = p; p.shape.dots.forEach(([x, y, r], i) => dots.set([x, y, dotted(r, i), i ? .078 : -.18], i * 4));
-      if (!keep) { p.write(paint.ink); paint.inked(0, p.shape.n); paint.climb(climbs(p.shape, paint.ink)); } p.parts.forEach(q => paint.setVoice(q.i, q.colour)); stage.requeue();
+      if (!keep) { p.write(paint.ink); paint.inked(0, p.shape.n); paint.climb(climbs(p.shape, paint.ink)); stage.fill(); } p.parts.forEach(q => paint.setVoice(q.i, q.colour)); stage.requeue();
+    },
+    // Each loop fills with colour once its words have fallen. A voice's words wear the colour of the loop it closes.
+    fill() {
+      const mine = new Map(); for (const l of closings(plan.shape, paint.ink)) { if (l.at >= NEVER) { paint.fill(l.id, NEVER, DEEP[l.dye]); continue; } mine.has(l.by) ? mine.get(l.by).push(l) : mine.set(l.by, [l]); }
+      for (const p of plan.parts) { const l = (mine.get(p.i) || []).sort((a, b) => a.at - b.at), drop = p.words.length ? Math.min(...p.words.map(w => w.go)) : p.end; if (!p.voice.colour) p.colour = COLOURS[l.length ? [...l].sort((a, b) => b.area - a.area)[0].dye : p.i % COLOURS.length]; l.forEach((q, k) => paint.fill(q.id, Math.max(q.at, drop) + .15 + k * .22, DEEP[q.dye])); }
     },
     requeue() { queue = plan.parts.flatMap(q => q.words.map(w => ({ ...w, voice: q.i, put: false }))); last = -1e9; },
     ready(p = plan) { return words.ready(p.parts.flatMap(q => q.words.map(w => w.text)).join('')); },
@@ -57,7 +63,7 @@ export function makeStage(paint, { px, slots }) {
       words.loose(new Float32Array(put));
       return t => t < from ? null : [dir[0], dir[1], -half - .8 + clamp((t - from) / seconds, 0, 1.2) * (2 * half + 1.6), 1.1];
     },
-    draw(t, { cam, dawn = 0, look = null, lampAt = null, pulse = null, white = 0, sweep = null, motes = 70, live = null, stream = true, bowl = null, foot = null, into = null } = {}) {
+    draw(t, { cam, dawn = 0, look = null, lampAt = null, pulse = null, white = 1, chalk, sweep = null, motes = 70, live = null, stream = true, bowl = null, foot = null, into = null } = {}) {
       if (t < last - .001) for (const w of queue) w.put = false; last = t;
       for (const w of queue) if (!w.put && t > w.come - .7 && t < w.go + 1.4) { w.put = true; words.put({ ...w, right: [Math.cos(cam.roll || 0), Math.sin(cam.roll || 0)] }); } else if (t >= w.go + 1.4) w.put = true;
       const { step } = plan.shape, strands = [], going = live && !live.ended ? live : null, falling = [];
@@ -66,7 +72,7 @@ export function makeStage(paint, { px, slots }) {
       if (stream && going) falling.push({ ...air, first: going.first + going.dir * Math.max(0, going.drawn - 44), dir: going.dir, count: Math.min(44, going.drawn) });
       else if (stream) for (const p of plan.parts) if (p.start <= t + .45 && t < p.end + .4) { const k = Math.max(0, Math.floor(p.far(t) / step) - 3); falling.push({ ...air, first: p.first + p.dir * k, dir: p.dir, count: Math.min(p.count - k, 50) }); }
       const spot = plan.shape.at(going ? going.hand : plan.hand(t)), L = look || lightAt(dawn, ...(lampAt || [spot.x, spot.y]), cam.span);
-      paint.draw({ time: t, cam, look: L, strands, dots, pulse: pulse && [(pulse[0] / step % plan.shape.n + plan.shape.n) % plan.shape.n, pulse[1] / step, pulse[2], 0], white, sweep, motes, pour: falling, bowl, foot, into, flying: t < words.until });
+      paint.draw({ time: t, cam, look: L, strands, dots, pulse: pulse && [(pulse[0] / step % plan.shape.n + plan.shape.n) % plan.shape.n, pulse[1] / step, pulse[2], 0], white, chalk, sweep, motes, pour: falling, bowl, foot, into, flying: t < words.until });
     },
   };
   return stage;

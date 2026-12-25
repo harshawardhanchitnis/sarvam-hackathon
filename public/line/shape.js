@@ -7,12 +7,12 @@
 //
 // Distances are in half-gaps: two neighbouring dots are 2 apart.
 import './kolam.js';
-const { field, single, curve } = globalThis.Kolam;
+const { field, region, single, curve } = globalThis.Kolam;
 
-// Picked by eye from the few in thousands on which people's words read best. Each is one closed line, and looks the
-// same after a quarter turn.
-//          voices it suits, dots, seed, walls, bridges
-const LOOKS = [[8, 13, 942568, .3, .05], [15, 21, 320373937, .3, .18], [24, 29, 489720730, .1, .18], [42, 37, 222653861, .1, .05], [1e9, 45, 83234023, .3, .1]];
+// Each is one closed line, the same left and right and the same above and below, and as near to eight-fold as one line
+// can be. Picked from many thousands: the most even ones first, then those on which people's words read best.
+//          voices it suits, dots, seed, how the dots lie
+const LOOKS = [[8, 13, 48514, () => region('diamond', 2)], [13, 21, 11491469, () => field(21)], [19, 25, 1394744, () => region('diamond', 3)], [32, 37, 33371666, () => field(37)], [46, 41, 23029452, () => region('diamond', 4)], [1e9, 61, 235892172, () => region('diamond', 5)]];
 const STEP = .05;
 
 function evenly(P, step) {                                             // the same closed curve, in equal steps
@@ -34,7 +34,7 @@ function fair(P, step, wave) {
 
 const made = new Map();
 export function makeShape(voices = 24, { dots } = {}) {
-  const look = LOOKS.find(l => dots ? l[1] === dots : voices <= l[0]) || LOOKS.at(-1); if (!made.has(look[1])) made.set(look[1], shapeFrom(single(field(look[1]), look[2], look[3], look[4], 4000), look[1])); return made.get(look[1]);
+  const look = LOOKS.find(l => dots ? l[1] === dots : voices <= l[0]) || LOOKS.at(-1); if (!made.has(look[1])) made.set(look[1], shapeFrom(single(look[3](), look[2], .25, .12, 4000, 'd2'), look[1])); return made.get(look[1]);
 }
 export function shapeFrom(f, size) {
   let P = evenly(fair(evenly(curve(f.E, f.line, 16), STEP), STEP, 1.9), STEP);
@@ -64,5 +64,23 @@ export function shapeFrom(f, size) {
     },
     nearest(x, y) { let best = 0, d = 1e9; for (let i = 0; i < n; i++) { const e = (points[i * 4] - x) ** 2 + (points[i * 4 + 1] - y) ** 2; if (e < d) { d = e; best = i; } } return { d: best * step, away: Math.sqrt(d) }; },
   };
-  return shape;
+  shape.faces = facesOf(shape); return shape;
+}
+
+// The loops the line makes: every patch of ground that ends up with flour all round it. The largest walk round the outside is left out.
+//   [{ id, points: [index into the line], x, y, area, dots, ring }]      id starts at 1; `ring` counts from the middle outwards
+function facesOf({ n, points, crossings, dots, step }) {
+  const visits = crossings.flatMap(([i, j], c) => [[i, c], [j, c]]).sort((a, b) => a[0] - b[0]), m = visits.length, P = i => [points[(i % n) * 4], points[(i % n) * 4 + 1]], T = i => [points[(i % n) * 4 + 2], points[(i % n) * 4 + 3]];
+  const inside = (poly, x, y) => { let q = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [ax, ay] = P(poly[i]), [bx, by] = P(poly[j]); if (ay > y !== by > y && x < (bx - ax) * (y - ay) / (by - ay) + ax) q = !q; } return q; };
+  const walks = []; if (!m) walks.push(Array.from({ length: n }, (_, i) => i)); else {
+    // half an edge: arc k (from visit k to the next), walked forwards or backwards. At a crossing, turn as sharply left as you can.
+    const out = new Map(), to = (k, back) => visits[back ? k : (k + 1) % m][1], turn = (i, back) => { const [x, y] = T(i); return Math.atan2(back ? -y : y, back ? -x : x); };
+    for (let k = 0; k < m; k++) for (const back of [false, true]) { const v = visits[back ? (k + 1) % m : k]; (out.get(v[1]) || out.set(v[1], []).get(v[1])).push({ k, back, a: turn(v[0], back) }); } for (const l of out.values()) l.sort((a, b) => a.a - b.a);
+    const seen = new Set(); for (let k = 0; k < m; k++) for (const back of [false, true]) { let at = { k, back }; if (seen.has(k * 2 + back)) continue; const walk = [];
+      while (!seen.has(at.k * 2 + at.back)) { seen.add(at.k * 2 + at.back); const a = visits[at.k][0], b = visits[(at.k + 1) % m][0], long = ((b - a) + n) % n, arc = Array.from({ length: long }, (_, i) => (a + 1 + i) % n); if (at.back) arc.reverse(); walk.push(...arc);
+        const l = out.get(to(at.k, at.back)), i = l.findIndex(h => h.k === at.k && h.back !== at.back); at = l[(i + l.length - 1) % l.length]; } walks.push(walk); }
+  }
+  const faces = walks.map(walk => { let area = 0, x = 0, y = 0; for (let i = 0; i < walk.length; i++) { const [ax, ay] = P(walk[i]), [bx, by] = P(walk[(i + 1) % walk.length]), c = ax * by - bx * ay; area += c / 2; x += (ax + bx) * c; y += (ay + by) * c; } return { points: walk, area: Math.abs(area), x: x / (6 * area), y: y / (6 * area) }; }).sort((a, b) => b.area - a.area);
+  if (m) faces.shift(); for (const f of faces) { const mine = dots.filter(([x, y]) => inside(f.points, x, y)); f.dots = mine.length; f.ring = mine.length ? Math.min(...mine.map(([x, y]) => (Math.abs(x) + Math.abs(y)) / 2)) : -1; }
+  return faces.map((f, i) => ({ id: i + 1, ...f }));
 }

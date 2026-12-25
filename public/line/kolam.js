@@ -19,10 +19,12 @@ const rot=([x,y])=>[-y,x],flip=([x,y])=>[-x,y];
 function orbit(X,Y,sym){const out=new Set();let p=[X,Y];
   for(let r=0;r<4;r++){out.add(p.join());if(sym==='d4')out.add(flip(p).join());p=rot(p)}
   if(sym==='c2')return new Set([[X,Y].join(),[-X,-Y].join()]);
+  if(sym==='d2')return new Set([[X,Y].join(),[-X,Y].join(),[X,-Y].join(),[-X,-Y].join()]); // the same left and right, and above and below
   return out}
 // state: 0 cross, 1 wall between the two dots, 2 bridge joining the two dots
 function design(c,seed,sym,pWall,pBridge){const E=edges(c),r=rng(seed),st=new Map();
-  for(const[k,e]of E){if(st.has(k))continue;let v=0;if(!e.border){const u=r();v=u<pWall?1:u<pWall+pBridge?2:0}
+  for(const[k,e]of E){if(st.has(k))continue;let v=0;if(!e.border){const u=r();v=u<pWall?1:u<pWall+pBridge?2:0;
+      if(sym==='d2'&&v===1&&(e.Y===0&&e.o==='v'||e.X===0&&e.o==='h'))v=0} // a wall across a mirror always splits the line in two
     for(const q of orbit(e.X,e.Y,sym))if(E.has(q))st.set(q,E.get(q).border?1:v)}
   return{E,st}}
 function step(E,st,X,Y,dx,dy){const e=E.get(X+','+Y),s=e.border?1:st.get(X+','+Y);
@@ -54,6 +56,6 @@ function find(kind,k,sym,seed0,pw,pb,tries){const c=region(kind,k);
 function field(m){ // the centre dot, then whole rings of four turned dots, nearest first: any 1+4k size works
   const o=[];for(let i=0;i<=24;i++)for(let j=1;j<=24;j++)o.push([i*i+j*j,Math.atan2(j,i),i,j]);o.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
   const c=new Set(['0,0']);for(const[,,i,j]of o){if(c.size>=m)break;let x=i,y=j;for(let q=0;q<4;q++){c.add(x+','+y);[x,y]=[-y,x]}}return c}
-function single(c,seed0,pw,pb,tries){for(let s=0;s<tries;s++){const seed=seed0+s*7919,{E,st}=design(c,seed,'c4',pw,pb),L=trace(E,st,c);if(L.length===1)return{c,E,st,line:L[0],seed,tries:s+1}}return null}
+function single(c,seed0,pw,pb,tries,sym='c4'){for(let s=0;s<tries;s++){const seed=seed0+s*7919,{E,st}=design(c,seed,sym,pw,pb),L=trace(E,st,c);if(L.length===1)return{c,E,st,line:L[0],seed,tries:s+1}}return null}
 root.Kolam={region,edges,design,trace,curve,find,rng,field,single};
 })(typeof window!=='undefined'?window:globalThis);

@@ -11,14 +11,14 @@ import { arrange } from './arrange.js';
 import { hang, spread } from './hang.js';
 export { hang, spread };
 const HOP = .02;
-export const COLOURS = ['#ffc21f', '#f23d86', '#8fcb3a', '#5b86ff', '#ff7f1a', '#1cc0ad', '#b07cf0'];   // turmeric, rani pink, leaf, neel, marigold, peacock, jamun
+export const COLOURS = ['#ff4f95', '#ffc02e', '#8fa6ff', '#a2da52'], DEEP = ['#b01350', '#d98c0c', '#2a3ea6', '#2f7d36'];   // rani pink, turmeric, neel, leaf: bright for words, deep for the ground
 export const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, ease = u => { u = clamp(u); return u * u * (3 - 2 * u); };
 
 // How much line a voice needs, in letter widths.
 export const needs = (voice, measure) => Math.max(3, voice.words.reduce((s, w) => s + measure(w.text, .5, 0) + .42, .55));
 // How fast the hand moves and how much it lets go, at this loudness. A pause in the voice is a pause in the hand.
 export const speed = loud => loud < .06 ? .03 : .22 + .95 * loud ** .8;
-export const heap = loud => .058 + .098 * loud ** 1.25;
+export const heap = loud => .050 + .052 * loud ** 1.1;
 
 // The points of the line inside a stretch, in the order the hand reaches them. Together the stretches use every point once.
 export function points(shape, from, dir, length) {
@@ -28,6 +28,11 @@ export function points(shape, from, dir, length) {
 // Where the line crosses itself, whichever stroke comes later climbs over the other. Gives the climb for every point.
 export function climbs(shape, ink) {
   const { n, crossings } = shape, out = new Float32Array(n); for (const [i, j] of crossings) { const a = ink[i * 4], b = ink[j * 4]; if (a >= NEVER || b >= NEVER) continue; const top = b > a ? j : i; for (let k = -9; k <= 9; k++) { const q = (top + k + n) % n; out[q] = Math.max(out[q], Math.exp(-((k / 3.4) ** 2))); } } return out;
+}
+
+// When each loop with a dot in it has flour all round, and whose hand closed it. A loop's colour goes by its ring, so the finished figure is even.
+export function closings(shape, ink) {
+  const most = Math.max(0, ...(shape.faces || []).map(f => f.ring)); return (shape.faces || []).filter(f => f.dots).map(f => { let at = -NEVER, by = 0; for (const i of f.points) if (ink[i * 4] > at) { at = ink[i * 4]; by = ink[i * 4 + 2]; } return { ...f, at, by, dye: (most - f.ring) % COLOURS.length }; });
 }
 
 export function makePlan(shape, voices, { starts = null, begin = 0, rate = 1, gap = .35, measure, close = false, most = 1.12, hold = 1.5, big = .70, fill = .93, soak = .25, plain = false, level = () => false } = {}) {
@@ -60,7 +65,7 @@ export function makePlan(shape, voices, { starts = null, begin = 0, rate = 1, ga
       const { n } = shape; for (let i = 0; i < n; i++) { ink[i * 4] = ink[i * 4 + 3] = NEVER; ink[i * 4 + 1] = 0; ink[i * 4 + 2] = 0; }
       for (const p of parts) for (let k = 0; k < p.count; k++) {
         const d = p.into(k), left = p.length - d, t = p.when(d), near = p.words.reduce((best, w) => { const e = Math.max(0, Math.abs(w.at - d) - w.wide / 2); return e < best[0] ? [e, w, w.at - d] : best; }, [1e9, null, 0]);
-        const lift = Math.min(1, .64 + d * .75, .64 + left * .75);                                                              // the hand comes down and lifts off
+        const lift = Math.min(1, .80 + d * .5, .80 + left * .5) * (plan.whole ? 1 : .08 + .92 * ease(Math.min(wrap(plan.ends.a - p.on(d)), wrap(p.on(d) - plan.ends.b)) / 1.3));          // the hand comes down and lifts off; where the line stops for now, it runs out to a point
         ink.set([t, heap(p.soft((t - p.start) * (p.voice.seconds / Math.max(1e-3, p.end - p.start)))) * lift, p.i, near[1] ? near[1].go + .30 + clamp(.5 - near[2] / near[1].wide * .5) * .15 + near[0] * soak : p.end + .8], p.index(k) * 4);
       }
       return ink;
