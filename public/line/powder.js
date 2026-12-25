@@ -33,15 +33,18 @@ int round_(int i){ i %= uN; return i < 0 ? i+uN : i; }
 ivec2 cell(int i){ i = round_(i); return ivec2(i%${WIDE}, i/${WIDE}); }
 `;
 const LIGHT = `
-uniform sampler2D uGrain, uLeaves, uCloud, uLoops, uFills; uniform vec3 uSun, uSunCol, uSky, uGlow, uLamp, uLampCol, uPool, uDiyaCol; uniform vec4 uDiya; uniform float uDapple, uGrainPx, uVignette, uG, uReach; uniform vec2 uPix, uFoot;          // uG: the width of one grain
+uniform sampler2D uGrain, uLeaves, uCloud, uLoops, uFills; uniform vec3 uSun, uSunCol, uSky, uGlow, uLamp, uLampCol, uPool, uDiyaCol; uniform vec4 uDiya, uBird; uniform float uDapple, uGrainPx, uVignette, uG, uReach; uniform vec2 uPix, uFoot;          // uG: the width of one grain
 const vec3 EAST = vec3(.36, -.74, .57);                                // the side the day comes from
 vec4 grainAt(vec2 p){ vec4 g = texture(uGrain, p/(uG*${GRAINS}.)); g.xy = g.xy*2.-1.; return g; }
 vec4 cloud(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return texture(uCloud, (i+f+.5)/256.); }          // four soft noises for the price of one look
 vec3 at(vec2 a, float z){ float ry = (z*(uTurn.z+a.y*uTurn.w/uCam.z)-a.y)/(uTurn.w-a.y*uTurn.z/uCam.z), rx = a.x*(1.-(ry*uTurn.z+z*uTurn.w)/uCam.z); return vec3(uCam.xy+vec2(rx*uTurn.x-ry*uTurn.y, rx*uTurn.y+ry*uTurn.x), z); }
 vec2 turned(vec2 v){ return vec2(v.x*uTurn.x-v.y*uTurn.y, v.x*uTurn.y+v.y*uTurn.x); }
 float left(vec2 p, float id){ return uSweep.w <= 0. ? 1. : step(id, clamp((dot(p, uSweep.xy)-uSweep.z)/uSweep.w+cloud(p*3.).x*.7, .012, 1.)); }          // a broom always leaves a few grains
+// The shadow of a sparrow that flies over. uBird: where it is, which way it flies, and how its wings stand (0: there is none)
+float bird(vec2 p){ if(uBird.w == 0.) return 1.; float c = cos(uBird.z), s = sin(uBird.z); vec2 q = p-uBird.xy; q = vec2(q.x*c+q.y*s, abs(q.y*c-q.x*s))/1.25; if(dot(q, q) > 9.) return 1.;
+  float wing = abs(uBird.w), body = length(q*vec2(.62, 2.3))-.52, head = length(q-vec2(.86, 0.))-.24, tail = max(abs(q.x+1.12)-.42, q.y-.13-.20*(-q.x-.75)), y = q.y/wing, w = max(abs(q.x-.10+.42*y*y-.16*y)-.44*(1.-.62*y), y-1.75); return 1.-.94*smoothstep(.12, -.12, min(min(body, head), min(tail, w))); }
 float leaves(vec2 p){ if(uDapple <= 0.) return 1.; vec2 s = vec2(sin(uT*.61)+.6*sin(uT*.93+1.), cos(uT*.47)+.5*sin(uT*1.21))*.012;
-  float a = textureLod(uLeaves, p*.027+s+.3, 1.1).r, b = textureLod(uLeaves, p.yx*vec2(-.021,.021)+s*1.7+.71, 2.6).r; float m = dot(p-uPool.xy, vec2(.50, .866))/(uPool.z*1.05); return (1.-uDapple*clamp(a*.85+b*.5, 0., 1.))*(.55+.70*exp(-m*m)); }                // palm shadows, and a broad band of sun
+  float a = textureLod(uLeaves, p*.027+s+.3, 1.1).r, b = textureLod(uLeaves, p.yx*vec2(-.021,.021)+s*1.7+.71, 2.6).r; float m = dot(p-uPool.xy, vec2(.50, .866))/(uPool.z*1.05); return bird(p)*(1.-uDapple*clamp(a*.85+b*.5, 0., 1.))*(.55+.70*exp(-m*m)); }                // palm shadows, and a broad band of sun
 float pool(vec2 p){ vec2 d = p-uPool.xy; float r = dot(d, d)/(uPool.z*uPool.z); return 1./(1.+r*(.55+r*.75)); }                       // the lamp lights the work, and little else
 vec3 diya(vec3 N, vec3 P, float soft){ if(uDiya.w <= 0.) return vec3(0.); vec3 l = uDiya.xyz-P; float d = dot(l, l); return uDiyaCol*(uDiya.w*max(0., (dot(N, l*inversesqrt(d))+soft)/(1.+soft))/(.8+d*.42)); }
 vec3 lit(vec3 tint, vec3 N, vec3 P, float open, float soft){           // soft: how much light goes round a corner
@@ -125,7 +128,7 @@ in vec2 vN; out vec4 o; uniform vec3 uStoneA, uStoneB, uSpill[3]; uniform sample
 // it stays where it is when the camera moves, and nothing that is drawn can ever run through the words written on it.
 vec3 stone(vec2 px, vec2 q, float t, vec3 P){
   vec4 big = cloud(q*.29+3.), mid = cloud(q*1.6), few = cloud(q*5.7+1.), s = grainAt(q.yx*.47+.7), g = mix(texture(uStone, q/6.7), texture(uStone, q.yx/7.9+.37), smoothstep(.42, .58, big.y)); float lip = 1.-smoothstep(0., .44, t+(few.z-.5)*.16); vec2 out_ = turned(-uLedge.xy);
-  vec3 tint = mix(uStoneA, uStoneB, clamp(.25+.35*big.x+.20*(mid.x-.4), 0., 1.))*(.22+1.55*g.r*g.r+.45*g.r);          // two samples of one slab, so that it never repeats
+  vec3 tint = mix(uStoneA, uStoneB, clamp(.25+.35*big.x+.20*(mid.x-.4), 0., 1.))*(.40+1.05*g.r*g.r+.40*g.r);          // two samples of one slab, so that it never repeats
   vec3 N = normalize(vec3((mid.yz-.5)*.10+(g.ba-.5)*.55, 1.)); N = normalize(mix(N, vec3(out_*1.15+N.xy*2., .62), lip*lip)); vec3 c = lit(tint*(1.+.25*lip), N, P, 1., .10), R = reflect(vec3(0., 0., -1.), N);
   c += (uSky*.55+uGlow*1.1+uSunCol*.35)*(.02+.30*lip)*pow(max(0., dot(R, EAST)), 5.); vec3 l = uDiya.xyz-P; c += uDiyaCol*uDiya.w*(.02+.10*lip*lip)*pow(max(0., dot(R, normalize(l))), 10.)/(.8+dot(l, l)*.42);
   for(int i = 0; i < 3; i++) if(uBowls[i].z > 0.){ float r = length(px-uBowls[i].xy)/uBowls[i].z, much = .62*exp(-(r-1.)*(i == 0 ? 3.2 : 4.6))*(.15+1.7*mid.w*few.z); c = mix(c, lit(uSpill[i]*(.75+.4*fract(s.a*37.)), normalize(vec3(s.xy*.5, 1.)), P, 1., .3), step(s.a, much)*smoothstep(.30, .55, s.b)); }          // what was spilled round the bowls
@@ -191,13 +194,13 @@ float mark(vec2 p){ if(uSign < 1.5) return max(-p.x-.18, .496*(p.x-.32)+.868*abs
 void main(){ vec2 p = vC/mix(1., .955, uFeel.y); float r = length(p), px = fwidth(r)*1.2; vec2 d = r > .001 ? p/r : vec2(0); vec3 c = vec3(0); float a = 0.;
   float dark = .72*smoothstep(1.42, .72, length(p-vec2(.20, .24))); c = vec3(.004, .004, .008); a = dark;
   float ring = uFeel.x*uFeel.y, halo = exp(-pow((r-1.16-.30*ring)/(.05+.10*ring), 2.))*(.25+ring)*uFeel.y+uFeel.w*(1.-uFeel.y)*exp(-pow((r-1.13-.035*sin(uT*2.2))/.045, 2.))*(.30+.14*sin(uT*2.2)); c = mix(c, vec3(1., .80, .45), clamp(halo, 0., 1.)); a = max(a, halo*.95);
-  if(r < 1.+px){ vec3 b; float t = (r-.925)/.075, w = .85, full = uBowl.w; vec4 n1 = cloud(p*5.+3.), n2 = cloud(p*13.); float edge = w*mix(.20, .985, pow(clamp(full, 0., 1.), .55)); vec2 q = p-vec2(.05, .03)*(1.-full); float s = length(q)/edge+.05*(n1.x-.5)+.03*(n2.x-.5);
+  if(r < 1.+px){ vec3 b; float t = (r-.925)/.075, w = .85, full = uBowl.w; vec4 n1 = cloud(p*5.+3.), n2 = cloud(p*13.); float edge = w*mix(.20, .985, pow(clamp(full, 0., 1.), .55)); vec2 q = p-vec2(.05, .03)*(1.-full); float low = 1.-smoothstep(.06, .62, full), s = length(q)/edge+mix(.05, .62, low)*(n1.x-.5)+mix(.03, .30, low)*(n2.x-.5);
     if(r > w){ b = brass(normalize(vec3(d*t, sqrt(max(.02, 1.-t*t)))), 1.); }
     else { float in_ = r/w; b = brass(normalize(vec3(-d*in_*1.1, .75)), mix(.30, .85, in_*in_))*(1.-.5*smoothstep(1., .82, in_)*smoothstep(.2, -.6, dot(d, normalize(vec2(-.55, -.62))))); b *= .55+.45*smoothstep(1.02, 1.22, s); }
     if(s < 1.02 && full > .01){ vec4 g = texture(uGrain, p*min(.36, uBowl.z*.0036)+.2); g.xy = g.xy*2.-1.; vec2 k = (cloud(p*3.3+2.).xy-.5)*.55+(n2.yz-.5)*.32; float dome = max(0., 1.-s*s); vec2 dent = (p-vec2(-.16, -.10)); float dip = uSign > .5 ? 0. : exp(-dot(dent, dent)*9.)*.8*full;
-      vec3 N = normalize(vec3(normalize(q+1e-4)*pow(s, 2.2)*mix(1.25, .62, full)-normalize(dent+1e-4)*dip*length(dent)*4.+k+g.xy*.30, 1.)); float nl = max(0., (dot(N, normalize(vec3(-.55, -.62, .60)))+.25)/1.25), nd = max(0., dot(N, EAST));
+      vec3 N = normalize(vec3(normalize(q+1e-4)*pow(max(s, 0.), 2.2)*mix(.95, .62, full)*(1.-.75*low)-normalize(dent+1e-4)*dip*length(dent)*4.+k+g.xy*.30, 1.)); float nl = max(0., (dot(N, normalize(vec3(-.55, -.62, .60)))+.25)/1.25), nd = max(0., dot(N, EAST));
       float on = uSign > .5 ? smoothstep(.04, -.04, mark(p)+(g.b-.42)*.07) : 0.; vec3 heap = mix(uHeap*(.80+.36*n1.y), vec3(.97, .92, .82), on);
-      vec3 f = heap*(vec3(.12, .115, .15)+vec3(1.5, 1.22, .90)*nl+(uSky*.5+uGlow*1.3+uSunCol*.25)*nd)*(.90+.14*fract(g.a*37.7)); f += mix(uHeap, vec3(1.), .4)*step(.965, fract(g.a*7.3))*.4*nl; f *= mix(1., .78, smoothstep(.55, 1., r/w)*step(0., dot(d, vec2(-.55, -.62)))); b = mix(b, f, smoothstep(1.02, .985, s+(g.b-.42)*.05)); }
+      vec3 f = heap*(vec3(.12, .115, .15)+vec3(1.5, 1.22, .90)*nl+(uSky*.5+uGlow*1.3+uSunCol*.25)*nd)*(.90+.14*fract(g.a*37.7)); f += mix(uHeap, vec3(1.), .4)*step(.965, fract(g.a*7.3))*.4*nl; f *= mix(1., .78, smoothstep(.55, 1., r/w)*step(0., dot(d, vec2(-.55, -.62)))); b = mix(b, f*(1.-.22*low), smoothstep(1.02, .985, s+(g.b-.42)*mix(.05, .5, low))*mix(1., smoothstep(.18, .52, n2.w*.6+n1.w*.4+.35*(1.-s)), low)); }
     b *= 1.+uFeel.x*uFeel.y*.35; float in2 = smoothstep(1.+px, 1.-px, r); c = mix(c, b, in2); a = mix(a, 1., in2); }
   c = 1.-exp(-c*1.35); o = vec4(pow(c, vec3(.4545)), a*uFeel.z); }`],
 
@@ -312,7 +315,7 @@ export function openPowder(canvas, { fine = true, glyphs = 2048, grain = .021 } 
     // strands: [{ first, dir, count, voice }], the earliest first, so that later ones lie on top
     // ledge: { way: [0, 1], at, unit }: the near step, from `at` pixels on that way; `unit` is how much ground a pixel of it covers
     // bowls: [{ x, y, r, full, heap: [r, g, b], sign, ... }] in pixels. own: the camera that the words of voice 210, the heading, keep for themselves
-    draw({ time, cam, look, strands = [], dots, pulse = null, chalk = .42, sweep = null, motes = 60, pour = null, bowls = [], foot = null, into = null, flying = true, ledge = null, diya = null, own = null }) {
+    draw({ time, cam, look, strands = [], dots, pulse = null, chalk = .42, sweep = null, motes = 60, pour = null, bowls = [], foot = null, into = null, flying = true, ledge = null, diya = null, own = null, bird = null }) {
       const lit = diya && diya.on > 0 && tex.lamp ? diya.on * (1 + .05 * Math.sin(time * 11.3) + .04 * Math.sin(time * 7.1 + 1) + .03 * Math.sin(time * 23.9)) : 0, way = diya ? [Math.cos(diya.turn || 0), Math.sin(diya.turn || 0)] : [1, 0], tip = diya ? [diya.x + (.05 * way[0] - .26 * way[1]) * diya.size, diya.y + (.05 * way[1] + .26 * way[0]) * diya.size] : [0, 0];
       if (lost) return;
       const near = self.lens(cam), lamp = look.lamp;
@@ -326,7 +329,7 @@ export function openPowder(canvas, { fine = true, glyphs = 2048, grain = .021 } 
         const px = W * l.sx / 2, grainPx = px * grain; gl.useProgram(q.p); const u = q.u, f1 = (n, a) => u[n] !== undefined && gl.uniform1f(u[n], a), f2 = (n, a, b) => u[n] !== undefined && gl.uniform2f(u[n], a, b), f3 = (n, v) => u[n] !== undefined && gl.uniform3f(u[n], v[0], v[1], v[2]), f4 = (n, a, b, c, d) => u[n] !== undefined && gl.uniform4f(u[n], a, b, c, d), i1 = (n, a) => u[n] !== undefined && gl.uniform1i(u[n], a);
         f4('uCam', c.x, c.y, l.D, 0); f4('uTurn', l.cr, l.sr, l.st, l.ct); f4('uLens', l.sx, l.sy, 0, 0); f2('uShift', l.px, l.py); f1('uT', time); f4('uSweep', ...(sweep || [1, 0, 0, 0]));
         i1('uN', shape?.n || 1); f3('uSun', look.sun); f3('uSunCol', look.sunCol); f3('uSky', look.sky); f3('uGlow', look.glow || [0, 0, 0]); f1('uReach', shape ? reach : 0); f3('uLamp', lamp); f3('uLampCol', look.lampCol); f3('uPool', look.pool); f1('uDapple', look.dapple || 0); f1('uGrainPx', grainPx); f1('uG', grain); f1('uVignette', look.vignette ?? .8); f2('uPix', 1 / W, 1 / H); f2('uFoot', ...(foot || [.1, 0]));
-        f3('uCast', [cx / cl, cy / cl, .62 * low]); f1('uDark', look.shadow ?? .8); f4('uDiya', tip[0], tip[1], diya ? diya.size * .42 : 1, lit); f3('uDiyaCol', look.diya || [5.2, 2.6, .95]); f1('uPx', px); f1('uSpan', c.span); return { f1, f2, f3, f4, i1 };
+        f3('uCast', [cx / cl, cy / cl, .62 * low]); f1('uDark', look.shadow ?? .8); f4('uDiya', tip[0], tip[1], diya ? diya.size * .42 : 1, lit); f3('uDiyaCol', look.diya || [5.2, 2.6, .95]); f4('uBird', ...(bird || [0, 0, 0, 0])); f1('uPx', px); f1('uSpan', c.span); return { f1, f2, f3, f4, i1 };
       };
       const beyond = ledge && Math.round(ledge.at + .6 / ledge.unit), within = on => { if (!ledge) return; gl.enable(gl.SCISSOR_TEST); const m = Math.round(3.2 / ledge.unit); ledge.way[1] ? (on ? gl.scissor(0, 0, W, Math.max(0, H - beyond + m)) : gl.scissor(0, H - beyond, W, beyond)) : (on ? gl.scissor(0, 0, Math.max(0, m - beyond), H) : gl.scissor(-beyond, 0, W, H)); };          // nothing is painted twice
       gl.bindVertexArray(empty); gl.disable(gl.BLEND); within(false);

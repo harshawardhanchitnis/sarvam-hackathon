@@ -16,8 +16,8 @@ const FLOOR = { floorA: linear('#1d1410'), floorB: linear('#54402f'), gold: line
 const LIGHT = [                                                        // night with one lamp, the blue hour, the sky catching fire, the first sun
   { floor: .85, sky: [.050, .088, .215], glow: [.004, .010, .030], lampCol: [.42, .27, .14], sun: [.62, -.70, .22], sunCol: [0, 0, 0], dapple: .30, shadow: .84, vignette: 1.0, sheen: .8, diya: [15., 7.0, 2.3] },
   { floor: 1.05, sky: [.140, .200, .380], glow: [.120, .100, .160], lampCol: [.34, .21, .11], sun: [.62, -.70, .20], sunCol: [.34, .22, .28], dapple: .60, shadow: .72, vignette: .85, sheen: 1.0, diya: [12., 5.6, 1.9] },
-  { floor: 1.45, sky: [.230, .205, .270], glow: [.720, .340, .200], lampCol: [.16, .10, .05], sun: [.66, -.68, .19], sunCol: [2.10, .84, .40], dapple: .72, shadow: .76, vignette: .75, sheen: 1.2, diya: [8.5, 3.9, 1.3] },
-  { floor: 2.1, sky: [.270, .270, .330], glow: [.420, .280, .170], lampCol: [0, 0, 0], sun: [.70, -.62, .30], sunCol: [3.30, 2.30, 1.38], dapple: .78, shadow: .82, vignette: .62, sheen: 1.1, diya: [4.5, 2.1, .7] },
+  { floor: 1.45, sky: [.230, .205, .270], glow: [.720, .340, .200], lampCol: [.16, .10, .05], sun: [.66, -.68, .19], sunCol: [2.20, .88, .42], dapple: .74, shadow: .76, vignette: .75, sheen: 1.2, diya: [8.5, 3.9, 1.3] },
+  { floor: 2.2, sky: [.185, .200, .275], glow: [.200, .140, .090], lampCol: [0, 0, 0], sun: [.70, -.62, .34], sunCol: [6.00, 4.15, 2.40], dapple: .90, shadow: .86, vignette: .45, sheen: 1.1, diya: [4.5, 2.1, .7] },
 ];
 export function lightAt(dawn, x, y, span, { swing = 0 } = {}) {
   const u = clamp(dawn) * (LIGHT.length - 1), i = Math.min(LIGHT.length - 2, Math.floor(u)), a = LIGHT[i], b = LIGHT[i + 1], q = u - i, look = { ...FLOOR };
@@ -25,6 +25,11 @@ export function lightAt(dawn, x, y, span, { swing = 0 } = {}) {
   const reach = Math.min(span, 15), turn = -2.35 + swing; look.lamp = [x + Math.cos(turn) * .72 * reach, y + Math.sin(turn) * .72 * reach, .42 * reach]; look.pool = [x, y, span > 9 ? .62 * reach + (span - 9) * .75 : .62 * reach]; look.floorA = FLOOR.floorA.map(v => v * look.floor); look.floorB = FLOOR.floorB.map(v => v * look.floor); return look;
 }
 
+// A sparrow's shadow on its way over the ground, `u` seconds after it set out from one side: a few strokes, a glide, a few strokes.
+export function sparrow(u, { from = [-17, -9], to = [17, 5], seconds = 1.7 } = {}) {
+  if (u < 0 || u > seconds) return null; const k = u / seconds, dx = to[0] - from[0], dy = to[1] - from[1], sway = 1.1 * Math.sin(k * 5), glides = ease((k - .34) / .08) * (1 - ease((k - .60) / .08)), wing = (.62 + .38 * Math.cos(u * 2 * Math.PI * 9)) * (1 - glides) + .86 * glides;
+  return [from[0] + dx * k - dy / 34 * sway, from[1] + dy * k + dx / 34 * sway, Math.atan2(dy, dx) + .16 * Math.cos(k * 5), Math.max(.18, wing)];
+}
 export function openStage(canvas, { px, glyphs, grain, slots, small = false } = {}) {
   const paint = openPowder(canvas, { fine: !small, glyphs: glyphs || 2048, grain }); if (!paint) return null; const stage = makeStage(paint, { px: px || (small ? 54 : 80), slots });
   stage.ground = new Promise(ok => { const i = new Image(); i.onload = () => { paint.setGround(i); ok(true); }; i.onerror = () => ok(false); i.src = new URL('ground.webp', import.meta.url).href; }); { const i = new Image(); i.onload = () => paint.setLamp(i); i.src = new URL('lamp.webp', import.meta.url).href; } return stage;
@@ -81,7 +86,7 @@ export function makeStage(paint, { px, slots }) {
       words.loose(new Float32Array(put));
       return t => t < from ? null : [dir[0], dir[1], -half - .8 + clamp((t - from) / seconds, 0, 1.2) * (2 * half + 1.6), 1.1];
     },
-    draw(t, { cam, dawn = 0, look = null, lampAt = null, pulse = null, chalk, ledge = null, diya = null, own = null, sweep = null, motes = 70, live = null, stream = true, bowls = [], foot = null, into = null } = {}) {
+    draw(t, { cam, dawn = 0, look = null, lampAt = null, pulse = null, chalk, ledge = null, diya = null, own = null, bird = null, sweep = null, motes = 70, live = null, stream = true, bowls = [], foot = null, into = null } = {}) {
       if (t < last - .001) for (const w of queue) w.put = false; last = t;
       for (const w of queue) if (!w.put && t > w.come - .7 && t < w.go + 1.4) { w.put = true; words.put({ ...w, right: [Math.cos(cam.roll || 0), Math.sin(cam.roll || 0)] }); } else if (t >= w.go + 1.4) w.put = true;
       const { step } = plan.shape, strands = [], going = live && !live.ended ? live : null, falling = [];
@@ -90,7 +95,7 @@ export function makeStage(paint, { px, slots }) {
       if (stream && going) falling.push({ ...air, first: going.first + going.dir * Math.max(0, going.drawn - 44), dir: going.dir, count: Math.min(44, going.drawn) });
       else if (stream) for (const p of plan.parts) if (p.start <= t + .45 && t < p.end + .4) { const k = Math.max(0, Math.floor(p.far(t) / step) - 3); falling.push({ ...air, first: p.first + p.dir * k, dir: p.dir, count: Math.min(p.count - k, 50) }); }
       const spot = plan.shape.at(going ? going.hand : plan.hand(t)), L = look || lightAt(dawn, ...(lampAt || [spot.x, spot.y]), cam.span);
-      paint.draw({ time: t, cam, look: L, strands, dots, pulse: pulse && [(pulse[0] / step % plan.shape.n + plan.shape.n) % plan.shape.n, pulse[1] / step, pulse[2], 0], chalk, ledge, diya, own, sweep, motes, pour: falling, bowls, foot, into, flying: t < words.until });
+      paint.draw({ time: t, cam, look: L, strands, dots, pulse: pulse && [(pulse[0] / step % plan.shape.n + plan.shape.n) % plan.shape.n, pulse[1] / step, pulse[2], 0], chalk, ledge, diya, own, bird, sweep, motes, pour: falling, bowls, foot, into, flying: t < words.until });
     },
   };
   return stage;

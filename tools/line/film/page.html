@@ -2,7 +2,7 @@
 <script type="module">
 import { openStage } from '/public/line/stage.js'; import { openLens } from './lens.js';
 const { width: W, height: H, script } = await (await fetch('/film.json')).json(), out = document.getElementById('out'), g = out.getContext('2d'), gl = document.getElementById('gl'); out.width = W; out.height = H;
-const stage = openStage(gl, { px: 112, slots: 140, glyphs: 4096, tile: 2048, grain: .0145 }); stage.paint.resize(W, H); const film = await import(script), data = await (await fetch('/film-data.json')).json();
+const stage = openStage(gl, { px: 112, slots: 140, glyphs: 4096, grain: .0145 }); stage.paint.resize(W, H); const film = await import(script), data = await (await fetch('/film-data.json')).json();
 const pictures = new Map(), picture = src => { if (!pictures.has(src)) pictures.set(src, new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; })); if (pictures.size > 90) pictures.delete(pictures.keys().next().value); return pictures.get(src); };
 await document.fonts.load('600 40px Anek', 'Aa'); await document.fonts.load('800 40px Anek', 'Aa'); await document.fonts.load('600 40px Anek', 'क');
 const show = await film.open({ stage, lens: openLens(stage), g, gl, W, H, u: W / 1080, data, picture });

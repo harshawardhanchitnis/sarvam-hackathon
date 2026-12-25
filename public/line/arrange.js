@@ -4,7 +4,8 @@
 // the hand will travel the way its script is read: rightwards for most, leftwards for Urdu. When the two ends meet,
 // the line is closed.
 //
-//   arrange(shape, [{ length, words: [{ at, wide }], back }])  ->  [{ from, dir, roll }]
+//   arrange(shape, [{ length, words: [{ at, wide }], back, weight }])  ->  [{ from, dir, roll }]
+// `weight`: how much it matters that this one reads well, 1 if nothing is said.
 //
 // `at` is the middle of a word as a part of the stretch, 0 to 1. `roll` is how far to turn the camera to level the words;
 // it stays 0 for a voice marked `level`, when the camera won't turn for it.
@@ -28,7 +29,7 @@ export function arrange(shape, wants, { starts = 120, beam = 26, near = null } =
       const next = [];
       for (const s of states) for (const dir of [1, -1]) {
         const from = dir > 0 ? s.a : s.b, [cost, roll] = judge(from, dir, want), i = index(from), j = index(s.at), jump = Math.hypot(points[i] - points[j], points[i + 1] - points[j + 1]);
-        next.push({ a: dir > 0 ? s.a + want.length : s.a, b: dir > 0 ? s.b : s.b - want.length, at: from + dir * want.length, cost: s.cost + cost + jump * .012, pick: { from, dir, roll }, was: s });
+        next.push({ a: dir > 0 ? s.a + want.length : s.a, b: dir > 0 ? s.b : s.b - want.length, at: from + dir * want.length, cost: s.cost + cost * (want.weight || 1) + jump * .012, pick: { from, dir, roll }, was: s });
       }
       next.sort((x, y) => x.cost - y.cost); states = next.slice(0, beam);
     }

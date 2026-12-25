@@ -1,7 +1,7 @@
 // The page: a doorstep before sunrise, a line that draws itself, and a bowl to hold while you guess.
 import { fitShape, makeShape } from './shape.js';
 import { clamp, ease, follow, makePlan, needs } from './plan.js';
-import { openStage } from './stage.js';
+import { openStage, sparrow } from './stage.js';
 import { openLive } from './live.js';
 import { nextEnd } from './arrange.js';
 import { FONT, measure } from './words.js';
@@ -33,10 +33,10 @@ let broom = null, stopping = false, skip = false, ctx = null, voice = null, mic 
 let canvas = $('floor'), sharp = Math.min(devicePixelRatio || 1, 2), slow = 0, frames = 0;
 const wide = () => innerHeight > 560 ? innerWidth >= 700 && innerWidth >= innerHeight : innerWidth >= innerHeight * 1.2;          // the same as in style.css
 const flour = { full: 1, press: 0, loud: 0, shown: 0, ready: 1 }, cups = { listen: { heap: linear('#d98c0c'), sign: 1, shown: 0, press: 0 }, about: { heap: linear('#b01350'), sign: 3, shown: 0, press: 0 } }, bowls = [flour, cups.listen, cups.about];
-function put(bowl, el) { const b = el.getBoundingClientRect(); bowl.x = (b.left + b.width / 2) * sharp; bowl.y = (b.top + b.height / 2) * sharp; bowl.r = b.width / 2 * sharp; }
+function put(bowl, el) { const b = el.getBoundingClientRect(); bowl.gone = !b.width || getComputedStyle(el).visibility === 'hidden'; bowl.x = (b.left + b.width / 2) * sharp; bowl.y = (b.top + b.height / 2) * sharp; bowl.r = b.width / 2 * sharp; }
 function measureUp() {
   const H = innerHeight, W = innerWidth, said = getComputedStyle($('said')), text = parseFloat(said.minHeight) || 0; stage.paint.resize(W * sharp, H * sharp);
-  rest = wide() ? W * .42 : H - parseFloat(said.bottom) - text - Math.max(18, text * .46); ledge ||= rest;
+  const form = $('start'), top = form?.getBoundingClientRect(); rest = wide() ? W * .42 : top?.height ? top.top - 26 : H - parseFloat(said.bottom) - text - Math.max(18, text * .46); ledge ||= rest;
   home = stage.whole(shape, wide() ? { left: .455, right: .985, top: .045, bottom: .955 } : { left: .03, right: .97, top: ($('ask').getBoundingClientRect().bottom + 12) / H, bottom: (rest - 12) / H }); home.tilt = .15; home.top = ($('ask').getBoundingClientRect().bottom + 12) / H; plain = { ...home, tilt: 0 }; cam ||= { ...home };
   diya = { ...stage.beside(shape, { room: 1.7 }), size: clamp(shape.radius * .44, 2.8, 4.4), turn: -.35, on: diya?.on || 0 };
   put(flour, $('bowl')); for (const k in cups) put(cups[k], $(k).querySelector('i'));
@@ -110,18 +110,20 @@ function frame(now) {
   requestAnimationFrame(frame); const real = Math.min(.1, (now - last) / 1000 || 0); last = now; if (document.hidden) return; step(Math.min(.05, real));
   frames++; slow += real; if (frames === 45) { const each = slow / frames; if (each > .0215 && sharp > .8 && mode !== 'open') { sharp = Math.max(.8, sharp - .3); measureUp(); } frames = 0; slow = 0; }          // a slower phone gets a slightly softer floor
   const still = mode === 'home' && !pulse && clock > stage.words.until && Math.abs(cam.span - home.span) < .01; skip = still && !skip; if (skip) return;          // at rest, every other picture is enough
-  stage.draw(clock, { cam, own: plain, dawn: day, lampAt: [lamp.x, lamp.y], live, stream: !calm, pulse: pulse && [pulse.d, pulse.w, pulse.k], sweep: broom?.(clock), bowls, ledge: { way: wide() ? [-1, 0] : [0, 1], at: (wide() ? -ledge : ledge) * sharp, unit: 2 / flour.r }, diya });
+  stage.draw(clock, { cam, own: plain, dawn: day, lampAt: [lamp.x, lamp.y], live, stream: !calm, pulse: pulse && [pulse.d, pulse.w, pulse.k], sweep: broom?.(clock), bowls, ledge: { way: wide() ? [-1, 0] : [0, 1], at: (wide() ? -ledge : ledge) * sharp, unit: 2 / (flour.r || 56 * sharp) }, diya, bird: calm ? null : sparrow(clock - flies) });
 }
 // Everything that moves, a little further on.
+let flies = 1e9;                                                       // when the next sparrow sets out. They come once there is sun enough for a shadow
 function step(dt) {
+  if (day > .5 && (flies > 1e8 || clock - flies > 3)) flies = clock + (flies > 1e8 ? 2 : 14 + 16 * Math.random());
   if (slave) clock = Math.max(clock, slave()); else clock += dt;
   const heard = mic ? ear(mic.level(), dt) : 0;          // listens even at rest, to know how noisy the room is
   if (mode === 'speak' && live) { loud += ((source === mic ? heard : source ? source.level() : 0) - loud) * .8; live.hear(loud, clock); full = clamp(1 - (clock - began) / BREATH); if (clock - began >= BREATH) finish(); } else { loud *= .8; if (mode !== 'wait') full += (1 - full) * near(dt, 2.2); }
-  press += ((mode === 'speak' ? 1 : 0) - press) * near(dt, 12); light += (1 - light) * near(dt, 1.6); day += ((sunrise ? 1 : closed ? .8 : .05 + .62 * grown() ** 1.25) - day) * near(dt, sunrise ? .5 : 1.4); ledge += (edge() - ledge) * near(dt, 5); diya.on = calm ? 1 : ease((clock - .15) / .7); idle(); move(dt); ring();
+  press += ((mode === 'speak' ? 1 : 0) - press) * near(dt, 12); light += (1 - light) * near(dt, 1.6); day += ((sunrise ? 1 : .05 + (closed ? .8 : .62) * grown() ** 1.25) - day) * near(dt, sunrise ? .5 : 1.4); ledge += (edge() - ledge) * near(dt, 5); diya.on = calm ? 1 : ease((clock - .15) / .7); idle(); move(dt); ring();
   if (current?.step) current.step(); if (pulse?.step) pulse.step(dt);
   body.classList.toggle('show', mode === 'listen'); { const h = whole(); away(!wide() && (mode === 'speak' || mode === 'listen' || Math.abs(Math.log(cam.span / h.span)) + Math.hypot(cam.x - h.x, cam.y - h.y) / h.span > (gone ? .05 : .16))); }
-  Object.assign(flour, { full, press, loud: loud * (1 + .1 * Math.sin(clock * 30)), shown: flour.shown + ((mode === 'listen' || closed ? 0 : light) - flour.shown) * near(dt, 7), ready: mode === 'home' || mode === 'open' || mode === 'ready' ? 1 : 0 });
-  cups.listen.sign = mode === 'listen' ? 2 : 1; for (const k in cups) { const c = cups[k], el = $(k); c.shown += ((el.hidden ? 0 : light) - c.shown) * near(dt, 7); c.press += ((el.matches(':active') ? 1 : 0) - c.press) * near(dt, 18); }
+  Object.assign(flour, { full, press, loud: loud * (1 + .1 * Math.sin(clock * 30)), shown: flour.shown + ((mode === 'listen' || closed || flour.gone ? 0 : light) - flour.shown) * near(dt, 7), ready: mode === 'home' || mode === 'open' || mode === 'ready' ? 1 : 0 });
+  cups.listen.sign = mode === 'listen' ? 2 : 1; for (const k in cups) { const c = cups[k], el = $(k); c.shown += ((el.hidden || c.gone ? 0 : light) - c.shown) * near(dt, 7); c.press += ((el.matches(':active') ? 1 : 0) - c.press) * near(dt, 18); }
   const focus = live && mode !== 'home' ? live.view || shape.at(live.hand) : mode === 'play' && current ? current.view : mode === 'listen' && clock < plan.end + .3 ? shape.at(plan.hand(clock)) : { x: 0, y: 0 }; lamp.x += (focus.x - lamp.x) * near(dt, 4); lamp.y += (focus.y - lamp.y) * near(dt, 4);
 }
 
@@ -179,7 +181,7 @@ async function listenAll() {
   if (mode === 'listen') return leave(); if (busy || !plan.parts.length) return; busy = true; wake(); hurry(); hush(); say($('said'), 'One moment…'); const bufs = await Promise.all(voices.map(sound)); busy = false;
   const go = clock; mode = 'listen'; stopping = false; lull(); say($('listen').lastElementChild, 'Stop'); $('listen').classList.add('on'); say($('said'), '');
   if (closed) told = false; LINE.swept?.(go, .85); if (!calm) { broom = stage.broom(go, .85, { grains: 3600 }); door.broom(); while (clock < go + .95) await wait(16); }
-  broom = null; forget(true); stage.wipe(); if (stopping) { pour(clock + .1); return leave(); } lay({ begin: clock + .7, rate: 1, gap: .32, hold: 1.5 }); stage.show(plan, { dotted: () => -9 }); bloom = 0; const at = ctx.currentTime + .7, zero_ = clock + .7; slave = () => zero_ + heardAt() - at; drops = plan.parts.flatMap(p => p.words.map(w => ({ t: w.come, x: w.x }))).sort((a, b) => a.t - b.t);
+  broom = null; sunrise = false; forget(true); stage.wipe(); if (stopping) { pour(clock + .1); return leave(); } lay({ begin: clock + .7, rate: 1, gap: .32, hold: 1.5 }); stage.show(plan, { dotted: () => -9 }); bloom = 0; const at = ctx.currentTime + .7, zero_ = clock + .7; slave = () => zero_ + heardAt() - at; drops = plan.parts.flatMap(p => p.words.map(w => ({ t: w.come, x: w.x }))).sort((a, b) => a.t - b.t);
   plan.parts.forEach((p, i) => { if (bufs[i]) playAt(bufs[i], at + p.start - zero_); }); let shown = -1, sung = -1; const sing = i => { const p = plan.parts[i]; if (sung < i && p && bufs[i]) door.sing(melody(bufs[i], p.voice.words, i), at + p.start - zero_); sung = Math.max(sung, i); }; sing(0);
   current = { step() { const k = plan.now(clock); if (k !== shown && k >= 0) { shown = k; caption(plan.parts[k].voice); sing(k + 1); } if (clock > plan.end + 4) leave(); } };
 }
@@ -290,7 +292,7 @@ async function start() {
   const got = gather(); stage = openStage(canvas, { small: Math.min(innerWidth, innerHeight) < 700 });
   if (!stage) await flat(canvas);
   voices = await got; await Promise.race([Promise.all([document.fonts.load('800 40px AnekFirst', 'क्या').catch(() => {}), stage.words.ready(LINE.asks[0] + voices.slice(0, 4).map(v => v.text).join('')), stage.ground]), wait(2800)]);
-  pour(.12); if (closed) stage.words.hold?.(plan.parts.reduce((s, p) => s + p.words.length, 24)); body.classList.toggle('closed', closed); $('listen').hidden = !voices.length; if (!voices.length) tell(...LINE.empty); measureUp(); hands(); stage.ready();
+  pour(.12); if (closed) stage.words.hold(voices.reduce((s, v) => s + v.words.length, 24)); body.classList.toggle('closed', closed); $('listen').hidden = !voices.length; if (!voices.length) tell(...LINE.empty); measureUp(); hands(); stage.ready();
   if (calm) { clock = plan.end + 9; light = 1; mode = 'home'; }
   body.classList.add('on'); requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); }); title(calm ? -9 : .3);
   window.line = { get mode() { return mode; }, get clock() { return clock; }, get plan() { return plan; }, get stage() { return stage; }, get live() { return live; }, get cam() { return cam; }, hurry, jump(s) { for (; s > 0; s -= .04) step(.04); }, write(text) { LINE.asks = [text]; asking = 0; measureUp(); title(clock + .35); } };             // for looking at from the console

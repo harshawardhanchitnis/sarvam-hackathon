@@ -20,6 +20,7 @@ export function clear(base, { paint, shape, u, from, to, who, box: [left, top, r
     times.forEach((t, i) => {
       const [p, far] = who(t) || []; if (!p) return; const cam = moved(was[i], grow[i], over[i], under[i]), hang = .62 * 1080 / cam.span; let l = 1e9, r = -1e9, a = 1e9, b = -1e9;
       for (let d = 0; ; d = Math.min(far, d + .4)) { const q = shape.at(p.on(d)), [x, y] = paint.toScreen(cam, q.x, q.y).map(v => v / u); l = Math.min(l, x - hang); r = Math.max(r, x + hang); a = Math.min(a, y - hang); b = Math.max(b, y + hang); if (d >= far) break; }
+      for (const w of p.words || []) if (w.come < t + .4 && w.go > t && w.x !== undefined) { const [hx, hy] = w.leaf?.right || [Math.cos(p.roll), Math.sin(p.roll)]; for (const e of [-.5, .5]) for (const h of [-.2, .75]) { const [x, y] = paint.toScreen(cam, w.x + hx * e * w.wide - hy * h * w.em, w.y + hy * e * w.wide + hx * h * w.em).map(v => v / u); l = Math.min(l, x - 14); r = Math.max(r, x + 14); a = Math.min(a, y); b = Math.max(b, y); } }
       const k = Math.max(1, (r - l) / (right - left), (b - a) / (bottom - top)), cx = 540 + 540 * cam.px, cy = middle - middle * cam.py; [l, r] = [l, r].map(v => cx + (v - cx) / k); [a, b] = [a, b].map(v => cy + (v - cy) / k);
       const dx = l < left ? l - left : r > right ? r - right : 0, dy = b > bottom ? b - bottom : a < top ? a - top : 0, one = cam.span * k / 1080; G[i] = grow[i] * k; X[i] = over[i] + dx * one; Y[i] = under[i] + dy * one / Math.cos(cam.tilt);
     });

@@ -7,7 +7,7 @@
 // has to turn their head. The order never changes.
 //
 //   hang(words, { em, length, measure, soft, far, line: { shape, from, dir, right } })  ->  [{ ...word, at, wide, em, lean, way, leaf }]
-//   apart([words, words, ...])    voices one after another: each keeps clear of those just before and after it, because words hang on for a while
+//   apart([words, words, ...], meet)   voices one after another: each keeps clear of those before and after it, because words hang on for a while. meet(i, j) says whose words are there together
 //   spread(plan)                  every word of every voice at the same time
 //   reads(line, at, wide, em)     how well a word would read there: 1 as on a straight line, 0 with its letters on top of each other
 const STEEP = .80, BENT = .62, RISE = .20;                             // follows the line up to 37 degrees, and a bend of up to 52; a leaf rises by about 11
@@ -72,7 +72,7 @@ const foot = w => w.leaf ? .62 * w.em : w.wide / 2 + .07 * w.em;
 function untangle(all, rounds, length, about = () => all) {
   const mind = w => { w.body = null; w.r = reads(w.line, w.at, w.wide, w.em); w.lean = reads.lean; w.level = reads.level; w.way = reads.way; w.leaf = reads.steep || strain(w.r) > LEAF ? leaf(w.line, w.at, w.wide, w.em, w.turned) : null; if (w.leaf) w.r = .80; const p = w.leaf || w.line.shape.at(w.line.from + w.line.dir * w.at); w.x = p.x; w.y = p.y; };
   const clash = w => { let s = 0; for (const o of about(w)) { if (o === w) continue; const r = (w.wide + o.wide) / 2 + 1.1 * (w.em + o.em); if ((w.x - o.x) ** 2 + (w.y - o.y) ** 2 < r * r) s += lap(w, o); } return s; }, cost = w => 4 * clash(w) + 1.4 * strain(w.r) + against(w.level) + Math.abs(w.at - w.said) / w.em * .05 + (w.leaf && w.turned ? .35 : 0) + out(w);
-  const out = w => { if (!w.leaf) return 0; const { half } = w.line.shape, [hx, hy] = w.leaf.right, far = Math.max(Math.abs(w.x) + Math.abs(hx) * w.wide / 2, Math.abs(w.y) + Math.abs(hy) * w.wide / 2) - half - .3; return far > 0 ? .3 + far : 0; };          // nobody should have to look for a word outside the drawing
+  const out = w => { if (!w.leaf) return 0; const { half } = w.line.shape, room = w.margin ?? .3, [hx, hy] = w.leaf.right, far = Math.max(Math.abs(w.x) + Math.abs(hx) * w.wide / 2, Math.abs(w.y) + Math.abs(hy) * w.wide / 2) - half - room; return far > 0 ? .4 + far * 2.5 : 0; };          // nobody should have to look for a word outside the drawing
   const fits = w => (w.before ? w.at - w.before.at >= foot(w.before) + foot(w) : w.at >= foot(w) + .03) && (w.after ? w.after.at - w.at >= foot(w) + foot(w.after) : w.at <= length(w) - foot(w) - .03);
   for (const w of all) mind(w);
   for (let round = 0; round < rounds; round++) for (const w of all) {
@@ -80,9 +80,9 @@ function untangle(all, rounds, length, about = () => all) {
       const lo = w.before ? w.before.at + w.em : .3 * w.em, hi = w.after ? w.after.at - w.em : length(w) - .3 * w.em, pick = [cost(w), w.at, !!w.turned], steps = hi > lo ? Math.min(30, Math.ceil((hi - lo) / .1)) : -1, was = w.at;
       for (const turned of c0 > .1 || off ? [false, true] : [!!w.turned]) for (let k = -1; k <= steps; k++) { w.turned = turned; w.at = k < 0 ? was : lo + (hi - lo) * k / steps; mind(w); if (k >= 0 && !fits(w)) continue; const c = cost(w); if (c < pick[0] - 1e-6) { pick[0] = c; pick[1] = w.at; pick[2] = turned; } } w.at = pick[1]; w.turned = pick[2]; mind(w);
     }
-    if (round >= 2 && (clash(w) > .8 || w.r < .66) && w.em > w.full * .66) { w.em *= .92; w.wide *= .92; mind(w); }
+    if (round >= 2 && (clash(w) > .8 || w.r < .66 || out(w) > .6) && w.em > w.full * .66) { w.em *= .92; w.wide *= .92; mind(w); }
   }
-  for (const w of all) while (w.r < .64 && w.em > w.full * .52) { w.em *= .95; w.wide *= .95; mind(w); }          // nowhere gentle to go: write it smaller
+  for (const w of all) while ((w.r < .64 || out(w) > 2.5) && w.em > w.full * .52) { w.em *= .95; w.wide *= .95; mind(w); }          // nowhere gentle to go: write it smaller
 }
 
 // Loud words are heavier, slow ones wider. far(t) is how far along the stretch the hand was at that moment of the voice.
@@ -94,8 +94,9 @@ export function hang(words, { em, length, measure, soft, far, line = null }) {
   if (!line || !W.length) return W;
   W.forEach((w, i) => { w.said = w.at; w.full = w.em; w.line = line; w.before = W[i - 1]; w.after = W[i + 1]; }); settle(W, { length, gap: gap * fit, line }); for (const w of W) w.room = length; untangle(W, 5, w => w.room); return W;
 }
-export function apart(turns) { turns.forEach((W, i) => { for (const w of W) w.about = turns.slice(Math.max(0, i - 2), i + 3).flat(); }); untangle(turns.flat(), 4, w => w.room, w => w.about); for (const w of turns.flat()) delete w.about; }
-export function spread(plan, right = [1, 0]) {
-  const all = plan.parts.flatMap(p => { const line = { shape: plan.shape, from: p.from, dir: p.dir, right }, W = p.words.map(w => ({ text: w.text, loud: w.loud, slow: w.slow, em: w.full || w.em, wide: w.wide * (w.full || w.em) / w.em, at: (w.d - p.from) * p.dir, voice: p.i, line, part: p })); W.forEach((w, i) => { w.said = w.at; w.full = w.em; w.before = W[i - 1]; w.after = W[i + 1]; }); W.reduce((s, w) => s + w.wide * SIZES.at(-1), 0) < p.length && settle(W, { length: p.length, gap: .2 * (W[0]?.em || 0), line }); return W; });
+export function apart(turns, meet = (i, j) => Math.abs(i - j) <= 2) { turns.forEach((W, i) => { const about = turns.filter((_, j) => meet(i, j)).flat(); for (const w of W) w.about = about; }); untangle(turns.flat(), 4, w => w.room, w => w.about); for (const w of turns.flat()) delete w.about; }
+// margin: how far a word may stand out past the drawing
+export function spread(plan, { right = [1, 0], margin = 1.2 } = {}) {
+  const all = plan.parts.flatMap(p => { const line = { shape: plan.shape, from: p.from, dir: p.dir, right }, W = (p.words.length ? p.words : p.level()).map(w => ({ text: w.text, loud: w.loud, slow: w.slow, em: w.full || w.em, wide: w.wide * (w.full || w.em) / w.em, at: (w.d - p.from) * p.dir, voice: p.i, line, part: p, margin })); W.forEach((w, i) => { w.said = w.at; w.full = w.em; w.before = W[i - 1]; w.after = W[i + 1]; }); W.reduce((s, w) => s + w.wide * SIZES.at(-1), 0) < p.length && settle(W, { length: p.length, gap: .2 * (W[0]?.em || 0), line }); return W; });
   untangle(all, 8, w => w.part.length); return all.map(w => ({ text: w.text, voice: w.voice, d: w.part.on(w.at), em: w.em, wide: w.wide, loud: w.loud, slow: w.slow, lean: w.lean, way: w.way, leaf: w.leaf, reads: w.r }));
 }

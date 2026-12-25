@@ -37,10 +37,10 @@ export function closings(shape, ink) {
   return loops(shape).map(f => { let at = -NEVER, by = 0; for (const i of f.points) if (ink[i * 4] > at) { at = ink[i * 4]; by = ink[i * 4 + 2]; } return { ...f, at, by }; });
 }
 
-export function makePlan(shape, voices, { starts = null, begin = 0, rate = 1, gap = .35, measure, close = false, most = 1.12, hold = 1.5, big = .70, fill = .93, soak = .25, plain = false, level = () => false, was = null } = {}) {
+export function makePlan(shape, voices, { starts = null, begin = 0, rate = 1, gap = .35, measure, close = false, most = 1.12, hold = 1.5, big = .70, fill = .93, soak = .25, plain = false, level = () => false, weight = () => 1, was = null } = {}) {
   const want = voices.map(v => needs(v, measure)), sum = want.reduce((a, b) => a + b, 0) || 1, wrap = d => ((d % shape.length) + shape.length) % shape.length;
   const per = close ? shape.length / sum : Math.min(most, shape.length * fill / sum), em = Math.min(big, per * .88);         // floor units for each letter width
-  const old = was?.shape === shape && was.parts.length === voices.length && was.per === per ? was : null, places = old ? old.places : arrange(shape, voices.map((v, i) => { const W = v.words.map(w => measure(w.text, .5, 0) + .42), all = W.reduce((a, b) => a + b, 0) || 1; let c = 0; return { length: want[i] * per, level: level(i), back: /[\u0600-\u06ff]/.test(v.words[0]?.text || ''), words: W.map(w => { c += w; return { at: (c - w / 2) / all, wide: w }; }) }; }));
+  const old = was?.shape === shape && was.parts.length === voices.length && was.per === per ? was : null, places = old ? old.places : arrange(shape, voices.map((v, i) => { const W = v.words.map(w => measure(w.text, .5, 0) + .42), all = W.reduce((a, b) => a + b, 0) || 1; let c = 0; return { length: want[i] * per, level: level(i), weight: weight(i), back: /[\u0600-\u06ff]/.test(v.words[0]?.text || ''), words: W.map(w => { c += w; return { at: (c - w / 2) / all, wide: w }; }) }; }));
   const parts = []; let clock = begin;
   voices.forEach((voice, i) => {
     const { from, dir, roll } = places[i], length = want[i] * per, start = starts ? starts[i] : clock, r = typeof rate === 'function' ? rate(i) : rate, seconds = Math.max(.3, voice.seconds) / r, n = Math.max(2, Math.ceil(voice.seconds / HOP)), sofar = new Float32Array(n + 1);
@@ -60,9 +60,10 @@ export function makePlan(shape, voices, { starts = null, begin = 0, rate = 1, ga
     part.time = w => { const come = Math.max(start + w.start / r, part.when(w.at - (w.leaf ? .3 * w.em : w.wide * .35))) + .05; return { ...w, d: part.on(w.at), come, go: Math.max(come + stay, start + seconds + stay * .35) }; };
     parts.push(part); clock = start + seconds + (typeof gap === 'function' ? gap(i) : gap);
   });
-  if (!plain) { if (!old?.parts[0]?.hung) apart(parts.map(p => p.hung)); for (const p of parts) p.words = p.hung.map(p.time); }
+  const wait = i => typeof hold === 'function' ? hold(i) : hold, there = (p, q) => Math.abs(p.i - q.i) < 2 || p.start < q.end + wait(q.i) && q.start < p.end + wait(p.i);
+  if (!plain) { if (!old?.parts[0]?.hung) apart(parts.map(p => p.hung), (i, j) => there(parts[i], parts[j])); for (const p of parts) p.words = p.hung.map(p.time); }
   // Nobody's words hang across somebody else's. The earlier ones fall in time for the later ones; if they have only just come, the later ones wait a moment.
-  parts.forEach((p, j) => { for (const w of p.words) for (const q of parts.slice(Math.max(0, j - 3), j)) for (const v of q.words) if (v.go + FALL > w.come && lap(v, w) > .1) { v.go = Math.max(v.come + READ, Math.min(v.go, w.come - FALL)); w.come = Math.max(w.come, v.go + FALL); w.go = Math.max(w.go, w.come + READ); } });
+  parts.forEach((p, j) => { for (const w of p.words) for (const q of parts.slice(0, j)) if (there(q, p) || q.end + 4 > w.come) for (const v of q.words) if (v.go + FALL > w.come && lap(v, w) > .1) { v.go = Math.max(v.come + READ, Math.min(v.go, w.come - FALL)); w.come = Math.max(w.come, v.go + FALL); w.go = Math.max(w.go, w.come + READ); } });
   const drawn = want.reduce((a, b) => a + b, 0) * per * (voices.length ? 1 : 0), plan = {
     shape, parts, em, per, drawn, places, ends: { a: places.a ?? 0, b: places.b ?? 0 }, whole: drawn >= shape.length - shape.step * 2, end: parts.length ? parts.at(-1).end : begin,
     at: d => parts.find(p => wrap((d - p.from) * p.dir) < p.length) || null,
