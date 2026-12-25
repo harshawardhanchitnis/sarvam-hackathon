@@ -348,7 +348,7 @@ export function openPowder(canvas, { fine = true, glyphs = 2048, grain = .021 } 
     },
   };
   build();
-  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
-  canvas.addEventListener('webglcontextrestored', () => { lost = false; const s = shape, ink = self.ink; build(); voicesNew = true; if (wordCount) self.room(wordCount, flightCount); if (s) { self.setShape(s); self.ink.set(ink); self.inked(0, s.n); } self.onrestored?.(); });
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; canvas.style.visibility = 'hidden'; });
+  canvas.addEventListener('webglcontextrestored', () => { lost = false; canvas.style.visibility = ''; const s = shape, ink = self.ink, filled = fills.slice(); build(); voicesNew = true; if (wordCount) self.room(wordCount, flightCount); if (s) { self.setShape(s); self.ink.set(ink); self.inked(0, s.n); fills.set(filled); } self.onrestored?.(); });
   return self;
 }
