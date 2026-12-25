@@ -626,6 +626,11 @@ body.bright .pick select {
 }
 
 @media (max-width: 899px) and (max-height: 700px) and (orientation: portrait) {
+  #tomorrow {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
   #cover .say {
     display: none;
   }
@@ -851,6 +856,10 @@ body.bright .pick select {
   }
 }
 @media (orientation: landscape) and (max-height: 640px) {
+  .pick select {
+    height: 44px;
+    min-height: 44px;
+  }
   :root {
     --side: max(18px, env(safe-area-inset-left));
   }
