@@ -48,7 +48,7 @@ const small = (w, h) => {
 // Where the camera stands. box: the part of the page to show. turn: how the sheet leans.
 const SHOTS = {
   cover: { box: [0, 0, 390, 334], turn: [-0.34, 0.12, -0.055], fill: 1 },
-  read: { box: [6, 46, 378, 490], turn: [-0.1, 0.05, -0.014], fill: 1, follow: true },
+  read: { box: [6, -4, 378, 540], turn: [-0.1, 0.05, -0.014], fill: 1, follow: true },
   whole: { box: [0, 0, 390, 664], turn: [-0.13, 0.06, -0.022], fill: 0.98 },
   club: { box: [-6, -62, 402, 732], turn: [-0.08, 0.04, -0.012], fill: 0.97 }, // with room for the heads that look over it
   end: { box: [-6, -64, 402, 736], turn: [-0.16, 0.1, -0.035], fill: 0.95 },
@@ -203,7 +203,13 @@ export function Paper(canvas, { calm = false } = {}) {
         .map(([k, v]) => [k, program(gl, ...v)]),
     );
     mesh = { half: grid(gl, 40, 34), one: grid(gl, 1, 1), pic: grid(gl, 18, 18), card: grid(gl, 4, 1) };
-    sunlight = { at: -1, w: Math.round(GLSL.LAMP.w * GLSL.LAMP.fine), h: Math.round(GLSL.LAMP.h * GLSL.LAMP.fine), on: texture(gl), frame: gl.createFramebuffer() };
+    sunlight = {
+      at: -1,
+      w: Math.round(GLSL.LAMP.w * GLSL.LAMP.fine),
+      h: Math.round(GLSL.LAMP.h * GLSL.LAMP.fine),
+      on: texture(gl),
+      frame: gl.createFramebuffer(),
+    };
     gl.bindTexture(gl.TEXTURE_2D, sunlight.on);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, sunlight.w, sunlight.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     buffer = gl.createBuffer();

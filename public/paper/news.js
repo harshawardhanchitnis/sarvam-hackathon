@@ -434,6 +434,21 @@ export const NEWS = [
 ];
 
 // One edition ready to print: its lines, its drawing, and the English headline under a headline that is not English.
+// Which paper is today's: one for each day, in this order, from the day somebody first came. Whoever wants more on the same day gets it
+// from the far end of the pile, what they have not read first, so that tomorrow's paper is still new tomorrow.
+//   ids: the pile.  since: days since the first visit.  today: any number that goes up by one a day.  read: { id: the day it was last read }
+export function papersFor(ids, since, today, read = {}) {
+  const n = ids.length,
+    at = k => ids[(((since + k) % n) + n) % n],
+    when = id => read[id] ?? -1;
+  let now = at(0);
+  if (when(now) === today) {
+    const more = [];
+    for (let k = n - 1; k > 1; k--) more.push(at(k));
+    now = more.sort((a, b) => when(a) - when(b))[0] ?? at(1);
+  }
+  return { now, tomorrow: at(1) === now ? null : at(1) };
+}
 export function edition(item, lang) {
   const pick = item[lang] ? lang : item.home,
     lines = item[pick];

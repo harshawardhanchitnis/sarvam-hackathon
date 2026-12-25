@@ -1,7 +1,7 @@
 // The newspaper: the ready-made papers, the tone check, and the two functions on practice answers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NEWS, edition, nearest } from '../public/paper/news.js';
+import { NEWS, edition, nearest, papersFor } from '../public/paper/news.js';
 import { WORDS, LANGS, LINES, tongue } from '../public/paper/words.js';
 import { THINGS } from '../public/paper/things.js';
 process.env.SARVAM_MOCK = '1';
@@ -59,6 +59,33 @@ test('a story that misses the deadline gets the paper nearest to it', () => {
 const odds = (o, joke = 0.8) => ({
   kind: { probabilities: { small_mishap: 0, sad_or_serious: 0, danger: 0, about_a_person: 0, not_a_story: 0, ...o } },
   joke_ok: { noul: joke },
+});
+test('one paper a day, and tomorrow’s is still new tomorrow', () => {
+  const ids = NEWS.map(n => n.id),
+    read = {},
+    regular = [];
+  for (let day = 0; day < 8; day++) {
+    const first = papersFor(ids, day, 500 + day, read);
+    assert.equal(first.now, ids[day], 'today’s paper is the next in the pile');
+    if (day) assert.equal(first.now, regular.at(-1), 'and it is what yesterday promised');
+    assert.equal(papersFor(ids, day, 500 + day, read).now, first.now, 'it waits until it has been read');
+    read[first.now] = 500 + day;
+    regular.push(first.tomorrow);
+    if (day === 0) {
+      // somebody who cannot stop on the first day never sees the next day's
+      const more = [];
+      for (let k = 0; k < 12; k++) {
+        const q = papersFor(ids, 0, 500, read);
+        assert.notEqual(q.now, first.tomorrow);
+        assert.notEqual(q.now, more.at(-1));
+        read[q.now] = 500 + k / 100;
+        more.push(q.now);
+      }
+      assert.equal(new Set(more.slice(0, 9)).size, 9, 'nine different ones before anything comes twice');
+    }
+  }
+  assert.deepEqual(papersFor(['one'], 3, 9, { one: 9 }), { now: 'one', tomorrow: null });
+  assert.deepEqual(papersFor(['one', 'two'], 0, 9, { one: 9 }), { now: 'two', tomorrow: null });
 });
 test('the tone check', () => {
   assert.equal(verdict(odds({ small_mishap: 0.9 })), 'print');

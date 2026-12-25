@@ -2,7 +2,7 @@
 import { $, ASK, PACE, calm, paper, now, kept, boards, show, room, bright, newAct, endAct, unlock, leave, recorded } from './stage.js';
 import { round, caught, count, counting, drop } from './round.js';
 import { tell, talk, print, hear, cancel, setUp, EXAMPLES } from './tell.js';
-import { NEWS, edition } from './news.js';
+import { NEWS, edition, papersFor } from './news.js';
 import { frontPage, hand } from './share.js';
 import { WORDS } from './words.js';
 import { warm } from './ear.js';
@@ -11,19 +11,21 @@ import { BEAT } from '../shared/band.js';
 import './report.js';
 
 // ---------- the cover: he can hardly hold it in as it is
-let turn = kept.read().turn || 0,
-  lang = 'hi',
+let lang = 'hi',
   next = 0,
   snort = 0;
-const paperOf = day => {
-    const has = NEWS.filter(n => n[lang]);
-    return edition(has[day % has.length], lang);
+if (kept.read().first == null) kept.write({ first: kept.today() });
+const pile = () => [...NEWS.filter(n => n[lang]), ...NEWS.filter(n => !n[lang])].map(n => n.id), // what there is in this language, and then the rest in English
+  choice = () => papersFor(pile(), kept.today() - kept.read().first, kept.today(), kept.read().read),
+  take = id => {
+    const n = NEWS.find(q => q.id === id);
+    return edition(n, n[lang] ? lang : 'en');
   },
-  today = () => paperOf(turn),
+  today = () => take(choice().now),
   spare = () => {
     // one he has recorded, for when Sarvam cannot help
     const news = today();
-    return recorded(news) ? news : edition(NEWS[turn % NEWS.length], 'en');
+    return recorded(news) ? news : edition(NEWS[0], 'en');
   };
 async function cover() {
   drop();
@@ -100,10 +102,13 @@ const start = () => {
 const ended = () => {
   if (now.scene !== 'end') return;
   makePicture();
-  if (!now.news.live) kept.write({ turn: ++turn });
+  if (!now.news.live) kept.write({ read: { ...kept.read().read, [now.news.id]: kept.today() } });
 }; // the first paper anyone sees is the best one, then the next
 setUp({ spare, lang, ended, oops });
-now.tomorrow = () => paperOf(now.live ? turn : turn + 1); // your own news does not use up a day
+now.tomorrow = () => {
+  const { tomorrow } = choice();
+  return tomorrow && take(tomorrow);
+};
 $('go').onclick = start;
 $('warn').open = matchMedia('(min-width: 900px) and (min-height: 760px)').matches; // where there is room, all of it shows
 $('stop').onclick = $('back').onclick = $('enough').onclick = home;
