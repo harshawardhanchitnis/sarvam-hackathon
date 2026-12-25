@@ -1,0 +1,15 @@
+{
+  "name": "kya-ban-raha-hai",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node dev.mjs",
+    "test": "node --test \"tests/**/*.test.mjs\""
+  },
+  "dependencies": {
+    "@vercel/blob": "3.0.1"
+  }
+}

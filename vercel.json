@@ -1,0 +1,25 @@
+{
+  "regions": [
+    "bom1"
+  ],
+  "functions": {
+    "api/*.js": {
+      "maxDuration": 60
+    }
+  },
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/line/",
+      "permanent": false
+    },
+    {
+      "source": "/line",
+      "destination": "/line/"
+    },
+    {
+      "source": "/paper",
+      "destination": "/paper/"
+    }
+  ]
+}

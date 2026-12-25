@@ -1,1 +1,49 @@
-# sarvam-hackathon
+# क्या बन रहा है? · Kya ban raha hai?
+
+Two things are being built here for the Sarvam Year-End Hackathon, 25 to 29 December 2026.
+
+One is a newspaper nobody may laugh at. The other is a secret until Tuesday.
+
+## The secret: क्या बन रहा है? (What's being made?)
+
+Hold a bowl of rice flour and say, on one breath and in your own language, what you think it is. Your voice pours the next stretch of a kolam, one unbroken line around a grid of dots, and your words hang from it. A voice then tells you, in your language, whether you're right, and gives you a hint.
+
+`public/line` · `api/line-*.js` · `tools/line`
+
+## The newspaper: हँसना मना है (No laughing)
+
+Tell it something small that happened at home. A very serious editor reads it to the room as front-page news. Whoever laughs first loses, and losing is today's workout.
+
+`public/paper` · `api/paper-*.js` · `tools/paper`
+
+## What Sarvam does here
+
+| Model | Its job | In [`api/_sarvam.js`](api/_sarvam.js) |
+|---|---|---|
+| Saaras v4 | Writes down what people say, in the language they said it, and times every word | `hear` |
+| Sarvam 105B | Judges guesses, writes the replies, writes the news | `write`, `writeStream` |
+| Sarvam Prism | Decides whether a story is one we may joke about | `decide` |
+| Bulbul v4 Flash | Speaks the replies and reads the paper aloud | `say`, `sayStream` |
+
+The API key stays on the server. The page only ever talks to the functions in `api/`.
+
+## Run it
+
+```sh
+npm run dev     # http://localhost:3000/line/ and http://localhost:3000/paper/
+npm test
+```
+
+It needs Node 22 or newer, and nothing to install for the pages. Without a key it answers with samples, and says so on the page. For real answers, copy `.env.example` to `.env` and add a Sarvam key.
+
+## People's voices
+
+**The secret.** A guess is kept only if the person says they're 18 or older and that their voice can be public. The builder listens first, and nothing shows until then. Anyone can take their own guess down from the phone they used, which deletes the sound and the words.
+
+**The newspaper.** Nothing is kept. Your story goes to Sarvam to be written down and printed, and we store none of it. Laughs are heard on your own phone, and that sound is never sent anywhere.
+
+## Thanks
+
+- Kolam is a daily art kept mostly by women in Tamil Nadu. [Read about it at Sahapedia](https://www.sahapedia.org/significance-of-kolam-tamil-culture).
+- Letters: [Anek](https://github.com/EkType/Anek) and Mukta by Ek Type, Rozha One and Khand by Indian Type Foundry, [Tiro](https://github.com/TiroTypeworks/Indigo) by Tiro Typeworks, and [Noto Serif](https://github.com/notofonts), all under the Open Font License.
+- Laughs are recognised by Google's [YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet) running in [MediaPipe](https://github.com/google-ai-edge/mediapipe), both Apache 2.0.
