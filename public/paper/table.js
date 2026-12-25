@@ -8,14 +8,14 @@ export const CUTS = {
 };
 // [thing, x, y, size, turn, when: 1 only once the paper is open, -1 only while it is folded]
 export const WIDE = [
-  ['chai', -42, 100, 142],
+  ['chai', -42, 100, 142, 0, -1],
+  ['chai', 446, 66, 138, 0.5, 1],
   ['marigold', 44, 408, 126, 0, -1],
   ['bud', 128, 446, 84, 1.1, -1],
   ['plate', 320, 482, 240, 0, -1],
-  ['marigold', -86, 588, 132, 2.2, 1],
-  ['bud', -136, 512, 86, 0.4, 1],
+  ['marigold', -34, 640, 132, 2.2, 1],
+  ['bud', 452, 246, 84, 2, 1],
   ['plate', 512, 470, 246, 1.4, 1],
-  ['bud', 470, 300, 84, 2, 1],
 ];
 export const NARROW = [
   ['chai', 352, -30, 134],

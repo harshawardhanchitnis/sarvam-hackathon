@@ -1,31 +1,71 @@
 // Every sound the paper makes. The voice is Sarvam's Bulbul: recorded for the ready-made papers, live for yours.
-// Paper, press, flaps and practice coughs are made here from noise, so there is nothing to download for them.
+// Paper, press, flaps and practice coughs are made here from noise, so there is nothing to download for them. The room, the clock,
+// what slips past his moustache and the band are recordings (music/), played by ../shared/clips.js and band.js.
 //
 //   const sound = openSound();                       // inside a tap: phones allow sound only then
-//   sound.hum('rustle' | 'thud' | 'flap' | 'stamp' | 'pop')
+//   sound.hum('rustle' | 'thud' | 'flap' | 'stamp' | 'pop', { gain: LOUD.land })
 //   const line = await sound.fetch(url or Request)   // the whole line, ready to play at once. null if there is none
 //   await sound.play(line)                           // resolves when it has been heard;  line.duration is known at once
+//   sound.call(line, when, beat)                     // "ho ho", each on its own beat
+//   sound.room(true); sound.tick(alone); sound.slip(); sound.swell(seconds)
+//   sound.band                                       // see ../shared/band.js. null where there is no sound at all
+//   sound.off = true                                 // for people who play without sound
 //   sound.level()                                    // how loud the voice is right now, 0 to 1
 //   sound.shape()                                    // what the mouth is doing: [round as in "oh", narrow as in "ss"], 0 to 1 each
 import { loudness } from '../shared/mic.js';
+import { openBand, LEVELS } from '../shared/band.js';
+import { openClips, desk } from '../shared/clips.js';
 
-export function openSound() {
-  if (!(window.AudioContext || window.webkitAudioContext))
-    return {
-      silent: true,
-      ctx: {},
-      hum: () => 0,
-      press() {},
-      fetch: async () => null,
-      play: async () => true,
-      level: () => 0,
-      shape: () => [0, 0],
-      hush() {},
-    };
+// How loud everything is, all in one place. LEVELS, in band.js, were measured together through one limiter: the voice, the call, the
+// room, the clock and the band. The rest is what this page makes itself, and it stays under his voice.
+export const LOUD = {
+  ...LEVELS,
+  rustle: 0.42,
+  unfold: 0.25, // the lower half drops open
+  land: 0.28, // the paper hits the table
+  arrive: 0.21, // or slides onto it
+  letter: 0.24, // a line stamped on whole
+  desk: 0.18, // a story passes one more desk
+  flap: 0.11,
+  pop: 0.5,
+  cough: 0.52,
+  snort: 0.35,
+  haha: 0.3,
+  hohoMade: 0.56, // when there is no recording of it
+  stamp: 0.5,
+  press: 0.7,
+};
+
+const NOTHING = {
+  silent: true,
+  off: true,
+  ctx: {},
+  band: null,
+  hum: () => 0,
+  press() {},
+  room() {},
+  tick() {},
+  slip() {},
+  swell() {},
+  call() {},
+  fetch: async () => null,
+  play: async () => true,
+  level: () => 0,
+  shape: () => [0, 0],
+  hush() {},
+};
+export function openSound({ off = false } = {}) {
+  if (!(window.AudioContext || window.webkitAudioContext)) return { ...NOTHING };
   const ctx = new (window.AudioContext || window.webkitAudioContext)(),
-    out = ctx.createGain();
-  out.connect(ctx.destination);
+    out = ctx.createGain(), // the button that turns the sound off
+    MUSIC = new URL('music/', import.meta.url).href,
+    band = openBand(ctx, out, MUSIC),
+    clips = openClips(ctx, out, MUSIC),
+    SLIPS = ['slip1', 'slip2', 'slip3', 'slip4'];
+  out.connect(desk(ctx));
+  out.gain.value = off ? 0 : 1;
   ctx.resume?.();
+  clips.load(['tick', 'tock', 'swell', ...SLIPS]);
   const made = new Map();
   let env = [], // the line he is reading, every 20 ms: how loud, how round, how narrow
     src = null,
@@ -198,10 +238,95 @@ export function openSound() {
       const t = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) - from;
       return (src && t >= 0 && env[Math.floor(t * 50)]) || SHUT;
     };
-  let loop = null;
+  // A call of two: the recording is cut where it is quietest between them, so that each "ho" can wait for its own beat
+  const halves = new Map();
+  const cut = buffer => {
+    if (halves.has(buffer)) return halves.get(buffer);
+    const x = buffer.getChannelData(0),
+      hop = Math.round(buffer.sampleRate / 100),
+      e = [];
+    for (let i = 0; i + hop <= x.length; i += hop) {
+      let sum = 0;
+      for (let j = i; j < i + hop; j++) sum += x[j] * x[j];
+      e.push(Math.sqrt(sum / hop));
+    }
+    const top = Math.max(...e);
+    let from = e.findIndex(v => v > top * 0.3),
+      to = e.length - 1,
+      low = -1;
+    while (to > from && e[to] < top * 0.08) to--;
+    for (let i = from + 8; i < to - 8; i++) if (low < 0 || e[i] < e[low]) low = i;
+    const next = low < 0 ? 0 : Math.max(...e.slice(low, to + 1));
+    let second = low;
+    while (second >= 0 && second < to && e[second] < next * 0.3) second++;
+    const two = low >= 0 && e[low] < Math.min(top, next) * 0.6;
+    const parts = two
+      ? [
+          { from: from / 100, secs: (low - from) / 100, gain: 1 },
+          { from: second / 100, secs: (to - second) / 100 + 0.06, gain: Math.min(2.2, top / next) },
+        ]
+      : [{ from: from / 100, secs: (to - from) / 100 + 0.06, gain: 1 }];
+    halves.set(buffer, parts);
+    return parts;
+  };
+  let loop = null,
+    air = null, // the quiet room
+    tock = false,
+    last = -1;
   const sound = {
     ctx,
-    hum(name, { gain = 0.5, rate = 1, late = 0 } = {}) {
+    band,
+    get off() {
+      return off;
+    },
+    set off(v) {
+      off = v;
+      out.gain.setTargetAtTime(v ? 0 : 1, ctx.currentTime, 0.03);
+    },
+    // a room with a ceiling fan, under everything until somebody laughs
+    async room(on) {
+      if (!on) {
+        air?.stop?.(ctx.currentTime, 0.06);
+        air = null;
+        return;
+      }
+      if (air) return;
+      const mine = (air = {});
+      await clips.load(['quiet']);
+      if (air !== mine) return;
+      air = clips.play('quiet', { gain: LOUD.quiet, from: 0.15, loop: [0.15, 24.15] });
+      if (!air) return;
+      air.vol.gain.setValueAtTime(0, ctx.currentTime);
+      air.vol.gain.linearRampToValueAtTime(LOUD.quiet, ctx.currentTime + 1.5);
+    },
+    tick(alone) {
+      clips.play((tock = !tock) ? 'tick' : 'tock', { gain: alone ? LOUD.tickAlone : LOUD.tick });
+    },
+    slip(k = 1) {
+      // what escapes past his moustache, never the same one twice
+      last = (last + 1 + Math.floor(Math.random() * (SLIPS.length - 1))) % SLIPS.length;
+      clips.play(SLIPS[last], { gain: LOUD.slip * k, rate: 0.95 + Math.random() * 0.1 });
+    },
+    swell(secs = 2.4) {
+      // the page is about to burst. It ends when the seconds are over
+      const b = clips.get('swell');
+      if (b) clips.play('swell', { gain: LOUD.swell, from: Math.max(0, b.duration - secs) });
+    },
+    call(buffer, when, beat) {
+      cut(buffer).forEach((q, i) => {
+        const s = ctx.createBufferSource(),
+          g = ctx.createGain(),
+          at = Math.max(ctx.currentTime, when + i * beat),
+          end = at + Math.min(q.secs, beat * 1.5);
+        s.buffer = buffer;
+        g.gain.setValueAtTime(LOUD.hoho * q.gain, at);
+        g.gain.setValueAtTime(LOUD.hoho * q.gain, end - 0.05);
+        g.gain.linearRampToValueAtTime(0, end);
+        s.connect(g).connect(out);
+        s.start(at, q.from, end - at + 0.02);
+      });
+    },
+    hum(name, { gain = LOUD[name], rate = 1, late = 0 } = {}) {
       try {
         const s = ctx.createBufferSource(),
           g = ctx.createGain();
@@ -244,7 +369,7 @@ export function openSound() {
         loop = { s, g };
       }
       loop.s.playbackRate.setTargetAtTime(0.35 + speed * 0.95, ctx.currentTime, 0.12);
-      loop.g.gain.setTargetAtTime(0.06 + speed * 0.2, ctx.currentTime, 0.12);
+      loop.g.gain.setTargetAtTime((0.06 + speed * 0.2) * LOUD.press, ctx.currentTime, 0.12);
     },
     async fetch(what) {
       const r = await fetch(what).catch(() => null);
@@ -254,7 +379,7 @@ export function openSound() {
       if (!bytes || bytes.byteLength < 400 || /html|json/.test(type)) return null;
       return /octet|l16|pcm/.test(type) ? raw(bytes) : ctx.decodeAudioData(bytes).catch(() => null);
     },
-    async play(buffer, { gain = 1, late = 0.02 } = {}) {
+    async play(buffer, { gain = LOUD.voice, late = 0.02 } = {}) {
       sound.hush();
       const mine = turn,
         x = buffer.getChannelData(0),

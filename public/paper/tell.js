@@ -26,6 +26,7 @@ import {
 import { round } from './round.js';
 import { WORDS, LINES, tongue } from './words.js';
 import { odds, written } from './practice.js';
+import { LOUD } from './sound.js';
 import { nearest } from './news.js';
 
 const PRESS = 5000,
@@ -69,7 +70,7 @@ export async function tell(lang) {
   await quiet(rest(420));
   if (now.scene !== 'tell') return;
   paper.show(0.42);
-  now.sound?.hum('flap', { gain: 0.3, rate: 0.7, late: 0.38 });
+  now.sound?.hum('flap', { gain: LOUD.arrive, rate: 0.7, late: 0.38 });
 }
 const quiet = p => p.catch(() => {});
 function idle(say) {
@@ -139,7 +140,7 @@ function desk(name) {
   const li = document.querySelector(`[data-desk=${name}]`);
   if ((now.scene !== 'press' && now.scene !== 'ask') || li.classList.contains('done')) return;
   li.classList.add('done');
-  now.sound.hum('stamp', { gain: 0.26, rate: 1.25 });
+  now.sound.hum('stamp', { gain: LOUD.desk, rate: 1.25 });
 }
 function clearDesks(typed) {
   document.querySelector('.desks').hidden = false;
@@ -347,7 +348,7 @@ export async function print(story) {
     paper.S.seen = 0;
     paper.glide('seen', 1, 0.7);
     const secs = paper.drop('headline');
-    for (let i = 0; i < secs / 0.075; i++) now.sound.hum('stamp', { gain: 0.34, late: i * 0.075 });
+    for (let i = 0; i < secs / 0.075; i++) now.sound.hum('stamp', { gain: LOUD.letter, late: i * 0.075 });
     paper.slip();
     $('pressSay').textContent = 'Front page.';
     if (!(await within(job.get('lead'), left(LATE)))) return late(told(), job.why);

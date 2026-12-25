@@ -34,7 +34,8 @@ const facesOf = lang => ({
 });
 const HAS = [HUE.red, HUE.blue, HUE.pink, HUE.aqua, HUE.deep, HUE.red],
   HOS = [HUE.deep, HUE.red],
-  DROPS = [HUE.red, HUE.aqua, HUE.pink, HUE.blue];
+  DROPS = [HUE.red, HUE.aqua, HUE.pink, HUE.blue],
+  PETALS = ['#f59a12', '#fbbd23', '#e8641b'];
 
 // Browsers have no Punjabi or Odia calendar of their own to rely on.
 const CALENDAR = {
@@ -170,6 +171,26 @@ export function typeset(news, lang, k, date = new Date()) {
   };
 }
 
+// A word on its card, cut into its letters where they stand. In most Indian scripts a letter is a whole cluster, so ask the browser.
+const segments = window.Intl?.Segmenter && new Intl.Segmenter('hi', { granularity: 'grapheme' });
+export function letters(w, k) {
+  const parts = segments ? [...segments.segment(w.q)].map(q => q.segment) : [w.q],
+    c = w.card,
+    [u0, v0, u1, v1] = c.uv;
+  ruler.font = w.font;
+  let from = 0,
+    text = '';
+  return parts.map((q, i) => {
+    text += q;
+    const to = i === parts.length - 1 ? c.w : Math.min(c.w, c.l + ruler.measureText(text).width),
+      cut = { uv: [mixed(u0, u1, from / c.w), v0, mixed(u0, u1, to / c.w), v1], pw: (to - from) / k, ph: c.ph },
+      at = w.x0 - c.pw / 2 + (from + to) / 2 / k;
+    from = to;
+    return { ...w, q, card: cut, w: cut.pw, x0: at, X: w.X + at - w.x0 };
+  });
+}
+const mixed = (a, b, u) => a + (b - a) * u;
+
 // The stamp at the end: a tick, today's workout and the date, on a label so it can be read over a page full of laughing.
 export function rubber(lang, FONT, k, date = new Date()) {
   const L = WORDS[lang] || WORDS.en,
@@ -223,11 +244,13 @@ export function rubber(lang, FONT, k, date = new Date()) {
 
 // One picture with every word in white, the coloured "ha"s, digits and drops of ink, packed in shelves.
 function atlas(words, L, lang, k, FONT) {
-  const wideness = 2048,
+  const size = k,
+    wideness = 2048,
     cards = [],
     add = (text, font, more = {}) => {
       ruler.font = font;
       const m = ruler.measureText(text),
+        k = more.k || size,
         pad = 3 + (more.edge || 0),
         l = m.actualBoundingBoxLeft + pad,
         r = m.actualBoundingBoxRight + pad,
@@ -244,13 +267,18 @@ function atlas(words, L, lang, k, FONT) {
     big = digit(150),
     mid = digit(38),
     small = digit(18);
+  // the loudest ones, as big as a hand
+  const b = Math.min(k, 2),
+    giant = [HUE.red, HUE.blue, HUE.pink].map(hue => add(L.ha, FONT.head(150 * b), { hue, edge: 10 * b, k: b })),
+    call = add(L.ho, FONT.head(104 * b), { hue: HUE.deep, edge: 7 * b, k: b });
   const ho = add(L.ho, FONT.head(33 * k)),
     ha = add(L.ha, FONT.head(33 * k)),
     laugh = add(L.ha, FONT.text(24 * k)),
     drops = DROPS.map(hue => ({ drop: true, hue, w: Math.ceil(18 * k), h: Math.ceil(18 * k) })),
+    petals = PETALS.map(hue => ({ petal: true, hue, w: Math.ceil(15 * k), h: Math.ceil(20 * k) })),
     seal = rubber(lang, FONT, k),
     stamp = { seal, w: seal.width, h: seal.height };
-  cards.push(...drops, stamp);
+  cards.push(...drops, ...petals, stamp);
   cards.sort((a, b) => b.h - a.h);
   let x = 2,
     y = 2,
@@ -271,8 +299,8 @@ function atlas(words, L, lang, k, FONT) {
   g.lineJoin = 'round';
   for (const c of cards) {
     c.uv = [c.x / picture.width, c.y / picture.height, (c.x + c.w) / picture.width, (c.y + c.h) / picture.height];
-    c.pw = c.w / k;
-    c.ph = c.h / k;
+    c.pw = c.w / (c.k || k);
+    c.ph = c.h / (c.k || k);
     if (c.seal) {
       g.drawImage(c.seal, c.x, c.y);
       continue;
@@ -284,6 +312,24 @@ function atlas(words, L, lang, k, FONT) {
       g.fill();
       continue;
     }
+    if (c.petal) {
+      // marigold: a broad petal with a frilled end
+      g.save();
+      g.translate(c.x + c.w / 2, c.y + c.h * 0.95);
+      g.scale(c.w * 0.46, c.h * 0.9);
+      g.fillStyle = c.hue;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.bezierCurveTo(-0.5, -0.2, -1.1, -0.6, -0.9, -0.88);
+      g.quadraticCurveTo(-0.68, -1.04, -0.45, -0.92);
+      g.quadraticCurveTo(-0.2, -1.08, 0, -0.94);
+      g.quadraticCurveTo(0.25, -1.08, 0.45, -0.92);
+      g.quadraticCurveTo(0.72, -1.02, 0.9, -0.86);
+      g.bezierCurveTo(1.1, -0.6, 0.5, -0.2, 0, 0);
+      g.fill();
+      g.restore();
+      continue;
+    }
     g.font = c.font;
     if (c.edge) {
       g.lineWidth = c.edge * 1.8;
@@ -293,7 +339,7 @@ function atlas(words, L, lang, k, FONT) {
     g.fillStyle = c.hue || '#fff';
     g.fillText(c.text, c.x + c.l, c.y + c.a);
   }
-  return { picture, card: { has, hos, big, mid, small, ho, ha, laugh, drops, stamp } };
+  return { picture, card: { has, hos, giant, call, big, mid, small, ho, ha, laugh, drops, petals, stamp } };
 }
 
 // The page without its news. bright: how it looks after somebody has laughed.

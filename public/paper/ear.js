@@ -16,7 +16,13 @@ export const warm = () =>
     module = null; // so that the next call tries again
     throw e;
   }));
+// On a slow line his voice comes first. The model waits for this, but never longer than eight seconds
+let first = Promise.resolve();
+export const after = p => {
+  first = Promise.race([p, new Promise(r => setTimeout(r, 8000))]);
+};
 async function load() {
+  await first;
   loading.began ??= performance.now();
   loading.tries++;
   const m = await import(file).catch(e => {

@@ -238,12 +238,29 @@ function person([px, py, size, dark, hair, hue, cloth, extra], i, { open: o, bea
   };
 }
 
+// The same people one at a time, each standing in a cell of their own, for when they jump out of the photograph
+export const CREW = { cols: 7, rows: 2, w: 76, h: 110, size: 1.18 };
+export function crew(look, who) {
+  const domes = [],
+    people = [];
+  for (const i of who) {
+    const [, , , ...rest] = PEOPLE[i],
+      x = ((i % CREW.cols) + 0.5) * CREW.w,
+      y = (Math.floor(i / CREW.cols) + 1) * CREW.h - 2 - 8 * CREW.size,
+      one = person([x, y, CREW.size, ...rest], i, { t: 0, strain: 0, move: 'up', clap: 0.5, ...look, ...look.of(i) });
+    people.push({ ...one, from: domes.length, to: domes.length + one.domes.length });
+    domes.push(...one.domes);
+  }
+  return { domes, people };
+}
+
 export function crowd(look) {
   const domes = [...TREES],
     people = [
       { box: [0, 0, FIELD.w, FIELD.h], from: 0, to: TREES.length, head: [1, 0, 0, 0], eye: [0, 0, 0, 0], mouth: [0, 0, 0, 0], mood: [-1, 0, 0, 0] },
     ]; // the park at sunrise comes first
   PEOPLE.forEach((q, i) => {
+    if (look.away?.includes(i)) return; // out of the picture, and on the page
     const one = person(q, i, { t: 0, strain: 0, move: 'up', clap: 0.5, ...look, ...look.of(i) });
     people.push({ ...one, from: domes.length, to: domes.length + one.domes.length });
     domes.push(...one.domes);

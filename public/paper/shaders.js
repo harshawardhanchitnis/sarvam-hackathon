@@ -42,13 +42,13 @@ float bend(vec2 p){
 }
 vec4 place(vec2 p,float z){
   float y=p.y-uPage.y*.5; vec3 v=vec3(p.x-uPage.x*.5,y,z); float c,s;
-  if(y>0.&&uFold>0.){ c=cos(uFold); s=sin(uFold); v.yz=vec2(y*c+z*s,z*c-y*s); }           // the lower half, folded away behind
+  if(y>0.&&uFold!=0.){ c=cos(uFold); s=sin(uFold); v.yz=vec2(y*c+z*s,z*c-y*s); }           // the lower half, folded away behind
   v.y=-v.y; c=cos(uRot.z); s=sin(uRot.z); v.xy=mat2(c,s,-s,c)*v.xy; c=cos(uRot.x); s=sin(uRot.x); v.yz=mat2(c,s,-s,c)*v.yz; c=cos(uRot.y); s=sin(uRot.y); v.xz=mat2(c,-s,s,c)*v.xz;
   float w=1.-v.z/1500.; return vec4(v.xy*uView.xy+uView.zw*w,0.,w);
 }
 vec3 normalAt(vec2 p,float z){
   float e=3.; vec3 n=normalize(vec3(-(bend(p+vec2(e,0))-z)/e,(bend(p+vec2(0,e))-z)/e,1.));
-  if(p.y>uPage.y*.5&&uFold>0.){ float c=cos(uFold),s=sin(uFold); n.yz=vec2(n.y*c-n.z*s,n.z*c+n.y*s); }
+  if(p.y>uPage.y*.5&&uFold!=0.){ float c=cos(uFold),s=sin(uFold); n.yz=vec2(n.y*c-n.z*s,n.z*c+n.y*s); }
   return n;
 }`;
 
@@ -64,7 +64,7 @@ export const room = [
     INKS +
     `
 in vec2 q; out vec4 o;
-uniform vec2 uRes,uAt,uHub; uniform vec3 uWood; uniform float uS,uClock,uHand; uniform vec3 uTable,uSunA,uSunB,uLit; uniform vec4 uRays[15];
+uniform vec2 uRes,uAt,uHub; uniform vec3 uWood; uniform float uS,uClock,uHand,uSpread; uniform vec3 uTable,uSunA,uSunB,uLit,uRayA,uRayB,uOldA,uOldB; uniform vec4 uRays[15];
 void main(){
   vec2 d=(q*uRes-uAt)/uS; d.y=-d.y; float k=wet(uMouth+d*.86); vec3 c=vec3(0);
   if(k<1.){
@@ -79,7 +79,7 @@ void main(){
     vec3 sun=mix(uSunA,uSunB,smoothstep(.46,.54,abs(fract(a*16.-uT*.06)-.5)*2.));
     if(uClock>0.){
       float x=a*60.; int i=min(59,int(x)); float f=fract(x), on=uRays[i>>2][i&3], edge=fwidth(x)*1.2;
-      vec3 ray=mix(mix(vec3(.965,.565,.10),vec3(.935,.515,.07),float(i&1)),uLit,on); ray*=1.-.13*(1.-smoothstep(0.,.05+edge,min(f,1.-f)));
+      vec3 ray=mix(r<uSpread?mix(uRayA,uRayB,float(i&1)):mix(uOldA,uOldB,float(i&1)),uLit,on);                  // each exercise has a colour, and it spreads from the middle ray*=1.-.13*(1.-smoothstep(0.,.05+edge,min(f,1.-f)));
       float hand=smoothstep(.9,0.,abs(x-uHand)); ray=mix(ray,vec3(1.),hand*.85); sun=mix(sun,ray,uClock);
     }
     c=mix(c,sun*(1.04-.12*smoothstep(200.,900.,r)),k);
@@ -158,7 +158,8 @@ void main(){
 }`,
 ];
 
-// A loose photograph of him, lying on the table while he listens. uCard: its middle and height in pixels, and how it leans.
+// A loose photograph on the table: him while he listens, and on a wide screen the thing it is all about. uCard: its middle and its height in
+// pixels, and how it leans. uFit: how wide and tall the picture on it is, how far above the middle, and how far below the middle the writing
 export const snap = [
   TOP +
     `
@@ -169,16 +170,17 @@ void main(){
 }`,
   TOP +
     INKS +
+    PRINTING +
     `
-in vec2 t,p; out vec4 o; uniform sampler2D uPic,uTag; uniform vec4 uCard; uniform float uShow;
+in vec2 t,p; out vec4 o; uniform sampler2D uPic,uTag; uniform vec4 uCard,uFit; uniform vec2 uHalf,uUnits; uniform float uShow;
 float edge(vec2 q,vec2 h){ vec2 d=abs(q)-h; return length(max(d,0.))+min(max(d.x,d.y),0.); }
 bool within(vec2 q){ return min(q.x,q.y)>0.&&max(q.x,q.y)<1.; }
 void main(){
-  const vec2 H=vec2(.41,.5); float px=1./uCard.z, high=1.+(1.-uShow)*5., on=smoothstep(px,-px,edge(t,H)-.004), dark=(1.-smoothstep(-.03,.06*high,edge(t-vec2(.016,.028)*high,H)))*.62/high;
-  vec2 f=(t-vec2(0.,-.037))/vec2(.74,.8457)+.5, g=(t-vec2(0.,.441))/vec2(.74,.1069)+.5; vec3 c=vec3(.925,.91,.87);
-  if(within(f)){ c=mix(vec3(.97,.955,.915),vec3(.085,.078,.075),texture(uPic,f,-.4).r); }
+  vec2 H=uHalf; float px=1./uCard.z, high=1.+(1.-uShow)*5., on=smoothstep(px,-px,edge(t,H)-.004), dark=(1.-smoothstep(-.03,.06*high,edge(t-vec2(.016,.028)*high,H)))*.62/high;
+  vec2 f=(t+vec2(0.,uFit.z))/uFit.xy+.5, g=(t-vec2(0.,uFit.w))/vec2(.74,.1069)+.5; float k=wet(p); vec3 c=mix(vec3(.925,.91,.87),vec3(1.,.965,.88),k);
+  if(within(f)){ c=mix(vec3(.97,.955,.915),vec3(.085,.078,.075),texture(uPic,f,-.4).r); if(k>0.) c=mix(c,inColour(uPic,f,1./uUnits,paperGrain(f*uUnits)),k); }
   else if(within(g)) c=mix(c,vec3(.12,.11,.15),texture(uTag,g).a*.88);
-  c*=mix(1.,morning(p),.85)*(1.03-.10*(t.x+t.y)); c+=.085*smoothstep(.13,.0,abs(t.x*.86+t.y*.5+.06))*step(.0,on);                // glossy paper
+  c*=mix(1.,morning(p),.85*(1.-k))*(1.03-.10*(t.x+t.y)); c+=.085*smoothstep(.13,.0,abs(t.x*.86+t.y*.5+.06))*step(.0,on);                // glossy paper
   o=(vec4(c,1.)*on+vec4(0,0,0,dark)*(1.-on))*min(1.,uShow*4.);
 }`,
 ];
@@ -218,6 +220,13 @@ void main(){
   vec4 s=texture(uAtlas,t,-.6); if(m>1.5){ o=vec4(s.rgb*(m>2.5?lit(n):1.),s.a)*c.a; return; }   // 2: already in colour, 3: and lying on the page
   float a=s.a*c.a; vec3 k=m>.5?c.rgb:mix(vec3(.11,.1,.09),c.rgb,wet(p)); o=vec4(k*lit(n)*a,a);   // 1: always its own colour, 0: ink until it is wet
 }`,
+];
+
+// The photographer's flash
+export const veil = [
+  SCREEN,
+  `#version 300 es
+precision highp float; in vec2 q; out vec4 o; uniform float uShow; void main(){ o=vec4(1.,.99,.95,1.)*uShow; }`,
 ];
 
 // The press: a cylinder of raised metal letters, mirrored as type is, with an inking roller running against it.

@@ -2,7 +2,7 @@
 import { Paper } from './paper.js';
 import { WORDS, LINES } from './words.js';
 import { openSound, deviceVoice } from './sound.js';
-import { openEar, warm } from './ear.js';
+import { openEar } from './ear.js';
 import { flapBoard } from './board.js';
 import { CLIPS, RECORDED } from './recorded.js';
 import { openMic } from '../shared/mic.js';
@@ -52,15 +52,31 @@ const BOARDS = ['cover', 'end', 'tell'],
 export function show(name) {
   now.scene = document.body.dataset.scene = name;
   for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== name;
+  if (['read', 'club', 'end'].includes(name)) {
+    // one button for silence, wherever there is sound
+    const row = document.querySelector(`#${name} .row`);
+    row.insertBefore($('hush'), row.querySelector('.ear'));
+    $('hush').hidden = false;
+  }
   room(0.55);
 }
+const beside = panel => {
+  const top = $('boards').offsetTop + $('boards').offsetHeight + 26;
+  return { x: panel.offsetLeft, y: top, w: panel.offsetWidth, h: panel.offsetTop - top - 26 };
+};
 export function room(secs = 0) {
   const panel = document.querySelector('main > section:not([hidden])'), // offsets, because a panel is still rising when it is measured
     edge = now.scene === 'read' ? 0 : 10,
     margin = Math.min(18, innerHeight * 0.02);
   paper.space(
     sideBySide.matches
-      ? { top: margin, bottom: margin, left: (panel ? panel.offsetLeft + panel.offsetWidth : 0) + 20, right: 22 }
+      ? {
+          top: margin,
+          bottom: margin,
+          left: (panel ? panel.offsetLeft + panel.offsetWidth : 0) + 20,
+          right: 22,
+          beside: panel && beside(panel), // what is left of this column, above the words
+        }
       : {
           top: BOARDS.includes(now.scene) ? $('boards').offsetTop + $('boards').offsetHeight + 8 : 8,
           bottom: panel ? innerHeight - panel.offsetTop + 6 : 0,
@@ -103,10 +119,9 @@ export const quietly = p =>
 
 // ---------- his voice: a recording, or Sarvam live, or this device's own voice, or silence at reading speed
 export function unlock() {
-  now.sound ||= openSound();
+  now.sound ||= openSound({ off: !!kept.read().off });
   now.sound.ctx.resume?.();
   window.speechSynthesis?.getVoices();
-  warm().catch(() => {});
   return now.sound;
 } // inside a tap
 const SERVER = !window.PREVIEW,
@@ -160,7 +175,7 @@ export async function utter(text, english, { sound: promised, part, fast } = {})
     done = now.sound.play(ready);
     now.speaking = 'heard';
   } else {
-    const d = !now.muted && deviceVoice(text, lang, { rate: fast ? 1.05 : 0.88 });
+    const d = !now.muted && !now.sound.off && deviceVoice(text, lang, { rate: fast ? 1.05 : 0.88 });
     now.speaking = 'made up';
     if (d) {
       seconds = d.seconds;
@@ -223,6 +238,8 @@ export function leave() {
   act.end();
   newAct();
   hush();
+  now.sound?.room(false);
+  now.sound?.band?.hush(0.4);
   closeEars();
   awake(false);
   now.live?.stop();

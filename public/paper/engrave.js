@@ -5,13 +5,15 @@
 //   cut.face(look, bright)      the Editor. look: see REST in head.js.  bright: 0 to 1, thinner lines once the colour is in
 //   cut.club(look, bright)      the laughing club. look: { t, strain, move, clap, of(i) -> { open, beat } }
 //   cut.thing(canvas, bright, warm)   any small colour drawing on nothing. warm: it needs a cool ground
+//   cut.crew(look, [0, 4])      members of the club cut out with scissors, for when they jump out of the photograph
 //   cut.pictures                { face, club, thing }: textures. Red is the plate of lines, green yellow ink, blue red ink, alpha blue ink
+//                               { crew }: 7 by 2 people in finished colour, on nothing
 //
 // People are reliefs of soft domes (head.js, crowd.js). For every point the shader finds the dome on top, its slope and its own
 // direction, so light, line direction and line thickness all come from the form.
 import { program, grid, texture, upload } from './gl.js';
 import { REST, forms } from './head.js';
-import { crowd, FIELD } from './crowd.js';
+import { crowd, crew, FIELD, CREW } from './crowd.js';
 
 const FACE = { w: 84, h: 96 },
   THING = { w: 80, h: 80 },
@@ -21,9 +23,9 @@ precision highp float;
 layout(location=0) in vec2 a; uniform vec4 uBox; uniform vec2 uFrame; out vec2 p;
 void main(){ p=uBox.xy+a*uBox.zw; gl_Position=vec4(p/uFrame*2.-1.,0,1); }`;
 // Shared: the cutting itself
-const CUT = `#version 300 es
+const CUT = `
 precision highp float; precision highp sampler2D;
-in vec2 p; out vec4 o; uniform float uPx,uBright,uFine,uScreen;
+in vec2 p; layout(location=0) out vec4 o; uniform float uPx,uBright,uFine,uScreen;
 float hash(vec2 q){ q=fract(q*vec2(123.34,456.21)); q+=dot(q,q+45.32); return fract(q.x*q.y); }
 float noise(vec2 q){ vec2 i=floor(q),f=fract(q); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
 // One set of lines. f: the field they follow, one line for every whole number. w: how much of the paper they cover. a: how fast f changes from pixel to pixel
@@ -161,6 +163,14 @@ void main(){
   K=max(K,contour); o=vec4(K,screen(v.r),screen(v.g),screen(v.b));
 }`;
 
+// Cutting somebody out: along their outline, with a little of the paper left around it. In finished colour
+const SCISSORS = () => `#version 300 es
+precision highp float;
+in vec2 p; out vec4 o; uniform sampler2D uPic,uWhole; uniform vec2 uUnits;${PRINTING}
+void main(){
+  vec2 t=p/uUnits; float a=texture(uWhole,t).r; for(int i=0;i<12;i++){ float w=float(i)*.5236; a=max(a,texture(uWhole,t+vec2(cos(w),sin(w))*1.9/uUnits).r); }
+  o=vec4(inColour(uPic,t,.7/uUnits,paperGrain(p))*a,a);
+}`;
 // Printing the plates. grain is the paper: solid ink never covers old paper completely. u is one unit of paper, because no two plates quite meet
 export const PRINTING = `
 float hash(vec2 q){ q=fract(q*vec2(123.34,456.21)); q+=dot(q,q+45.32); return fract(q.x*q.y); }
@@ -214,12 +224,17 @@ void main(){ float g=paperGrain(t*uUnits); o=vec4(uColour>.5?inColour(uPic,t,1./
   };
 }
 
-export function Engraver(gl, { face = 512, club = 1024, thing = 320 } = {}) {
+export function Engraver(gl, { face = 512, club = 1024, thing = 320, people = 1216 } = {}) {
   const quad = grid(gl, 1, 1),
     made = {
-      face: program(gl, VERTEX, CUT + RELIEF),
-      club: program(gl, VERTEX, CUT + '#define CROWD\n' + RELIEF),
-      thing: program(gl, VERTEX, CUT + PICTURE),
+      face: program(gl, VERTEX, '#version 300 es' + CUT + RELIEF),
+      club: program(
+        gl,
+        VERTEX,
+        '#version 300 es\n#define CROWD' + CUT + 'layout(location=1) out vec4 whole;' + RELIEF.replace('void main(){', 'void main(){ whole=vec4(1);'),
+      ),
+      thing: program(gl, VERTEX, '#version 300 es' + CUT + PICTURE),
+      scissors: program(gl, VERTEX, SCISSORS()),
     },
     list = gl.createTexture(),
     frame = gl.createFramebuffer(),
@@ -227,6 +242,7 @@ export function Engraver(gl, { face = 512, club = 1024, thing = 320 } = {}) {
     source = texture(gl, { smooth: true }),
     size = { face: [face, Math.round((face * FACE.h) / FACE.w)], club: [club, Math.round((club * FIELD.h) / FIELD.w)], thing: [thing, thing] },
     pictures = {};
+  size.crew = size.plates = size.whole = [people, Math.round((people * CREW.rows * CREW.h) / (CREW.cols * CREW.w))];
   gl.bindTexture(gl.TEXTURE_2D, list);
   gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, MOST, 4);
   for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
@@ -253,17 +269,19 @@ export function Engraver(gl, { face = 512, club = 1024, thing = 320 } = {}) {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); // these are numbers, not a picture
     for (let row = 0; row < 4; row++) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, n, 1, gl.RGBA, gl.FLOAT, data, row * MOST * 4);
   }
-  function begin(name, w, h, fine, bright, screen = fine) {
+  function begin(name, w, h, fine, bright, screen = fine, to = name) {
     const { p, u } = made[name];
     gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pictures[name], 0);
-    gl.viewport(0, 0, ...size[name]);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pictures[to], 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, to === 'plates' ? pictures.whole : null, 0);
+    gl.drawBuffers(to === 'plates' ? [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1] : [gl.COLOR_ATTACHMENT0]);
+    gl.viewport(0, 0, ...size[to]);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
     gl.useProgram(p);
     gl.bindVertexArray(quad.vao);
     gl.uniform2f(u.uFrame, w, h);
-    gl.uniform1f(u.uPx, w / size[name][0]);
+    gl.uniform1f(u.uPx, w / size[to][0]);
     gl.uniform1f(u.uFine, fine);
     gl.uniform1f(u.uScreen, screen);
     gl.uniform1f(u.uBright, bright);
@@ -309,6 +327,32 @@ export function Engraver(gl, { face = 512, club = 1024, thing = 320 } = {}) {
         stroke();
       }
       end('club');
+    },
+    crew(look, who) {
+      const { domes, people } = crew(look, who),
+        w = CREW.cols * CREW.w,
+        h = CREW.rows * CREW.h;
+      fill(domes);
+      let u = begin('club', w, h, FIELD.fine, 1, FIELD.screen, 'plates');
+      gl.uniform1i(u.uForms, 0);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      for (const q of people) {
+        gl.uniform4f(u.uBox, ...q.box);
+        features(u, q, q.from, q.to);
+        stroke();
+      }
+      u = begin('scissors', w, h, 1, 1, 1, 'crew');
+      gl.uniform1i(u.uPic, 0);
+      gl.uniform1i(u.uWhole, 1);
+      gl.uniform2f(u.uUnits, w, h);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, pictures.whole);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, pictures.plates);
+      gl.uniform4f(u.uBox, 0, 0, w, h);
+      stroke();
+      end('crew');
     },
     thing(canvas, bright = 0, warm = false) {
       upload(gl, source, canvas, { smooth: true, premultiply: true });

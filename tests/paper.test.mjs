@@ -148,3 +148,34 @@ test('every language has an Editor on Sarvam’s public list', async () => {
   const voices = JSON.parse(await (await import('node:fs/promises')).readFile(new URL('../public/shared/voices.json', import.meta.url)));
   for (const l of LANGS) assert.ok(voices[l].includes(EDITORS[l]), l);
 });
+
+test('his acting gives a face that can be drawn, however hard he is trying', async () => {
+  const { Actor } = await import('../public/paper/act.js');
+  let seed = 5;
+  const act = Actor(() => (seed = (seed * 16807) % 2147483647) / 2147483647);
+  let kick = -9,
+    most = 0;
+  for (let i = 0; i < 12 * 90; i++) {
+    const t = i / 12,
+      strain = Math.min(1.2, (t / 60) * 1.2);
+    if (i % 97 === 0) kick = t;
+    const p = act(t, {
+      strain,
+      want: strain,
+      kick,
+      voice: t % 8 < 4 && i % 5 ? 0.6 : 0,
+      shape: [0.5, 0.2],
+      look: [0.3, -0.2],
+      reading: i % 200 < 80,
+      open: t > 80 ? 1 : 0,
+      beat: 0.5,
+      soft: 0,
+    });
+    const flat = [p.t, p.strain, p.open, p.talk, p.round, p.blink, p.gulp, p.squint, p.tilt, ...p.look, ...p.corner, ...p.brows, ...(p.puff || [])];
+    assert.ok(flat.every(Number.isFinite), JSON.stringify(p));
+    assert.ok(p.look.every(v => Math.abs(v) <= 1.001) && p.talk >= 0 && p.talk <= 1);
+    if (p.puff) most = Math.max(most, ...p.puff);
+    else assert.ok(t > 80, 'he lets go of the air only when he laughs');
+  }
+  assert.ok(most > 0.8 && most <= 1.2, `his cheeks fill: ${most}`);
+});

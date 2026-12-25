@@ -30,8 +30,13 @@ import {
   calm,
   PACE,
 } from './stage.js';
+import { after, warm } from './ear.js';
+import { LOUD } from './sound.js';
+import { LINES } from './words.js';
+import { BEAT, GROUPS } from '../shared/band.js';
 
-const MINUTE = 60;
+const MINUTE = 60,
+  HOLD = 0.26; // how long it holds its breath before it gives in
 let clock = 0,
   held = 0,
   by = '';
@@ -62,16 +67,21 @@ export async function round(news, live = null) {
       return url && now.sound.fetch(url);
     }, recorded(news));
   for (const name of ['greeting', 'sorry', 'youWin', 'youLaughed', 'breaks', 'hoho', 'cough', 'laugh']) clip(name, news.lang);
+  // his voice first, then what hears you, then the band: on a slow line the reading does not wait for the rest
+  const voices = recorded(news) ? Promise.allSettled(LINES.map(now.voice.want)) : new Promise(r => setTimeout(r, 2500));
+  after(voices);
+  warm().catch(() => {});
   $('duel').hidden = false;
   show('read');
   aside(now.mic ? 'He puts on his reading face.' : 'Asking for your microphone, to hear who laughs first');
-  now.sound.hum('rustle', { gain: 0.6 });
+  now.sound.room(true);
+  now.sound.hum('rustle');
   paper.glide('press', 0, 0.8);
   paper.glide('hidden', 0, 0.5);
   paper.glide('lift', 1, 0.7);
   if (paper.S.fold > 0) {
     paper.glide('fold', 0, 1.15);
-    setTimeout(() => now.sound.hum('thud', { gain: 0.35, rate: 1.4 }), 900);
+    setTimeout(() => now.sound.hum('thud', { gain: LOUD.unfold, rate: 1.4 }), 900);
   }
   paper.S.wave = 0.9;
   paper.glide('wave', 0, 1.7);
@@ -79,6 +89,7 @@ export async function round(news, live = null) {
   paper.glide('sun', 0.7, 1.6);
   try {
     await during(ears());
+    voices.then(() => now.sound.band?.load({ mic: !!now.mic }));
     await rest(400);
     now.ear?.learn();
     await stock('greeting');
@@ -121,14 +132,18 @@ async function duel() {
   await read('headline');
   await rest(250);
   await read('lead');
-  paper.hold(0.16);
-  await rest(200);
+  // the first small leak, so that everybody knows from the start what is going to happen to him
   aside('He looks at the page. Then at you.');
   paper.look(0.7, 1);
-  await rest(750);
+  paper.hold(0.55);
+  closer(1.1, 0.5);
+  await rest(1050);
   paper.look(0, 0);
-  paper.hold(0.3);
-  await rest(850);
+  leak();
+  await rest(420);
+  paper.hold(0.12); // and nothing happened. He is a serious man
+  back(0.9);
+  await rest(780);
   const jokes = [];
   for (const joke of ['statement', 'expert']) if (await has(joke)) jokes.push(joke);
   if (jokes.length > 1) await coughing(jokes.shift());
@@ -140,18 +155,28 @@ async function duel() {
   paper.hold(0.98);
   aside('He is not going to make it.');
   await rest(1200);
-  paper.slip();
+  slip();
   await rest(300);
   await read('correction_punch');
   paper.hold(1.15);
   closer(1.4);
   await rest(700);
-  paper.slip();
+  slip();
   await rest(900);
   await stock('breaks'); // "Excuse me. I cannot read this." Then he goes
-  paper.slip();
-  await rest(450);
+  slip();
+  now.sound.swell(1.5);
+  await rest(1250);
 }
+// Something gets out past his moustache. A leak is only a little of it
+const slip = () => {
+  paper.slip();
+  now.sound.slip();
+};
+const leak = () => {
+  paper.slip(0.45);
+  now.sound.slip(0.55);
+};
 // A paper from Sarvam leaves out a joke that was not good enough
 async function has(joke) {
   const part = joke === 'weather' ? joke : joke + '_setup';
@@ -167,8 +192,14 @@ async function coughing(joke) {
   await rest(900);
   await stock('sorry');
   await read(joke + '_punch');
-  paper.hold(0.5);
-  await rest(700);
+  paper.hold(0.68);
+  closer(1, 0.6);
+  await rest(1000);
+  leak();
+  await rest(500);
+  back(0.8);
+  paper.hold(0.3);
+  await rest(250);
 }
 async function swelling(joke) {
   await read(joke + '_setup');
@@ -176,62 +207,101 @@ async function swelling(joke) {
   paper.look(-0.5, 0.6);
   aside('A long silence. The page is swelling.');
   closer(1.9);
-  await rest(1300);
-  paper.slip();
+  now.sound.swell();
+  await rest(1900);
+  slip();
   paper.look(0, 0);
-  await rest(1500);
-  closer(0);
+  await rest(1000);
+  back(0.8);
   paper.hold(0.5);
   await read(joke + '_punch');
   paper.hold(0.72);
 }
-const closer = secs => {
-  if (!calm) paper.glide('push', secs ? 1 : 0, secs || 0.8);
+// The camera leans in on his face, and back again
+const closer = (secs, near = 1) => {
+  if (!calm) paper.glide('push', near, secs);
 };
+const back = secs => closer(secs, 0);
 async function cough() {
   now.ear?.deaf(900, -100);
   paper.slip();
   paper.ring(0.6);
   const c = await clip('cough', now.news.lang);
-  if (c) now.sound.play(c);
-  else now.sound.hum('cough', { gain: 0.75 });
+  if (c) now.sound.play(c, { gain: LOUD.voice });
+  else now.sound.hum('cough');
 }
 
 async function giveIn() {
   newAct();
   hush();
+  now.sound.room(false);
   held = Math.max(1, Math.round(paper.S.t - clock));
   paper.S.timer = held;
+  // a held breath, and then everything at once: the band, the page and his mouth
+  const wait = calm ? 0 : HOLD,
+    { band, ctx } = now.sound;
+  if (PACE === 1) band?.burst(ctx.currentTime + wait);
+  paper.burst(wait);
   const own = await Promise.race([clip('laugh', now.news.lang), null]);
-  now.ear?.deaf(own ? own.duration * 1000 : 1700);
-  if (own) now.sound.play(own);
-  else now.sound.hum('haha', { gain: 0.42, late: 0.12 });
-  now.sound.hum('pop', { gain: 0.7 });
-  navigator.vibrate?.([30, 40, 30, 40, 140]);
-  paper.burst();
+  now.ear?.deaf((own ? own.duration * 1000 : 1700) + wait * 1000);
+  if (own) now.sound.play(own, { late: wait });
+  else now.sound.hum('haha', { late: wait + 0.04 });
+  now.sound.hum('pop', { late: wait });
+  setTimeout(() => navigator.vibrate?.([30, 40, 30, 40, 140]), wait * 1000);
   $('duel').hidden = true;
-  setTimeout(() => bright(true), calm ? 0 : 420);
+  setTimeout(() => bright(true), calm ? 0 : wait * 1000 + 360);
   kept.laughed();
-  boards({ slow: true, click: () => now.sound.hum('flap', { gain: 0.16 }) });
+  boards({ slow: true, click: () => now.sound.hum('flap') });
   caption(by === 'editor' ? 'He broke first. You win.' : `Caught at ${secondsOf(held)}.`);
-  await rest(own ? Math.max(2300, own.duration * 1000 + 200) : 2300);
+  await rest(own ? Math.max(2600, own.duration * 1000 + 200) : 2600);
+  band?.level(0.35);
   await stock(by === 'editor' ? 'youWin' : 'youLaughed');
+  band?.level(1);
   await rest(200);
   await club();
 }
 const secondsOf = n => `${n} second${n === 1 ? '' : 's'}`;
 
+// The minute keeps the band's time: 144 beats. Without the band, or without any sound, the paper's own clock keeps it.
+function metronome() {
+  const { sound } = now,
+    { ctx } = sound,
+    heard = !sound.silent && PACE === 1;
+  const starts = heard ? sound.band.minute({ mic: !!now.mic }) : null,
+    playing = starts != null,
+    behind = () => ctx.outputLatency || ctx.baseLatency || 0; // what you hear left the page a moment ago
+  let ahead = playing ? ctx.currentTime - paper.S.t : 0;
+  const time = () => {
+    // a phone call stops the sound clock. The minute goes on
+    if (playing && ctx.state === 'running') ahead = ctx.currentTime - paper.S.t;
+    return paper.S.t + ahead;
+  };
+  const at = starts ?? time() + 0.6;
+  const m = {
+    playing,
+    when: n => at + n * BEAT, // on the sound clock, for putting a sound exactly on a beat
+    beat: () => (time() - at) / BEAT,
+    seen: () => (time() - at - (playing ? behind() : 0)) / BEAT,
+    async until(n) {
+      for (let left; (left = (n - m.beat()) * BEAT) > 0;) await rest(Math.min(left * 1000, 400));
+    },
+  };
+  return m;
+}
+
 // The laughing club. He calls, everyone answers, and only the seconds somebody is laughing are counted.
 const SETS = [
-  // what the club does, what to call it, how to do it, seconds to answer, times
-  ['clap', 'Clap along', 'He calls ho ho. You answer ha ha ha.', 2.4, 4],
-  ['sky', 'Arms up', 'Laugh at the ceiling.', 4, 3],
-  ['phone', 'Pick up the phone', 'Whoever called is very funny.', 4, 3],
-  ['belly', 'Hold your belly', 'Don’t stop until he does.', 15.4, 1],
+  // what the club does, what to call it, how to do it, and which of the band's groups it takes
+  ['clap', 'Clap along', 'He calls ho ho. You answer ha ha ha.', 0],
+  ['sky', 'Arms up', 'Laugh at the ceiling.', 4],
+  ['phone', 'Pick up the phone', 'Whoever called is very funny.', 7],
+  ['belly', 'Hold your belly', 'Don’t stop until he does.', 10],
 ];
 export let count = null;
 async function club() {
-  count = { began: paper.S.t, mine: 0, club: 0, open: 0, next: 0, answering: false, holding: false, helped: false, silent: false };
+  const m = metronome();
+  keeping = m;
+  count = { m, mine: 0, club: 0, open: 0, next: 0, joined: 0, answering: false, holding: false, helped: false, silent: false };
   show('club');
   paper.sweep();
   paper.score(0);
@@ -239,32 +309,39 @@ async function club() {
   paper.aim('club', 1.2);
   paper.glide('clock', 1, 1.2);
   const call = await Promise.race([clip('hoho', now.news.lang), null]);
+  let set = SETS[0];
   try {
-    for (const [move, name, how, gap, times] of SETS)
-      for (let i = 0; i < times; i++) {
-        if (!i) {
-          $('move').textContent = name;
-          $('how').textContent = how;
-        }
-        count.answering = false;
-        paper.phase('call', move);
-        const said = Math.max(1, (call?.duration || 0) + 0.08);
-        now.ear?.deaf((call?.duration || 0.95) * 1000 + 60, -60);
-        if (call) now.sound.play(call);
-        else now.sound.hum('hoho', { gain: 0.8 });
-        now.speaking = call ? 'heard' : 'calling';
-        await rest(said * 1000);
-        now.speaking = '';
-        paper.phase('answer', move);
-        count.answering = true;
-        await rest((gap + 1 - said) * 1000); // a minute stays a minute
+    for (const [i, [from]] of GROUPS.entries()) {
+      const next = SETS.findLast(q => q[3] <= i);
+      await m.until(from - 0.3); // a little early, so that the sound can be put exactly on the beat
+      if (!i || next !== set) {
+        set = next;
+        $('move').textContent = set[1];
+        $('how').textContent = set[2];
       }
+      now.ear?.deaf(2 * BEAT * 1000, 0.3 * BEAT * 1000 - 60);
+      if (call && m.playing) now.sound.call(call, m.when(from), BEAT);
+      else now.sound.hum('hoho', { gain: LOUD.hohoMade, late: 0.3 * BEAT });
+      await m.until(from);
+      count.answering = false;
+      paper.phase('call', set[0], from);
+      now.speaking = 'calling';
+      await m.until(from + 2);
+      now.speaking = '';
+      paper.phase('answer', set[0], from + 2);
+      count.answering = true;
+    }
+    await m.until(MINUTE / BEAT - 0.6);
+    if (m.playing) now.sound.band.finale(); // it joins on by itself, exactly when the minute is over
+    await m.until(MINUTE / BEAT);
   } catch (e) {
     if (!(e instanceof Over)) throw e;
     if (!count) return;
-    newAct();
-  } // finished early
-  finish();
+    newAct(); // finished early: the band comes in on the next beat
+    const at = m.playing ? now.sound.band.finale() : null;
+    if (at) await rest(Math.max(0, at - now.sound.ctx.currentTime) * 1000);
+  }
+  finish(m);
 }
 // The page says it is listening only while the sound model really is. Until then, and without a microphone, there is the button.
 let shown = '';
@@ -280,15 +357,28 @@ function admit(hears) {
   const button = !hears || !!count?.holding || !!count?.helped;
   if ($('hold').hidden === button) $('hold').hidden = !button;
 }
+// The clock on the wall, louder when nobody speaks
+let second = 0;
+function ticking() {
+  if (now.scene !== 'read' || paper.S.timer == null || paper.S.burst >= 0) return;
+  const s = Math.floor(paper.S.timer);
+  if (s !== second && s) now.sound.tick(!now.speaking);
+  second = s;
+}
+let keeping = null; // the metronome, for as long as something moves to it
 export function counting(dt) {
   // once a frame: only what is laughed in the gaps
   const hears = !!now.ear?.ready,
     c = count;
   admit(hears);
+  ticking();
+  if (keeping) paper.beat(keeping.seen());
   if (!c) return;
-  const at = paper.S.t - c.began,
+  const at = Math.max(0, c.m.seen() * BEAT),
     heard = c.answering && (c.holding || now.ear?.laughing),
     club = c.answering && !hears && !c.mine;
+  dt = Math.min(1, at - (c.at ?? at)); // by the band's clock, so that a slow phone loses no seconds
+  c.at = at;
   if (c.answering) c.open += dt;
   c.silent = !!now.ear?.silent;
   if (hears && !c.mine && c.open - c.club > 8) c.helped = true;
@@ -299,18 +389,23 @@ export function counting(dt) {
   paper.score(Math.floor(c.mine || (now.mic ? 0 : c.club))); // with a microphone on, only what is yours, or it would seem to hear you
   if ((heard || club) && at > c.next) {
     c.next = at + 0.36;
-    paper.laugh(now.ear?.laughing ? Math.min(1, now.ear.level * 7) : 0.35 + 0.4 * Math.random());
+    paper.laugh(now.ear?.laughing ? Math.min(1, now.ear.level * 7) : 0.35 + 0.4 * Math.random(), heard);
   }
+  // laughing is catching: every few seconds of it bring one more of the club out of the photograph
+  if (Math.max(c.mine, c.club) >= 2 + c.joined * 4.4 && paper.join()) c.joined++;
 }
-function finish() {
+function finish(m) {
   const n = Math.round(count.mine),
     theirs = Math.round(count.club),
     missed = theirs > 8, // laughing time that went by before the page could hear
     hadMic = !!now.mic,
     silent = count.silent;
   count = null;
-  paper.settle();
-  paper.S.hand = -9;
+  // the last picture: a flash, everybody holds still, and then they dance for as long as the band plays (11 bars, with two hits at the end)
+  keeping = m;
+  if (m.playing) paper.portrait(46, [44, 45.5]);
+  else paper.portrait(10);
+  navigator.vibrate?.(60);
   kept.laughed(n);
   hush();
   closeEars();
@@ -329,18 +424,21 @@ function finish() {
   $('imprint').textContent = now.live?.credit || '';
   show('end');
   paper.aim('end', 1.4);
-  boards({ slow: true, click: () => now.sound.hum('flap', { gain: 0.12 }) });
+  boards({ slow: true, click: () => now.sound.hum('flap') });
   awake(false);
   const done = now.result; // the stamp has to be earned: the club's seconds do not count
   if (done.mine)
-    setTimeout(() => {
-      if (now.scene !== 'end' || now.result !== done) return;
-      paper.stamp();
-      now.sound.hum('stamp', { gain: 0.7, rate: 0.62, late: 0.14 });
-      navigator.vibrate?.(45);
-    }, 1500 / PACE);
+    setTimeout(
+      () => {
+        if (now.scene !== 'end' || now.result !== done) return;
+        paper.stamp();
+        now.sound.hum('stamp', { rate: 0.62, late: 0.14 });
+        navigator.vibrate?.(45);
+      },
+      (4 * BEAT * 1000 - 170) / PACE,
+    ); // on the first beat of the next bar
 }
 export const drop = () => {
-  count = null;
+  count = keeping = null;
   by = '';
 };

@@ -6,6 +6,8 @@ import { NEWS, edition } from './news.js';
 import { frontPage, hand } from './share.js';
 import { WORDS } from './words.js';
 import { warm } from './ear.js';
+import { LOUD } from './sound.js';
+import { BEAT } from '../shared/band.js';
 import './report.js';
 
 // ---------- the cover: he can hardly hold it in as it is
@@ -49,7 +51,7 @@ async function cover() {
   await paper.set(news, news.lang, { printed: ['headline', 'deck'] });
   if (!here()) return;
   paper.toss(0.55);
-  now.sound?.hum('thud', { gain: 0.4, rate: 1.2, late: 0.5 });
+  now.sound?.hum('thud', { gain: LOUD.land, rate: 1.2, late: 0.5 });
   next = paper.S.t + 2.9;
   snort = 0;
 }
@@ -61,7 +63,7 @@ function tickle(by) {
   tickled = 0;
   next = paper.S.t - 1.5; // that did it
   snort = 0;
-  now.sound?.hum('cough', { gain: 0.5, rate: 1.25 });
+  now.sound?.hum('cough', { gain: LOUD.snort, rate: 1.25 });
 }
 function tease(dt) {
   // a snort of colour, swallowed again
@@ -104,6 +106,18 @@ $('go').onclick = start;
 $('stop').onclick = $('back').onclick = $('enough').onclick = home;
 $('mine').onclick = () => caught('you');
 $('skip').onclick = () => endAct();
+const silence = off => {
+  $('hush').classList.toggle('silent', off);
+  $('hush').ariaLabel = off ? 'Turn the sound on' : 'Turn the sound off';
+  if (now.sound) now.sound.off = off;
+  if (off) window.speechSynthesis?.cancel();
+};
+silence(!!kept.read().off);
+$('hush').onclick = () => {
+  const off = !kept.read().off;
+  kept.write({ off });
+  silence(off);
+};
 $('again').onclick = () => cover();
 for (const id of ['tell-me', 'own', 'smaller'])
   $(id).onclick = () => {
@@ -259,7 +273,7 @@ function advance(dt) {
       : s === 'made up'
         ? Math.max(0, Math.sin(t * 19) * Math.sin(t * 7.3 + 1)) * 0.85
         : s === 'calling'
-          ? 0.6 + 0.4 * Math.sin(t * 13)
+          ? Math.exp(-(((t - paper.S.phase?.at) / BEAT) % 1) * 2.4) // one "ho" on each beat
           : 0,
     s === 'heard' ? now.sound.shape() : s === 'made up' ? [Math.max(0, Math.sin(t * 5.1)), 0] : [0, 0],
   );
@@ -285,8 +299,23 @@ visualViewport?.addEventListener('resize', () => {
 paper.size();
 cover().then(() => {
   requestAnimationFrame(frame);
-  if (!navigator.connection?.saveData) setTimeout(() => warm().catch(() => {}), 1500);
 });
+// What hears the laughing is 7 MB. It is fetched at the first sign that somebody wants to play, if the line is quick. Otherwise it waits
+// until he has his voice (see round.js).
+const quick = () => {
+  const line = navigator.connection;
+  if (line?.saveData) return false;
+  if (line?.downlink) return line.downlink > 3; // megabits a second
+  const got = performance.getEntriesByType('resource').filter(r => r.transferSize > 50000 && r.duration > 0); // an iPhone does not say, but the table has just come through the same line
+  return got.some(r => r.transferSize / r.duration > 400);
+};
+let keen = false;
+const interest = e => {
+  if (keen || (e.type === 'pointerover' && !e.target.closest?.('button, select, canvas'))) return;
+  keen = true;
+  if (quick()) warm().catch(() => {});
+};
+for (const sign of ['pointerdown', 'pointerover', 'keydown', 'focusin']) addEventListener(sign, interest, { passive: true });
 window.__paper = {
   paper,
   now,

@@ -47,7 +47,7 @@ export function Actor(dice = Math.random) {
     if ((c.want || 0) - was > 0.1) breath = t;
     was = c.want || 0;
     const gasp = bell(t, breath, 0.42) * (gone ? 0 : 1),
-      snort = slipped >= 0 && slipped < 0.18 && !gone ? 1 : 0, // it gets out
+      snort = slipped >= 0 && slipped < 0.18 && !gone ? (c.kicked ?? 1) : 0, // it gets out
       stern = slipped >= 0.18 && slipped < 0.95 && !gone ? 1 - ease(0.6, 0.95, slipped) : 0; // and he pretends that nothing happened
 
     // ---------- eyes
@@ -84,7 +84,7 @@ export function Actor(dice = Math.random) {
       twitch.size = 0.45 + dice() * 0.6;
     }
     const tug = s > 0.16 && !c.calm ? bell(t, twitch.at, 0.32) * twitch.size * ease(0.12, 0.5, s) - bell(t, twitch.at + 0.3, 0.22) * 0.25 : 0,
-      stuck = [ease(0.98, 1.16, s), ease(0.76, 1.0, s)], // the right corner goes first
+      stuck = [ease(0.98, 1.16, s), ease(0.72, 1.0, s) + 0.55 * bell(s, 0.42, 0.26)], // the right corner goes first
       corner = [0, 1].map(i =>
         clamp(
           Math.max(stuck[i] * (0.8 + 0.2 * Math.sin(t * 17 + i)), i === twitch.side ? tug : 0) +
@@ -100,9 +100,10 @@ export function Actor(dice = Math.random) {
     if (t > gulp.at + 0.5) gulp.at = soon(t, mix(4, 1.3, clamp(s)), mix(8, 2.8, clamp(s)));
     if (slipped > 0.5 && slipped < 0.6 && gulp.at > t + 0.2) gulp.at = t; // he swallows it
     const swallow = s > 0.28 ? bell(t, gulp.at, 0.46) : 0;
-    const full = ease(0.26, 0.92, s) * (1 - 0.8 * clamp(loud * 3)) * (1 - swallow * 0.45) * (1 - snort * 0.9);
+    const kept = (1 - 0.8 * clamp(loud * 3)) * (1 - swallow * 0.45) * (1 - snort * 0.9),
+      full = [ease(0.5, 0.95, s), ease(0.24, 0.62, s)]; // one cheek goes first
     puff = puff.map((v, i) => {
-      const to = clamp(full * (1 + (i ? 1 : -1) * 0.16 * Math.sin(t * 1.7)) + gasp * 0.12, 0, 1.15);
+      const to = clamp(full[i] * kept * (1 + (i ? 1 : -1) * 0.14 * Math.sin(t * 1.7)) + gasp * 0.12, 0, 1.15);
       return v + (to - v) * (1 - Math.exp(-dt * (to > v ? 5 : 16)));
     });
 
@@ -129,10 +130,10 @@ export function Actor(dice = Math.random) {
       strain: s,
       open: c.open,
       beat: c.beat,
-      talk: snort ? 0.42 : small * (1 - hiss * 0.55),
+      talk: snort ? 0.42 * snort : small * (1 - hiss * 0.55),
       round: snort ? 0.5 : c.round || (small ? oo * 0.8 : 0),
       look: gaze,
-      blink: snort ? 0.9 : lids,
+      blink: snort > 0.7 ? 0.9 : lids,
       soft: c.soft,
       puff: gone ? null : puff,
       corner: gone ? [0, 0] : corner,

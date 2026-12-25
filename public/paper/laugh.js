@@ -82,6 +82,11 @@ function workerModel(base) {
 }
 
 if (typeof document === 'undefined' && self.location?.hash === '#laugh-worker') {
+  // the model's own chatter ("INFO: Created TensorFlow Lite XNNPACK delegate") is not an error
+  for (const kind of ['error', 'warn', 'log', 'info']) {
+    const say = console[kind];
+    console[kind] = (...a) => /^(INFO|WARNING|[IW]\d{4})\b|XNNPACK|Graph (successfully|finished)/.test(String(a[0])) || say.apply(console, a);
+  }
   let model;
   self.onmessage = async ({ data: d }) => {
     if (d.base) {

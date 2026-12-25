@@ -7,15 +7,20 @@
 //   paper.aim('cover' | 'read' | 'whole' | 'club' | 'end', seconds);
 //   paper.say('lead', seconds);  paper.voice(0..1);              // print one line as it is read, and move his mouth
 //   paper.hold(0..1);  paper.slip();  paper.look(x, y);          // how hard he is trying, one slip, where he looks
-//   paper.burst();                                               // somebody laughed
-//   paper.laugh(0..1);  paper.tick(second, laughing);            // one more "ha" in the article, one more ray of the sun
+//   paper.burst(0.26);                                           // somebody laughed: it holds its breath that long, and gives in
+//   paper.beat(b);                                               // once a frame while there is music: which beat it is, counted from the first
+//   paper.phase('call' | 'answer', 'clap', 8);                   // in the minute, from beat 8: he calls, then everybody answers
+//   paper.laugh(0..1, mine);  paper.tick(second, laughing);      // one more "ha" in the article, one more ray of the sun
+//   paper.join();                                                // one more of the club jumps out of the photograph
+//   paper.portrait();                                            // the last picture: a flash, and everybody holds still
 //   paper.step(seconds);  paper.draw();                          // once a frame
 import { program, grid, texture, upload, rgb } from './gl.js';
 import * as GLSL from './shaders.js';
-import { PAGE, AT, HUE, typeset, fonts } from './sheet.js';
+import { PAGE, AT, HUE, typeset, fonts, letters as lettersOf } from './sheet.js';
 import { Engraver } from './engrave.js';
 import { Actor } from './act.js';
-import { CLUB } from './crowd.js';
+import { CLUB, CREW } from './crowd.js';
+import { BEAT } from '../shared/band.js';
 import { thing, WARM } from './things.js';
 import { CUTS, WIDE, NARROW } from './table.js';
 import { WORDS } from './words.js';
@@ -45,12 +50,22 @@ const SHOTS = {
   cover: { box: [0, 0, 390, 334], turn: [-0.34, 0.12, -0.055], fill: 1 },
   read: { box: [6, 46, 378, 490], turn: [-0.1, 0.05, -0.014], fill: 1, follow: true },
   whole: { box: [0, 0, 390, 664], turn: [-0.13, 0.06, -0.022], fill: 0.98 },
-  club: { box: [0, 0, 390, 664], turn: [-0.08, 0.04, -0.012], fill: 0.9 },
-  end: { box: [0, 0, 390, 664], turn: [-0.2, 0.14, -0.05], fill: 0.86 },
+  club: { box: [-6, -62, 402, 732], turn: [-0.08, 0.04, -0.012], fill: 0.97 }, // with room for the heads that look over it
+  end: { box: [-6, -64, 402, 736], turn: [-0.16, 0.1, -0.035], fill: 0.95 },
   press: { box: [0, 0, 390, 664], turn: [-0.05, 0, 0], fill: 0.94 }, // coming up out of the rollers
 };
+// On a wide screen there is height for the whole front page, from the masthead down to the two boxes
+const WIDER = { read: { box: [0, -10, 390, 556], turn: [-0.1, 0.05, -0.014], fill: 0.99 } };
+// Each exercise of the minute has its own rays behind it
+const RAYS = [
+  ['#f6901a', '#ee8412'],
+  ['#45bdb2', '#33a99e'],
+  ['#f792bd', '#ef7fae'],
+  ['#f0573d', '#e5472d'],
+].map(a => a.map(rgb));
 const ROLL = 66; // the radius of the type cylinder, in page units
 const FACE = { box: [0, 76, 232, 238], turn: [-0.07, 0.05, -0.012], fill: 1 };
+const HALF = { box: [2, 0, 386, 330], turn: [-0.07, 0.05, -0.012], fill: 1 }; // how near the camera goes on a wide screen
 // The lowest point of the page each line needs in view.
 const REACH = {
   headline: 310,
@@ -65,7 +80,7 @@ const REACH = {
 };
 
 export function Paper(canvas, { calm = false } = {}) {
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' }),
+  let gl = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' }),
     flat = gl ? null : canvas.getContext('2d');
   const MOST = 1100,
     cards = new Float32Array(MOST * 16);
@@ -77,7 +92,8 @@ export function Paper(canvas, { calm = false } = {}) {
     cutAt = {}, // when each picture was cut last, and what it showed
     lost = false; // things on the graphics card
   let plain = null; // the old drawings, for a browser without 3D
-  if (flat) import('./cast.js').then(m => (plain = m));
+  const flatten = () => import('./cast.js').then(m => (plain = m));
+  if (flat) flatten();
   let W = 1,
     H = 1,
     D = 1,
@@ -109,6 +125,7 @@ export function Paper(canvas, { calm = false } = {}) {
     strain: 0,
     want: 0,
     kick: -9,
+    kicked: 1,
     leak: 0,
     wet: 0,
     talk: 0,
@@ -136,12 +153,22 @@ export function Paper(canvas, { calm = false } = {}) {
     hidden: 0,
     toss: 0,
     lands: 0,
+    moved: -9,
     landed: -9,
     thump: -9,
     stamped: -1,
     card: 0,
     hark: 0,
     timer: null,
+    zero: null, // when the first beat fell, in the paper's own seconds. null: no music
+    inhale: -9, // when it began to hold its breath
+    knock: -9, // and when it was hit
+    power: 1,
+    part: 0, // which of the four exercises, and how far its colours have spread
+    before: 0,
+    spread: 1,
+    flash: -9,
+    petals: 0, // how many marigold petals are in the air
   };
 
   // ---------- small animations of one number
@@ -178,6 +205,7 @@ export function Paper(canvas, { calm = false } = {}) {
       tint: texture(gl, { smooth: true }),
       atlas: texture(gl, { smooth: true }),
       tag: texture(gl),
+      named: texture(gl),
     };
     engraver = Engraver(gl, { face: D > 2.5 ? 640 : 512, club: D > 2.5 ? 1280 : 1024 });
     cutAt = {};
@@ -218,15 +246,39 @@ export function Paper(canvas, { calm = false } = {}) {
     g.textAlign = 'center';
     g.fillText(WORDS[lang].file + ', 1998', tagC.width / 2, 42, tagC.width - 8);
     upload(gl, pics.tag, tagC);
+    if (!news.object) return;
+    g.clearRect(0, 0, tagC.width, tagC.height);
+    g.fillText(news.object, tagC.width / 2, 42, tagC.width - 8);
+    upload(gl, pics.named, tagC);
   };
+  // A phone may take its 3D back in the middle of a round. An empty table for a moment, then the same page again, or the plain one
+  let patience = 0;
   canvas.addEventListener('webglcontextlost', e => {
     e.preventDefault();
     lost = true;
+    canvas.style.visibility = 'hidden';
+    patience = setTimeout(giveUp, 1500);
   });
   canvas.addEventListener('webglcontextrestored', () => {
+    clearTimeout(patience);
+    if (!gl) return;
     boot();
     lost = false;
+    canvas.style.visibility = '';
   });
+  function giveUp() {
+    const next = canvas.cloneNode(); // a canvas that has been 3D never draws anything else
+    for (const k of ['onpointerdown', 'onpointerup']) next[k] = canvas[k];
+    next.style.visibility = '';
+    canvas.replaceWith(next);
+    canvas = next;
+    gl = null;
+    flat = canvas.getContext('2d');
+    flatten();
+    lost = false;
+    W = H = 0; // so that size() starts again
+    size();
+  }
 
   // ---------- the camera
   const turned = ([x, y, z], rx, ry, rz) => {
@@ -246,10 +298,10 @@ export function Paper(canvas, { calm = false } = {}) {
   function frame(shot, line) {
     const {
         box: [x, y, w, h],
-        turn,
         fill,
         follow,
       } = shot,
+      turn = flat ? [0, 0, shot.turn[2]] : shot.turn, // the plain page lies flat
       room = [free.left * D, free.top * D, W - free.right * D, H - free.bottom * D],
       rw = Math.max(40, room[2] - room[0]),
       rh = Math.max(40, room[3] - room[1]);
@@ -299,13 +351,14 @@ export function Paper(canvas, { calm = false } = {}) {
   const camera = () => {
     const c = { s: S.s, x: S.x, y: S.y, rx: S.rx, ry: S.ry, rz: S.rz };
     if (S.push > 0.001) {
-      const f = frame(FACE);
+      const f = frame(wide() ? HALF : FACE);
       for (const k in c) c[k] = mix(c[k], f[k], S.push);
     }
     return c;
   };
   // The table stands still while a page comes out of the press, and moves over gently when the camera cuts to another place.
   let ground = null,
+    lastDraw = null,
     cut = null;
   const settleGround = () => {
     const to = camera();
@@ -316,10 +369,13 @@ export function Paper(canvas, { calm = false } = {}) {
     for (const k in to) now[k] = u < 1 ? mix(cut.from[k], to[k], 1 - (1 - u) ** 3) : to[k];
     ground = { to, now };
   };
+  // enough height to read a whole page by. A phone on its side has not, and slides down the page as he reads
+  const wide = () => W > H * 1.15 && H - (free.top + free.bottom) * D > 600 * D;
+  const shot = name => (wide() && WIDER[name]) || SHOTS[name];
   const aim = (name, secs = 1.1, line = S.line) => {
     S.shot = name;
     S.line = line;
-    const to = frame(SHOTS[name], line);
+    const to = frame(shot(name), line);
     for (const k in to) glide(k, to[k], calm ? 0 : secs);
   };
   function size() {
@@ -362,7 +418,7 @@ export function Paper(canvas, { calm = false } = {}) {
     }
   }
   function lay() {
-    const k = Math.min(3.4, Math.max(1.2, frame(SHOTS.read).s * 1.12, frame(SHOTS.cover).s));
+    const k = Math.min(3.4, Math.max(1.2, frame(shot('read')).s * 1.12, frame(SHOTS.cover).s));
     laid = typeset(news, lang, k);
     laid.k = k;
     send();
@@ -396,6 +452,8 @@ export function Paper(canvas, { calm = false } = {}) {
     S.rays = new Float32Array(60);
     S.raysTo = new Float32Array(60);
     S.laughs = [];
+    S.giants = [];
+    S.out = []; // members of the club who have jumped out of the photograph
     S.cursor = null;
     S.mood = CLUB.map(() => 0);
     S.lookTo = [0, 0];
@@ -409,23 +467,35 @@ export function Paper(canvas, { calm = false } = {}) {
   const caught = i =>
     S.burst + (i === -1 ? 0 : i === -2 ? 0.28 : Math.hypot(AT.club.x + CLUB[i].x - MOUTH.x, AT.club.y + 50 - MOUTH.y) / 520 + ((i * 37) % 11) * 0.03);
   const quiet = () => (S.settled < 0 ? 1 : 1 - smooth(clamp((S.t - S.settled) / 2.4)));
+  const gone = () => S.burst >= 0 && S.t >= S.burst; // from the moment he gives in, and not while he still holds his breath
+  // Whatever laughs, claps or jumps keeps to the band. "Ha ha ha" takes three half beats, then there is one for breath.
+  // x: beats since he stopped calling. on: nobody stops for breath. Gives 0 to 1: how hard this "ha" hits
+  const beats = (from = S.zero) => (from == null ? S.t : S.t - from) / BEAT;
+  const chant = (x, on) => {
+    if (x < 0) return 0;
+    const c = (x % 2) * 2;
+    return c < 3 || on ? Math.sin(Math.PI * (c % 1) ** 0.72) : 0;
+  };
+  const thump = x => (x < 0 ? 0 : Math.exp(-(x % 1) * 5)); // 1 on every beat, and dying away
+  const frozen = () => S.t - S.flash < 1.1; // they hold still for the photograph
   function mood(i) {
-    if (S.burst < 0) return { open: 0, beat: 0 };
+    if (!gone()) return { open: 0, beat: 0 };
     const a = S.t - caught(i);
     if (a < 0) return { open: 0, beat: 0 };
-    if (S.phase) {
-      const u = S.t - S.phase.at - (i > -1 ? ((i * 29) % 7) * 0.012 : 0),
-        calling = S.phase.kind === 'call';
-      if (calling) return { open: i === -1 ? 0 : 0.16 + 0.12 * Math.exp(-Math.max(0, u) * 5), beat: 0 };
-      const n = u / 0.34,
-        hit = Math.max(0, Math.sin(Math.min(n, 60) * 2 * Math.PI));
-      return { open: clamp(u * 9) * clamp(0.62 + 0.38 * hit), beat: hit * (n < 3 ? 1 : 0.7) };
+    if (frozen()) return { open: 0.92 - ((i * 7) & 3) * 0.06, beat: 0.5 };
+    const p = S.phase,
+      late = i > -1 ? ((i * 29) % 7) * 0.025 : 0;
+    if (p?.kind === 'call') return { open: i === -1 ? 0 : 0.16 + 0.12 * Math.exp(-Math.max(0, S.t - p.at) * 5), beat: 0 };
+    if (p) {
+      const x = beats(p.at) - late,
+        on = p.move === 'belly',
+        hit = chant(x, on);
+      return { open: clamp(x * 4) * clamp(0.6 + 0.4 * hit), beat: hit * (on ? 0.6 + 0.4 * clamp(x / 30) : 0.8) };
     }
-    const rate = i < 0 ? 4.6 + i * 0.5 + 0.5 : 3.7 + ((i * 53) % 17) / 11,
+    const q = quiet(),
       wave = 0.62 + 0.38 * Math.sin(a * (1.3 + (i & 3) * 0.2) + i),
-      beat = Math.max(0, Math.sin(a * 2 * Math.PI * rate)),
-      q = quiet();
-    return { open: clamp(a * 5) * clamp(0.42 + wave * 0.5 + beat * 0.2) * Math.max(q, 0.28), beat: beat * wave * q };
+      beat = i < 0 ? chant(beats(S.burst) + (i === -2 ? 0.6 : 0), true) : Math.max(0, Math.sin(a * 2 * Math.PI * (3.7 + ((i * 53) % 17) / 11)));
+    return { open: clamp(a * 7) * clamp(0.42 + wave * 0.5 + beat * 0.2) * Math.max(q, 0.28), beat: beat * wave * q };
   }
 
   // ---------- what can happen to it
@@ -433,25 +503,37 @@ export function Paper(canvas, { calm = false } = {}) {
     S.rings.unshift({ t: S.t, v });
     S.rings.length = Math.min(8, S.rings.length);
   };
-  function burst() {
+  function burst(hold = 0) {
+    // it holds its breath, and gives in
     if (S.burst >= 0) return;
-    S.burst = S.t;
+    const at = (S.burst = S.t + hold);
+    S.inhale = S.t;
     S.talk = S.voice = S.round = 0;
-    glide('push', 0, 0.35, out);
     if (calm) {
+      glide('push', 0, 0.35, out);
       for (const w of words) w.dim = 0;
       return;
     } // less motion: the words fade instead of flying
+    // the headline comes apart into its letters. They are heavy
+    words = words.flatMap(w => ((w.kind === 'mast' || w.kind === 'head') && w.a > 0.5 ? lettersOf(w, laid.k).map(q => ({ ...q, big: true })) : [w]));
     for (const w of words) {
       const dx = w.X - MOUTH.x,
         dy = w.Y - MOUTH.y,
-        d = Math.hypot(dx, dy) + 1;
-      w.go = S.t + d / 640 + dice() * 0.12;
-      w.big = w.kind === 'mast' || w.kind === 'head';
-      w.vx = (dx / d) * (40 + dice() * 110) + (dice() - 0.5) * (w.big ? 420 : 300);
-      w.vy = -(130 + dice() * 260);
-      w.vr = (dice() - 0.5) * 11;
+        d = Math.hypot(dx, dy) + 1,
+        v = w.big ? 230 + dice() * 330 : 40 + dice() * 110;
+      w.go = at + d / 1500 + dice() * 0.05;
+      w.vx = (dx / d) * v + (dice() - 0.5) * 300;
+      w.vy = (dy / d) * v * 0.5 - (w.big ? 240 + dice() * 330 : 130 + dice() * 260);
+      w.vr = (dice() - 0.5) * (w.big ? 15 : 11);
     }
+    // three "ha"s leap out and land where the news was: the headline, the story, and the boxes under it
+    [
+      [AT.head.x + AT.head.w / 2, AT.head.y + 88, 1.02, -0.09],
+      [AT.text.x + 112, AT.text.y + 74, 1.22, 0.06],
+      [108, 508, 0.62, -0.05],
+    ].forEach(([x, y, z, r], i) => S.giants.push({ x, y, z, r, i, at: at + 0.03 + i * BEAT * 0.5 }));
+    // and some of the club jump clean out of their photograph
+    [3, 9, 1, 12, 6, 4].forEach((i, n) => leap(i, at + 0.16 + n * 0.085));
     for (let i = 0; i < 90; i++) {
       const a = dice() * 6.283,
         v = 150 + dice() * 520;
@@ -463,14 +545,100 @@ export function Paper(canvas, { calm = false } = {}) {
         r: 0,
         vr: 0,
         z: 0.25 + dice() * dice() * 0.9,
-        a: 0,
+        a: -hold,
         life: 0.7 + dice() * 0.7,
         card: laid.card.drops[i & 3],
         g: 900,
         up: 20 + dice() * 90,
       });
     }
-    ring(1.5);
+  }
+  function hit() {
+    // the moment itself: the camera takes the knock, and everything on the table jumps
+    S.knock = S.thump = S.t;
+    S.power = 1;
+    S.zero ??= S.t;
+    moving.delete('push');
+    glide('push', 0, 0.22, out);
+    ring(1.6);
+    S.wave = 0.7;
+    glide('wave', 0, 1.1, out);
+  }
+
+  // ---------- the club, out of its photograph
+  // spot: where somebody stays. They look over the top of the page, and where there is room also from its sides. null: back into the picture
+  const TOP = [
+      [195, -4, 0],
+      [92, 0, -0.06],
+      [300, -2, 0.05],
+      [26, 4, -0.16],
+      [364, 3, 0.16],
+    ],
+    SIDES = [
+      [-2, 180, -1.2],
+      [392, 196, 1.2],
+      [-3, 330, -1.32],
+      [393, 352, 1.34],
+      [-1, 482, -1.24],
+      [391, 506, 1.22],
+    ];
+  const roomy = () => (W - (free.left + free.right) * D) / frame(SHOTS.club).s > PAGE.w + 150;
+  const BIG = 1.36; // they are nearer than the page when they look over it
+  const ORDER = [9, 3, 12, 0, 5, 7, 2, 10, 4, 11, 6]; // who joins, in turn
+  function leap(i, at, spot = null) {
+    const from = { x: AT.club.x + CLUB[i].x, y: AT.club.y + 60 };
+    if (S.out.some(q => q.i === i)) return;
+    // thrown so that they come down where they should
+    const secs = spot ? 1.15 : 1.25 + dice() * 0.35,
+      to = spot ? { x: spot[0], y: spot[1] - 40 } : { x: from.x + (dice() - 0.5) * 150, y: from.y + 10 };
+    S.out.push({
+      i,
+      at,
+      secs,
+      from,
+      to,
+      spot,
+      g: spot ? 1500 : 1150 + dice() * 250,
+      turn: (dice() < 0.5 ? -1 : 1) * (spot ? 6.283 : (dice() * 0.5 + 0.15) * 1),
+      z: spot ? 1.12 : 0.92 + dice() * 0.3,
+    });
+  }
+  function join() {
+    // one more of them comes out, for good
+    const spots = [...TOP, ...(roomy() ? SIDES : [])],
+      taken = S.out.filter(q => q.spot).length;
+    if (calm || taken >= spots.length) return false;
+    const i = ORDER.find(k => !S.out.some(q => q.i === k));
+    if (i == null) return false;
+    leap(i, S.t, spots[taken]);
+    return true;
+  }
+  const away = () => S.out.filter(q => S.t >= q.at).map(q => q.i);
+  // Where one of them is now. behind: standing, and looking over the edge
+  function where(q) {
+    const a = (S.t - q.at) / q.secs;
+    if (a < 0) return null;
+    if (a < 1) {
+      const s = a * q.secs,
+        vy = (q.to.y - q.from.y) / q.secs - (q.g * q.secs) / 2;
+      return {
+        x: mix(q.from.x, q.to.x, a),
+        y: q.from.y + vy * s + (q.g * s * s) / 2,
+        r: q.turn * (q.spot ? smooth(a) : Math.sin(a * Math.PI)),
+        z: q.spot ? mix(q.z, BIG, a) * (1 + Math.sin(a * Math.PI) * 0.25) : q.z * (1 + Math.sin(a * Math.PI) * 0.35),
+        up: 30 + Math.sin(a * Math.PI) * 130,
+        behind: q.spot && a > 0.86,
+      };
+    }
+    if (!q.spot) return null;
+    const [x, y, r] = q.spot,
+      u = (a - 1) * q.secs,
+      b = mood(q.i),
+      rise = 42 - 40 * out(clamp(u / 0.3)) + 14 * Math.exp(-u * 5) * Math.sin(u * 16) * -1,
+      hop = b.beat * 9,
+      lean = Math.sin(S.t * 2.1 + q.i) * 0.05 + (S.phase?.move === 'sky' ? Math.sin((beats() / 2) * Math.PI) * 0.1 : 0),
+      off = -4 + rise * 1.5 - hop; // head and shoulders over the edge
+    return { x: x + Math.sin(r) * -off, y: y + Math.cos(r) * off, r: r + lean, z: BIG, up: -16, behind: true };
   }
   function shout(i, kind = 'has', late = 0) {
     // a "ha" leaves somebody's mouth
@@ -492,8 +660,8 @@ export function Paper(canvas, { calm = false } = {}) {
       up: 60 + dice() * 60,
     });
   }
-  function laugh(level = 0.6) {
-    // the family writes the article, one "ha" at a time
+  function laugh(level = 0.6, mine = true) {
+    // your laughing writes the article, one "ha" at a time. Yours come up from your side of the table, the club's out of their picture
     const t = AT.text,
       z = 9.5 + clamp(level) * 12.5,
       card = laid.card.laugh,
@@ -504,7 +672,13 @@ export function Paper(canvas, { calm = false } = {}) {
       c.y++;
     }
     if (c.y > 7) return;
+    const who = CLUB[(dice() * CLUB.length) | 0];
     S.laughs.push({
+      from: calm
+        ? null
+        : mine
+          ? [PAGE.w * (0.2 + dice() * 0.6), Math.max(PAGE.h + 20, PAGE.h / 2 + (H - free.bottom * D - S.y) / S.s + 20), 2.6]
+          : [AT.club.x + who.x, AT.club.y + who.y - 58, 1.2],
       x: t.x + c.x + w / 2,
       y: t.y + 13 + c.y * 18.4,
       z: z / 24,
@@ -526,27 +700,66 @@ export function Paper(canvas, { calm = false } = {}) {
     }
     settleGround();
     if (S.lands && t >= S.lands) land();
+    if (gone() && S.knock < S.burst) hit();
+    if (S.zero != null && S.phase?.kind === 'answer') {
+      // the table jumps on the first "ha" of every three, and higher as the minute goes on
+      const n = Math.floor(beats(S.phase.at) / 2);
+      if (n !== S.phase.n && t >= S.phase.at) {
+        S.phase.n = n;
+        S.knock = t;
+        S.power = 0.1 + 0.05 * S.part;
+        ring(0.35 + 0.1 * S.part);
+      }
+    }
+    if (S.phase?.kind === 'finale') {
+      const x = beats(S.phase.at);
+      if (x >= S.phase.hits[0]) {
+        // the band's last two hits: everything goes up once more
+        S.phase.hits.shift();
+        S.knock = S.thump = t;
+        S.power = 1;
+        ring(1);
+      }
+      if (x > S.phase.end) {
+        S.settled = t;
+        S.phase = null;
+        S.lead = 0;
+        glide('petals', 0, 4);
+      }
+    }
+    for (const g of S.giants)
+      if (!g.down && t >= g.at + 0.2) {
+        g.down = true;
+        S.thump = S.knock = t;
+        S.power = 0.55;
+        ring(0.7);
+      }
     if (S.stamped >= 0 && t >= S.stamped + 0.17 && S.thump < S.stamped) {
       S.thump = t;
       S.wave = 0.55;
       glide('wave', 0, 0.9, out);
     }
-    S.strain = S.burst >= 0 ? Math.max(0, S.strain - dt * 9) : S.strain + (S.want - S.strain) * (1 - Math.exp(-dt * 2.4));
+    S.strain = gone()
+      ? Math.max(0, S.strain - dt * 14)
+      : S.burst >= 0
+        ? Math.min(1.2, S.strain + dt * 5)
+        : S.strain + (S.want - S.strain) * (1 - Math.exp(-dt * 2.4));
     const since = t - S.kick;
-    S.now = clamp(S.strain + (since < 0.7 ? Math.exp(-since * 6) * 0.7 : 0), 0, 1.2);
+    S.now = clamp(S.strain + (since < 0.7 ? Math.exp(-since * 6) * 0.7 * S.kicked : 0), 0, 1.2);
     S.talk += (S.voice - S.talk) * (1 - Math.exp(-dt * 26));
-    if (S.burst >= 0) {
+    if (gone()) {
       const a = t - S.burst;
-      S.wet = a > 2.1 ? 2000 : 1700 * (a / 1.9) ** 1.35;
+      S.wet = a > 1.7 ? 2000 : 1700 * (a / 1.45) ** 1.25;
       const m = mood(-1);
-      if (m.beat > 0.85 && !S.high && quiet() > 0.25) {
-        ring((S.phase ? 0.5 : 0.35) + 0.5 * quiet());
+      if (m.beat > 0.7 && !S.high && quiet() > 0.25 && !frozen()) {
+        if (!S.phase) ring(0.3 * quiet());
         shout(-1);
       }
-      S.high = m.beat > 0.85;
+      S.high = m.beat > 0.7;
     } else S.wet = S.leak;
     for (let i = 0; i < 60; i++) S.rays[i] += (S.raysTo[i] - S.rays[i]) * (1 - Math.exp(-dt * 9));
-    if (S.burst >= 0)
+    S.out = S.out.filter(q => q.spot || t < q.at + q.secs);
+    if (gone())
       CLUB.forEach((_, i) => {
         const up = mood(i).beat > 0.8;
         if (up && !S.mood[i] && (i * 7 + Math.floor(t * 3)) % 5 === 0) shout(i);
@@ -667,10 +880,26 @@ export function Paper(canvas, { calm = false } = {}) {
     return [cam.x - 6 * D + pushed * 14 * D + air * tall * 0.5, y - air * tall * 0.7, tall * (1 + air * 0.8), -0.055 + pushed * 0.1 + air * 0.9];
   }
 
+  // On a wide screen the thing it is all about lies beside the paper, large enough to watch its face. aside: the empty part of that column
+  let aside = null,
+    lying = null;
+  function witness(dt) {
+    const shown = aside && news.drawing && ['read', 'club', 'end'].includes(S.shot) && aside.h > 190 && wide();
+    if (!shown) {
+      lying = null;
+      return null;
+    }
+    const tall = Math.min(aside.h * 0.94, aside.w * 0.9, 560),
+      to = [aside.x + Math.min(aside.w * 0.5, tall * 0.62), aside.y + aside.h * 0.5, tall];
+    lying ||= { now: [...to], at: S.t };
+    lying.now = lying.now.map((v, i) => v + (to[i] - v) * (1 - Math.exp(-dt * 6)));
+    return lying;
+  }
+
   // ---------- one frame
   // The pictures are cut twelve times a second, like animation drawn by hand, each in a frame of its own, and only when something moved.
   const due = (name, k, look) => {
-    const beat = Math.floor(S.t * 12 + k / 3),
+    const beat = Math.floor(S.t * 12 + k / 4),
       was = cutAt[name];
     if (was?.beat === beat) return false;
     const key = JSON.stringify(look, (_, v) => (typeof v === 'number' ? Math.round(v * 60) / 60 : v));
@@ -690,6 +919,7 @@ export function Paper(canvas, { calm = false } = {}) {
       strain: S.now || 0,
       want: S.want,
       kick: S.kick,
+      kicked: S.kicked,
       voice: S.talk,
       shape: S.shape,
       look: S.lookTo,
@@ -704,7 +934,14 @@ export function Paper(canvas, { calm = false } = {}) {
       calm,
     }));
   };
-  const beatOf = () => (S.phase?.kind === 'answer' ? 0.5 + 0.5 * Math.cos(((S.t - S.phase.at) / 0.34 - 0.25) * 2 * Math.PI) : 0); // palms meet on every "ha"
+  const beatOf = () => {
+    // palms meet on every "ho" and every "ha": 1 when they touch
+    if (!S.phase || S.phase.kind === 'finale') return 0.5;
+    const x = beats(S.phase.at),
+      c = (x % 2) * 2,
+      u = S.phase.kind === 'call' ? x % 1 : S.phase.move === 'belly' || c < 2 ? c % 1 : (c - 2) / 2;
+    return 0.5 + 0.5 * Math.cos(u * 2 * Math.PI);
+  };
   const sketches = {};
   function drawFlat() {
     // no 3D here: the same page, faces and words, on a plain canvas
@@ -781,11 +1018,13 @@ export function Paper(canvas, { calm = false } = {}) {
     g.fillStyle = HUE.deep;
     g.font = '400 17px Text';
     if (gone) for (const h of S.laughs) g.fillText(WORDS[lang].ha, h.x - 6, h.y);
-    if (gone && S.score != null) {
+    if (gone) {
       g.fillStyle = HUE.red;
       g.textAlign = 'center';
       g.font = '700 150px Head';
-      g.fillText(S.score, AT.head.x + AT.head.w / 2, 250);
+      g.fillText(S.score || WORDS[lang].ha, AT.head.x + AT.head.w / 2, 250);
+      g.fillStyle = HUE.blue;
+      if (S.score == null) g.fillText(WORDS[lang].ha, AT.text.x + 120, 452);
     }
     if (gone && S.left != null) {
       g.fillStyle = cream;
@@ -831,8 +1070,16 @@ export function Paper(canvas, { calm = false } = {}) {
     }
     if (open) {
       const all = CLUB.map((_, i) => mood(i)),
-        look = { t: shiver, strain: s * 0.7, move: S.phase?.move || 'up', clap: beatOf(), all, bright };
+        look = { t: shiver, strain: s * 0.7, move: S.phase?.move || 'up', clap: beatOf(), all, bright, away: away() };
       if (due('club', 2, look)) engraver.club({ ...look, of: i => all[i] }, bright);
+      if (S.out.length) {
+        const who = look.away,
+          crew = {
+            ...look,
+            all: who.map(i => (S.out.find(q => q.i === i && q.spot && t > q.at + q.secs) ? all[i] : { open: 1, beat: 0.6, move: 'sky' })),
+          };
+        if (who.length && due('crew', 3, crew)) engraver.crew({ ...crew, of: i => crew.all[who.indexOf(i)] }, who);
+      }
     }
     if (!ground) settleGround();
     const cam = camera(),
@@ -841,22 +1088,58 @@ export function Paper(canvas, { calm = false } = {}) {
       air = S.toss,
       since = t - S.landed,
       squash = since < 0.5 ? Math.exp(-since * 9) * Math.cos(since * 21) * 0.035 : 0,
-      shake = (s * 1.1 + me.beat * 2.6) * live,
-      px = cam.x + Math.sin(t * 71) * shake * D * 0.8 + air * W * 0.62,
-      py = cam.y + (Math.sin(t * 57 + 2) * shake * 0.7 + Math.sin(t * 0.9) * 1.4 * live) * D - S.lift * 10 * D + S.hidden * H * 1.05 - air * H * 0.62;
+      // it holds its breath, then the camera takes the knock and settles
+      held = S.burst >= 0 && !gone() ? smooth(clamp((t - S.inhale) / Math.max(0.01, S.burst - S.inhale))) : 0,
+      knocked = t - S.knock,
+      jolt = knocked < 1.4 ? Math.exp(-knocked * 6) * S.power * live : 0,
+      shake = (s * 1.1 + me.beat * (S.phase ? 0.8 : 2.2)) * live * (frozen() ? 0 : 1),
+      // in the minute the page does the exercises itself: it claps, it waves, it rings, and its belly shakes
+      doing = live && S.phase && S.phase.kind !== 'finale' && !frozen() ? S.phase.move : '',
+      warm = clamp((t - S.moved) / 0.5),
+      x = beats(),
+      clapping = doing === 'clap' ? beatOf() ** 4 * warm * (S.phase.kind === 'call' ? 0.75 : 0.5) : 0,
+      waving = doing === 'sky' ? warm : 0,
+      ringing = doing === 'phone' && x % 4 < 1.8 && x % 1 < 0.72 ? warm : 0,
+      bouncing = S.zero != null && gone() && !frozen() ? thump(x) * live * quiet() : 0,
+      px = cam.x + (Math.sin(t * 71) * shake * 0.8 + jolt * 9 * Math.sin(knocked * 31) + ringing * 1.6 * Math.sin(t * 113)) * D + air * W * 0.62,
+      py =
+        cam.y +
+        (Math.sin(t * 57 + 2) * shake * 0.7 +
+          Math.sin(t * 0.9) * 1.4 * live +
+          jolt * 15 * Math.cos(knocked * 27) -
+          bouncing * 2.4 -
+          waving * 5 * thump(x)) *
+          D -
+        S.lift * 10 * D +
+        S.hidden * H * 1.05 -
+        air * H * 0.62;
     const rot = [
-      cam.rx + (tilt.y * 0.1 + Math.sin(t * 0.7) * 0.008) * live + s * 0.012 * Math.sin(t * 41) * live - air * 0.55,
-      cam.ry + (tilt.x * 0.16 + Math.sin(t * 0.53 + 1) * 0.012) * live + me.beat * 0.03 * Math.sin(t * 9) * live + air * 0.5,
-      cam.rz + s * 0.008 * Math.sin(t * 43) * live + me.beat * 0.02 * Math.sin(t * 17) * live + air * 2.1,
+      cam.rx + (tilt.y * 0.1 + Math.sin(t * 0.7) * 0.008) * live + s * 0.012 * Math.sin(t * 41) * live - air * 0.55 + clapping * 0.24,
+      cam.ry +
+        (tilt.x * 0.16 + Math.sin(t * 0.53 + 1) * 0.012) * live +
+        (S.phase ? 0 : me.beat * 0.03 * Math.sin(t * 9) * live) +
+        air * 0.5 +
+        waving * 0.07 * Math.sin((x * Math.PI) / 4),
+      cam.rz +
+        s * 0.008 * Math.sin(t * 43) * live +
+        (S.phase ? 0 : me.beat * 0.02 * Math.sin(t * 17) * live) +
+        air * 2.1 +
+        jolt * 0.05 * Math.sin(knocked * 21) +
+        waving * 0.05 * Math.sin((x * Math.PI) / 2) +
+        ringing * 0.016 * Math.sin(t * 97),
     ];
-    const scale = cam.s * (1 + S.lift * 0.03 + air * 0.75 - squash),
+    const scale = cam.s * (1 + S.lift * 0.03 + air * 0.75 - squash + held * 0.035 - jolt * 0.1 * Math.cos(knocked * 23)),
       rings = new Float32Array(16).fill(-1);
     S.rings.forEach((h, i) => {
       rings[i * 2] = t - h.t;
       rings[i * 2 + 1] = h.v;
     });
-    const puff = S.burst >= 0 ? me.beat * 0.22 : s * 0.85;
-    const use = (q, fold = S.fold) => {
+    const puff = !gone()
+      ? s * 0.85 + held * 0.2
+      : doing === 'belly'
+        ? (0.16 + 0.5 * clamp((t - S.moved) / 15)) * (0.25 + 0.75 * me.beat)
+        : me.beat * (S.phase ? 0.12 : 0.22);
+    const use = (q, fold = S.fold - clapping * 0.5) => {
       gl.useProgram(q.p);
       const u = q.u;
       gl.uniform2f(u.uPage, PAGE.w, PAGE.h);
@@ -870,7 +1153,7 @@ export function Paper(canvas, { calm = false } = {}) {
         gl.uniform1f(u.uPuff, puff);
         gl.uniform1f(u.uShake, (s + me.beat * 0.3) * live);
         gl.uniform1f(u.uFold, fold);
-        gl.uniform1f(u.uWave, S.wave * live);
+        gl.uniform1f(u.uWave, (S.wave + waving * 0.3) * live);
         gl.uniform2fv(u.uHa, rings);
       }
       if (u.uInk) gl.uniform1f(u.uInk, S.ink);
@@ -904,6 +1187,11 @@ export function Paper(canvas, { calm = false } = {}) {
     gl.uniform3f(u.uSunA, ...rgb('#fbbd23'));
     gl.uniform3f(u.uSunB, ...rgb('#f59a12'));
     gl.uniform3f(u.uLit, ...rgb('#ffe04a'));
+    gl.uniform1f(u.uSpread, S.spread * 1500);
+    gl.uniform3f(u.uRayA, ...RAYS[S.part][0]);
+    gl.uniform3f(u.uRayB, ...RAYS[S.part][1]);
+    gl.uniform3f(u.uOldA, ...RAYS[S.before][0]);
+    gl.uniform3f(u.uOldB, ...RAYS[S.before][1]);
     gl.bindVertexArray(mesh.one.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.BLEND);
@@ -914,9 +1202,12 @@ export function Paper(canvas, { calm = false } = {}) {
         gl.uniform3f(q.uRot, floor.rx + tilt.y * 0.04 * live, floor.ry + tilt.x * 0.06 * live, floor.rz);
       },
       hop = i => {
-        const u = shock - 0.02 - i * 0.025;
-        if (u > 0 && u < 0.62) return Math.abs(Math.sin((u / 0.31) * Math.PI)) * Math.exp(-u * 4.2) * 1.5 * live;
-        return S.burst < 0 ? 0 : Math.max(0, Math.sin((t - S.burst) * 2 * Math.PI * (S.phase ? 2.94 : 4.1) + i * 1.3)) * me.beat * live;
+        // the first knock throws everything up, and then it all dances: one beat, one hop, higher with every exercise
+        const u = shock - 0.02 - i * 0.025,
+          high = S.power >= 1 ? 4.6 : 1.5,
+          v = (((x - i * 0.07) % 1) + 1) % 1;
+        if (u > 0 && u < 0.62) return Math.abs(Math.sin((u / 0.31) * Math.PI)) * Math.exp(-u * 4.2) * high * live;
+        return S.zero == null || !gone() || frozen() ? 0 : Math.sin(Math.min(1, v * 1.7) * Math.PI) * (0.35 + 0.28 * S.part) * quiet() * live;
       };
     if (S.served > 0 && S.away < 1) {
       const v = use(P.prop, 0);
@@ -944,33 +1235,68 @@ export function Paper(canvas, { calm = false } = {}) {
         mesh1(mesh.one);
       });
     }
-    const card = photograph(cam);
-    if (card) {
+    const photo = ([cx, cy, tall, lean], show, picture, tag, fit, half, units) => {
       const v = use(P.snap);
       gl.uniform2f(v.uRes, W, H);
       gl.uniform3f(v.uWood, ...board);
-      gl.uniform4f(v.uCard, ...card);
-      gl.uniform1f(v.uShow, S.card);
+      gl.uniform4f(v.uCard, cx, cy, tall, lean);
+      gl.uniform4f(v.uFit, ...fit);
+      gl.uniform2f(v.uHalf, ...half);
+      gl.uniform2f(v.uUnits, ...units);
+      gl.uniform1f(v.uShow, show);
       gl.uniform1i(v.uPic, 0);
       gl.uniform1i(v.uTag, 1);
       gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, pics.tag);
+      gl.bindTexture(gl.TEXTURE_2D, tag);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, engraver.pictures.face);
+      gl.bindTexture(gl.TEXTURE_2D, picture);
       mesh1(mesh.one);
+    };
+    const card = photograph(cam);
+    if (card) photo(card, S.card, engraver.pictures.face, pics.tag, [0.74, 0.8457, 0.037, 0.441], [0.41, 0.5], [178, 203.4]);
+    const lies = witness(Math.min(0.1, t - (lastDraw ?? t)));
+    lastDraw = t;
+    if (lies) {
+      // it is thrown down beside the paper, trembles when it has to, and dances afterwards
+      const [cx, cy, tall] = lies.now,
+        u = calm ? 1 : clamp((t - lies.at) / 0.4),
+        air = 1 - u ** 1.6,
+        up = hop(3) * 0.05 + jolt * 0.12;
+      photo(
+        [
+          (cx + Math.sin(t * 63) * shake * 0.6 - air * tall * 0.5) * D,
+          (cy + Math.cos(t * 55) * shake * 0.5 - up * tall - air * tall * 0.9) * D,
+          tall * D * (1 + up * 0.6 + air * 0.8),
+          -0.07 + up * 0.5 * Math.sin(Math.floor(x) * 2.4) - air * 0.7,
+        ],
+        u,
+        engraver.pictures.thing,
+        pics.named,
+        [0.74, 0.74, 0.055, 0.395],
+        [0.41, 0.455],
+        [110, 110],
+      );
     }
-    u = use(P.shadow, 0);
-    const high = S.lift + puff * 0.4 + air * 2.4;
-    gl.uniform1f(u.uDust, since / 0.85);
-    gl.uniform1f(u.uSoft, 20 + high * 46);
-    gl.uniform1f(u.uDark, Math.max(0.14, 0.58 - high * 0.14));
-    gl.uniform2f(u.uDrop, 7 + high * 16, 11 + high * 30);
-    gl.uniform1f(u.uTall, mix(PAGE.h, PAGE.crease, smooth(clamp((S.fold - 0.6) / 1.2))));
-    mesh1(mesh.one);
+    // the shadow comes after the words are placed, because the club may stand behind the page
+    const throwShadow = () => {
+      u = use(P.shadow, 0);
+      const high = S.lift + puff * 0.4 + air * 2.4;
+      gl.uniform1f(u.uDust, since / 0.85);
+      gl.uniform1f(u.uSoft, 20 + high * 46);
+      gl.uniform1f(u.uDark, Math.max(0.14, 0.58 - high * 0.14));
+      gl.uniform2f(u.uDrop, 7 + high * 16, 11 + high * 30);
+      gl.uniform1f(u.uTall, mix(PAGE.h, PAGE.crease, smooth(clamp((S.fold - 0.6) / 1.2))));
+      mesh1(mesh.one);
+    };
 
     // words in three piles: on the lower half, on the upper half, and loose in the air
     let n = 0;
-    const group = [],
+    const group = {},
+      pile = (name, fill) => {
+        const from = n;
+        fill();
+        group[name] = [from, n - from];
+      },
       add = (x, y, r, z, card, w, h, up, a, c, m) => {
         if (n < MOST) cards.set([x, y, r, z, w, h, up, a, ...card.uv, c[0], c[1], c[2], m], n++ * 16);
       },
@@ -1006,14 +1332,36 @@ export function Paper(canvas, { calm = false } = {}) {
     };
     const cream = rgb(HUE.cream),
       wetAt = b => S.wet > Math.hypot(b.x + b.w / 2 - MOUTH.x, b.y + b.h / 2 - MOUTH.y) + 60;
-    group[0] = n;
-    if (open) {
+    const flying = [];
+    const lowerCards = () => {
+      if (!open) return;
       for (const w of words) if (w.a > 0.004 && t < w.go && w.y0 > PAGE.crease) put(w);
       for (const h of S.laughs) {
         if (S.burst < 0 && S.wet < Math.hypot(h.x - MOUTH.x, h.y - MOUTH.y)) continue; // the colour has gone back past it
-        const j = clamp((t - h.at) / 0.22),
-          z = h.z * (1 + (1 - out(j)) * 1.3);
-        add(h.x, h.y - 24 * h.z * 0.1, h.r, z, laid.card.laugh, laid.card.laugh.pw, laid.card.laugh.ph, (1 - j) * 40, j, rgb(h.hue), 1);
+        const j = clamp((t - h.at) / (h.from ? 0.5 : 0.22)),
+          c = laid.card.laugh;
+        if (h.from && j < 1) {
+          // on its way from your side of the table
+          const e = out(j),
+            [fx, fy, big] = h.from;
+          flying.push([
+            mix(fx, h.x, e),
+            mix(fy, h.y - 2.4 * h.z, e) - Math.sin(j * Math.PI) * 46,
+            h.r + (1 - e) * 1.4 * (h.r > 0 ? 1 : -1),
+            h.z * mix(big, 1, e * e),
+            c,
+            c.pw,
+            c.ph,
+            (1 - j) * 70 + 4,
+            Math.min(1, j * 8),
+            rgb(h.hue),
+            1,
+          ]);
+          continue;
+        }
+        const land = h.from ? clamp((t - h.at - 0.5) / 0.2) : j,
+          z = h.z * (h.from ? 1 + 0.35 * Math.sin(land * Math.PI) : 1 + (1 - out(j)) * 1.3);
+        add(h.x, h.y - 24 * h.z * 0.1, h.r, z, c, c.pw, c.ph, h.from ? 0 : (1 - j) * 40, j, rgb(h.hue), 1);
       }
       if (S.stamped >= 0 && (S.burst >= 0 || S.wet > 300)) {
         const c = laid.card.stamp,
@@ -1045,44 +1393,152 @@ export function Paper(canvas, { calm = false } = {}) {
             1,
           );
         }
-        if (S.left != null) number(minutes(S.left), laid.card.mid, 292, AT.correction.y + 39, 1, cream);
+        if (S.left != null) number(minutes(S.left), laid.card.mid, 292, AT.correction.y + 39, 1 + 0.1 * bouncing * (S.left < 6 ? 2 : 0.5), cream);
       }
-    }
-    group[1] = n;
-    for (const w of words) if (w.a > 0.004 && t < w.go && w.y0 <= PAGE.crease) put(w);
-    if (S.timer != null) {
-      number(minutes(S.timer), laid.card.small, 32, 36, 1, S.wet > 160 ? cream : [0.11, 0.1, 0.09]);
-    }
-    if (S.score != null && wetAt(AT.head))
-      number(S.score, laid.card.big, AT.head.x + AT.head.w / 2, 250, 1 + 0.1 * Math.exp(-(t - S.bump) * 9), rgb(HUE.red), 3);
-    group[2] = n;
-    for (const w of words) if (w.a > 0.004 && t >= w.go) put(w);
-    for (const p of pops)
-      if (p.a >= 0)
+    };
+    const upperCards = () => {
+      for (const w of words) if (w.a > 0.004 && t < w.go && w.y0 <= PAGE.crease) put(w);
+      if (S.timer != null) number(minutes(S.timer), laid.card.small, 32, 36, 1, S.wet > 160 ? cream : [0.11, 0.1, 0.09]);
+      const mid = AT.head.x + AT.head.w / 2;
+      if (S.phase && wetAt(AT.head) && live) {
+        // he calls: "ho", "ho", one on each beat, across the whole box
+        const call = S.phase.kind === 'call',
+          x = beats(S.phase.at),
+          c = laid.card.call;
+        for (const j of [0, 1]) {
+          const u = call ? clamp((x - j) / 0.24) : 1 - clamp(x / 0.16);
+          if (u <= 0 || (!call && S.phase.kind !== 'answer')) continue;
+          add(
+            mid + (j ? 41 : -42),
+            178 + (j ? 14 : -8),
+            j ? 0.09 : -0.1,
+            call ? mix(2.3, 0.94, u * u) : 0.94 * u,
+            c,
+            c.pw,
+            c.ph,
+            call ? (1 - u) * 90 + 2 : 2,
+            Math.min(1, u * 3),
+            [1, 1, 1],
+            3,
+          );
+        }
+      }
+      if (S.score != null && wetAt(AT.head) && S.phase?.kind !== 'call') {
+        if (S.score > 0 || !live) number(S.score, laid.card.big, mid, 250, 1 + 0.12 * Math.exp(-(t - S.bump) * 9) + 0.04 * bouncing, rgb(HUE.red), 3);
+        else if (S.phase) {
+          // nobody has laughed yet, so the box shows how
+          const c = laid.card.giant[S.part % 3];
+          add(mid, 178, -0.05, 0.8 + 0.24 * me.beat, c, c.pw, c.ph, 3, 1, [1, 1, 1], 3);
+        }
+      }
+    };
+    const giants = () => {
+      for (const g of S.giants) {
+        const u = clamp((t - g.at) / 0.2);
+        if (t < g.at) continue;
+        const e = out(u),
+          c = laid.card.giant[g.i],
+          sit = t - g.at - 0.2,
+          z = g.z * (u < 1 ? mix(0.1, 1.3, e) : 1 + 0.3 * Math.exp(-sit * 13) * Math.cos(sit * 32) + 0.05 * me.beat);
         add(
-          p.x,
-          p.y,
-          p.r,
-          p.z * Math.min(1, p.a * 9),
-          p.card,
-          p.card.pw,
-          p.card.ph,
-          p.up,
-          clamp((p.life - p.a) * 4),
-          p.hue || [1, 1, 1],
-          p.hue ? 1 : 2,
+          mix(MOUTH.x, g.x, e),
+          mix(MOUTH.y, g.y, e) - Math.sin(u * Math.PI) * 30,
+          g.r + (1 - e) * 1.2 + 0.03 * me.beat * (g.i % 2 ? 1 : -1),
+          z,
+          c,
+          c.pw,
+          c.ph,
+          6 + Math.sin(u * Math.PI) * 120,
+          1,
+          [1, 1, 1],
+          2,
         );
-    group[3] = n;
+      }
+    };
+    const crew = behind => {
+      for (const q of S.out) {
+        const w = where(q);
+        if (!w || !!w.behind !== behind) continue;
+        const col = q.i % CREW.cols,
+          row = Math.floor(q.i / CREW.cols),
+          e = 0.004;
+        add(
+          w.x,
+          w.y,
+          w.r,
+          w.z,
+          { uv: [(col + e) / CREW.cols, (row + e) / CREW.rows, (col + 1 - e) / CREW.cols, (row + 1 - e) / CREW.rows] },
+          CREW.w,
+          CREW.h,
+          w.up,
+          1,
+          [1, 1, 1],
+          2,
+        );
+      }
+    };
+    const petals = () => {
+      if (S.petals < 0.01 || !live) return;
+      const x0 = PAGE.w / 2 - S.x / S.s,
+        wide2 = W / S.s,
+        y0 = PAGE.h / 2 - S.y / S.s - 40,
+        tall = H / S.s + 80;
+      for (let i = 0; i < 76; i++) {
+        const a = ((i * 0.6180339) % 1) * 1.0,
+          b = (i * 0.7548776) % 1,
+          v = 0.07 + 0.07 * ((i * 0.5698402) % 1),
+          fallen = (b + (t - S.flash) * v) % 1,
+          c = laid.card.petals[i % 3];
+        if (i / 76 > S.petals) break;
+        add(
+          x0 + a * wide2 + Math.sin(t * (0.9 + a) + i) * 24,
+          y0 + fallen * tall,
+          t * (1.2 + b) * (i % 2 ? 1 : -1) + i,
+          (0.8 + 0.9 * b) * Math.max(0.35, Math.abs(Math.cos(t * (1.6 + a * 2) + i))),
+          c,
+          c.pw,
+          c.ph,
+          60 + 80 * a,
+          1,
+          [1, 1, 1],
+          2,
+        );
+      }
+    };
+    pile('lower', lowerCards);
+    pile('upper', upperCards);
+    pile('giants', giants);
+    pile('behind', () => crew(true));
+    pile('crew', () => crew(false));
+    pile('loose', () => {
+      for (const w of words) if (w.a > 0.004 && t >= w.go) put(w);
+      for (const f of flying) add(...f);
+      for (const p of pops)
+        if (p.a >= 0)
+          add(
+            p.x,
+            p.y,
+            p.r,
+            p.z * Math.min(1, p.a * 9),
+            p.card,
+            p.card.pw,
+            p.card.ph,
+            p.up,
+            clamp((p.life - p.a) * 4),
+            p.hue || [1, 1, 1],
+            p.hue ? 1 : 2,
+          );
+    });
+    pile('petals', petals);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, cards.subarray(0, n * 16));
-    const type = i => {
-      const from = group[i],
-        count = group[i + 1] - from;
+    const type = (name, picture = pics.atlas) => {
+      const [from, count] = group[name];
       if (!count) return;
       const v = use(P.word);
       gl.uniform1i(v.uAtlas, 0);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, pics.atlas);
+      gl.bindTexture(gl.TEXTURE_2D, picture);
       gl.bindVertexArray(mesh.card.vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       for (let a = 0; a < 4; a++) gl.vertexAttribPointer(a + 1, 4, gl.FLOAT, false, 64, from * 64 + a * 16);
@@ -1114,17 +1570,21 @@ export function Paper(canvas, { calm = false } = {}) {
       if (open) {
         if (news.drawing) print(AT.thing, 'thing', deep, AT.thing.y + (AT.thing.h + 6) * S.seen);
         print(AT.club, 'club', deep);
-        type(0);
+        type('lower');
       }
     };
+    type('behind', engraver.pictures.crew);
+    throwShadow();
     half(true);
     if (S.fold > 0) lower();
     half(false);
     if (S.fold <= 0) lower();
     print(AT.editor, 'face', cream);
-    type(1);
-    type(2);
-    const cup = table.find(q => q[0] === 'chai'),
+    type('upper');
+    type('giants');
+    type('crew', engraver.pictures.crew);
+    type('loose');
+    const cup = table.find(q => q[0] === 'chai' && (q[5] == null || q[5] < 0 === S.fold > 0.6)),
       clear = S.shot !== 'cover' || table === WIDE || (cam.y + (cup[2] - cup[3] * 0.5 - PAGE.h / 2) * cam.s) / D - free.top + 34 > 8;
     if (clear && S.served > 0 && S.away < 1 && live) {
       const v = use(P.steam, 0),
@@ -1150,6 +1610,14 @@ export function Paper(canvas, { calm = false } = {}) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, pics.type);
       mesh1(mesh.one);
+    }
+    type('petals');
+    const lit = live ? Math.exp(-(t - S.flash) * 5.5) : 0;
+    if (lit > 0.01) {
+      const v = use(P.veil, 0);
+      gl.uniform1f(v.uShow, lit * 0.94);
+      gl.bindVertexArray(mesh.one.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
   }
 
@@ -1199,7 +1667,21 @@ export function Paper(canvas, { calm = false } = {}) {
     // tomorrow is another day: the colour runs back into his mouth
     drain(secs) {
       if (S.burst < 0 || calm) return false;
-      Object.assign(S, { burst: -1, settled: -1, phase: null, lead: 0, left: null, timer: null, leak: 900, wet: 900 });
+      Object.assign(S, {
+        burst: -1,
+        settled: -1,
+        phase: null,
+        lead: 0,
+        left: null,
+        timer: null,
+        leak: 900,
+        wet: 900,
+        zero: null,
+        petals: 0,
+        out: [],
+        giants: [],
+      });
+      moving.delete('petals');
       pops = [];
       moving.delete('clock');
       S.clock = 0;
@@ -1207,7 +1689,8 @@ export function Paper(canvas, { calm = false } = {}) {
       return true;
     },
     // in the press, the rollers slide to their new height
-    space(room, secs = 0) {
+    space({ beside, ...room }, secs = 0) {
+      if (beside !== undefined) aside = beside;
       if (Object.keys(room).every(k => Math.abs(room[k] - asked[k]) < 1)) return;
       asked = { ...free, ...room };
       free = S.shot === 'press' && S.press > 0.5 ? { ...asked, top: free.top, bottom: free.bottom } : { ...asked };
@@ -1217,6 +1700,7 @@ export function Paper(canvas, { calm = false } = {}) {
       const old = words;
       size();
       lay();
+      if (S.burst >= 0) return; // the words have gone, and do not come back because somebody turned the phone
       words.forEach((w, i) => {
         if (old[i]?.part === w.part) Object.assign(w, { a: old[i].a, show: old[i].show, dim: old[i].dim, n: old[i].n });
       });
@@ -1251,9 +1735,10 @@ export function Paper(canvas, { calm = false } = {}) {
     hold(v) {
       S.want = v;
     },
-    slip() {
+    slip(k = 1) {
       S.kick = S.t;
-      ring(0.5);
+      S.kicked = k;
+      ring(0.5 * k);
     },
     look(x, y) {
       S.lookTo = [x, y];
@@ -1276,24 +1761,65 @@ export function Paper(canvas, { calm = false } = {}) {
       if (calm) S.card = 1;
       else glide('card', 1, secs, u => u ** 1.4);
     },
-    phase(kind, move) {
+    // b: the band's beat, counted from the first of the minute. Before that it is below zero
+    beat(b) {
+      S.zero = S.t - b * BEAT;
+    },
+    phase(kind, move, from) {
       if (kind && move !== S.phase?.move) {
         S.lead = 0;
         glide('lead', 1, 0.45, spring);
+        S.before = S.part;
+        S.part = Math.max(0, ['clap', 'sky', 'phone', 'belly'].indexOf(move));
+        S.moved = S.t;
+        if (S.part && !calm) {
+          S.spread = 0;
+          glide('spread', 1, 0.9, u => u * u);
+        }
       }
-      S.phase = kind && { kind, move, at: S.t };
-      if (kind === 'call') {
-        shout(-1, 'hos');
-        shout(-1, 'hos', 0.44); // as he says it
-      }
+      S.phase = kind && { kind, move, at: from == null || S.zero == null ? S.t : S.zero + from * BEAT };
+    },
+    join,
+    // the last picture of the minute: a flash, and they hold still. Then marigolds, and dancing for as long as the band plays
+    portrait(beatsLong = 46, hits = []) {
+      S.flash = S.knock = S.thump = S.t;
+      S.power = 0.8;
+      S.phase = { kind: 'finale', move: 'sky', at: S.t, hits: [...hits], end: beatsLong };
+      S.lead = calm ? 1 : S.lead;
+      S.hand = -9;
+      for (const q of S.out) if (!q.spot) q.secs = 0;
+      if (!calm) while (join());
+      for (const q of S.out) if (q.spot && S.t < q.at + q.secs) q.at = S.t - q.secs - 0.6; // nobody is in the air on a photograph
+      glide('petals', 1, 1.6);
+      glide('spread', 1, 0);
     },
     settle() {
       S.settled = S.t;
       if (S.phase) S.phase = null;
       S.lead = 0;
+      if (S.petals) glide('petals', 0, 4);
     },
     sweep() {
       S.sweep = true;
+      // the big ones fall off the page as well
+      for (const g of S.giants) {
+        const c = laid.card.giant[g.i];
+        pops.push({
+          x: g.x,
+          y: g.y,
+          vx: (dice() - 0.5) * 260,
+          vy: -190 - dice() * 120,
+          r: g.r,
+          vr: (dice() - 0.5) * 5,
+          z: g.z,
+          a: 0.5,
+          life: 2.2,
+          card: c,
+          g: 1300,
+          up: 40,
+        });
+      }
+      S.giants = [];
     },
     stamp() {
       // today's workout, done
