@@ -1,5 +1,6 @@
 // Makes the app's icons, and the picture shown when somebody shares the link, from the page itself.
 //   npm run dev, then: node tools/paper/pictures.cjs        needs Playwright and ffmpeg; the pictures are kept in the repository
+// The larger icons are then brought down to 64 or 96 colours with any picture tool, which makes them five times smaller.
 const { chromium } = require('playwright'),
   { execFileSync } = require('child_process'),
   fs = require('fs'),
