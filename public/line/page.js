@@ -15,7 +15,7 @@ const BREATH = 14, ROOM = 17, MINE = 200, TITLE = 210;                 // second
 const LANGUAGES = { hi: 'Hindi', en: 'English', bn: 'Bangla', gu: 'Gujarati', kn: 'Kannada', ml: 'Malayalam', mr: 'Marathi', od: 'Odia', or: 'Odia', pa: 'Punjabi', ta: 'Tamil', te: 'Telugu', ur: 'Urdu', as: 'Assamese', ne: 'Nepali', kok: 'Konkani', mai: 'Maithili', sa: 'Sanskrit', sd: 'Sindhi', ks: 'Kashmiri', doi: 'Dogri', mni: 'Manipuri', sat: 'Santali', brx: 'Bodo' };
 const ASK = ['क्या बन रहा है?', 'என்ன உருவாகிறது?', 'কী তৈরি হচ্ছে?', 'What’s being made?', 'ఏం తయారవుతోంది?', 'काय बनतंय?', 'શું બની રહ્યું છે?', 'ಏನು ತಯಾರಾಗ್ತಿದೆ?', 'എന്താണ് ഉണ്ടാക്കുന്നത്?', 'ਕੀ ਬਣ ਰਿਹਾ ਹੈ?', 'କ’ଣ ତିଆରି ହେଉଛି?'];
 // What this page says and asks. Anything set in window.LINE before this file loads is used instead.
-const LINE = window.LINE = { voices: '/api/line-voices', guess: '/api/line-guess', asks: ASK, judged: true, hold: 'Hold and guess', again: 'Guess again', empty: ['Nobody has guessed yet.', 'Yours could be the first.'], wait: 'Listening to your guess…', kept: 'Kept. It shows here once the builder has listened.', full: 'That’s enough guesses for now. Come back in a little while.', later: ['Your voice is kept.', 'No hints are left today, but it will be heard.'], tomorrow: ['No hints are left today.', 'Please come back tomorrow.'], ready: 'Hold the bowl and say what you think it is.', ...window.LINE };
+const LINE = window.LINE = { voices: '/api/line-voices', guess: '/api/line-guess', asks: ASK, judged: true, hold: 'Hold and guess', again: 'Guess again', empty: ['Nobody has guessed yet.', 'Yours could be the first.'], wait: 'Listening to your guess…', kept: 'Kept. It shows here once the builder has listened.', full: 'That’s enough guesses for now. Come back in a little while.', later: ['Your voice is kept.', 'No hints are left today, but it will be heard.'], tomorrow: ['There are no more hints for now.', 'This guess wasn’t kept, but the answer comes on Tuesday.'], missing: ['The other guesses can’t be shown right now.', 'You can still add yours.'], ready: 'Hold the bowl and say what you think it is.', ...window.LINE };
 const language = lang => LANGUAGES[(lang || '').split('-')[0]] || '', wait = ms => new Promise(r => setTimeout(r, ms)), within = ms => { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; };
 const say = (el, text, small) => { el.textContent = text || ''; if (small) { const s = document.createElement('small'); s.textContent = small; el.append(s); } };
 // What happens to the visitor is also read aloud by a screen reader. The guesses going by are not.
@@ -28,7 +28,7 @@ let broom = null, stopping = false, skip = false, ctx = null, voice = null, mic 
 // ---------- where everything is ----------
 // The visitor sits on the step. The bowls and all the words to read lie on its stone: below on a phone, on the left of a
 // wide screen. The ground with the drawing is on the far side of its edge, so nothing drawn can run through the words.
-const canvas = $('floor'); let sharp = Math.min(devicePixelRatio || 1, 2), slow = 0, frames = 0;
+let canvas = $('floor'), sharp = Math.min(devicePixelRatio || 1, 2), slow = 0, frames = 0;
 const wide = () => innerHeight > 560 ? innerWidth >= 700 && innerWidth >= innerHeight : innerWidth >= innerHeight * 1.2;          // the same as in style.css
 const flour = { full: 1, press: 0, loud: 0, shown: 0, ready: 1 }, cups = { listen: { heap: linear('#d98c0c'), sign: 1, shown: 0, press: 0 }, about: { heap: linear('#b01350'), sign: 3, shown: 0, press: 0 } }, bowls = [flour, cups.listen, cups.about];
 function put(bowl, el) { const b = el.getBoundingClientRect(); bowl.x = (b.left + b.width / 2) * sharp; bowl.y = (b.top + b.height / 2) * sharp; bowl.r = b.width / 2 * sharp; }
@@ -65,7 +65,7 @@ function away(on) {
 
 // ---------- the line ----------
 async function gather() {
-  try { const r = await fetch(LINE.voices); if (!r.ok) throw 0; const j = await r.json(); closed = !!j.closed && j.voices.length > 1; LINE.found?.(j); return j.voices.map(unpack); } catch { return []; }
+  try { const r = await fetch(LINE.voices); if (!r.ok) throw 0; const j = await r.json(); closed = !!j.closed && j.voices.length > 1; LINE.found?.(j); return j.voices.map(unpack); } catch { LINE.empty = LINE.missing; return []; }
 }
 const unpack = v => ({ ...v, words: v.words.map(([text, start, end]) => ({ text, start, end })), loud: [...atob(v.loud || '')].map(c => c.charCodeAt(0) / 255) });
 function lay(options) {
@@ -90,8 +90,10 @@ function aim() {
   if (mode === 'ready') { const e = nextEnd(shape, ends.a, ends.b), p = shape.at(e.from + e.dir * 1.5); return [at(p.x, p.y, Math.min(close * 1.5, home.span * .8), .24), 1.3]; }
   if (mode === 'play' && current) return [current.view, 1.9];
   if (mode === 'listen' && !broom) { const [x, y, r] = follow(plan, clock, .6), out = ease((clock - plan.end + .4) / 2.4); return [out > .02 ? home : at(x, y, close * 1.12, .34, r), out > .02 ? 1.0 : 3.2]; }
-  const up = wide() ? 0 : rest - edge(); if (up > 6) { const top = home.top, at = stage.whole(shape, { left: .03, right: .97, top, bottom: (rest - up - 12) / innerHeight }); return [{ ...at, tilt: home.tilt }, 1.5]; } return [home, 1.5];
+  return [whole(), 1.5];
 }
+// The whole drawing. While there is much to read on the step, it makes itself a little smaller.
+function whole() { const up = wide() ? 0 : rest - edge(); return up < 6 ? home : { ...stage.whole(shape, { left: .03, right: .97, top: home.top, bottom: (rest - up - 12) / innerHeight }), tilt: home.tilt }; }
 // The view that holds one whole stretch, words and all, on the part of the ground that can be seen.
 function around(on, length, roll, tilt) {
   const c = Math.cos(roll), s = Math.sin(roll), u = [], v = [], low = wide() ? 1 : clamp(edge() / innerHeight, .35, .8), room = wide() ? 1 - rest / innerWidth : 1; for (let d = 0; d <= length; d += .4) { const p = shape.at(on(d)); u.push(p.x * c + p.y * s); v.push(p.y * c - p.x * s); }
@@ -115,7 +117,7 @@ function step(dt) {
   if (mode === 'speak' && live) { loud += ((source === mic ? heard : source ? source.level() : 0) - loud) * .8; live.hear(loud, clock); full = clamp(1 - (clock - began) / BREATH); if (clock - began >= BREATH) finish(); } else { loud *= .8; if (mode !== 'wait') full += (1 - full) * near(dt, 2.2); }
   press += ((mode === 'speak' ? 1 : 0) - press) * near(dt, 12); light += (1 - light) * near(dt, 1.6); day += ((sunrise ? 1 : closed ? .8 : .05 + .62 * grown() ** 1.25) - day) * near(dt, sunrise ? .5 : 1.4); ledge += (edge() - ledge) * near(dt, 5); diya.on = calm ? 1 : ease((clock - .15) / .7); idle(); move(dt);
   if (current?.step) current.step(); if (pulse?.step) pulse.step(dt);
-  body.classList.toggle('show', mode === 'listen'); away(!wide() && (mode === 'speak' || mode === 'listen' || Math.abs(Math.log(cam.span / home.span)) + Math.hypot(cam.x - home.x, cam.y - home.y) / home.span > .05));
+  body.classList.toggle('show', mode === 'listen'); { const h = whole(); away(!wide() && (mode === 'speak' || mode === 'listen' || Math.abs(Math.log(cam.span / h.span)) + Math.hypot(cam.x - h.x, cam.y - h.y) / h.span > (gone ? .05 : .16))); }
   Object.assign(flour, { full, press, loud: loud * (1 + .1 * Math.sin(clock * 30)), shown: flour.shown + ((mode === 'listen' || closed ? 0 : light) - flour.shown) * near(dt, 7), ready: mode === 'home' || mode === 'open' || mode === 'ready' ? 1 : 0 });
   cups.listen.sign = mode === 'listen' ? 2 : 1; for (const k in cups) { const c = cups[k], el = $(k); c.shown += ((el.hidden ? 0 : light) - c.shown) * near(dt, 7); c.press += ((el.matches(':active') ? 1 : 0) - c.press) * near(dt, 18); }
   const focus = live && mode !== 'home' ? live.view || shape.at(live.hand) : mode === 'play' && current ? current.view : mode === 'listen' && clock < plan.end + .3 ? shape.at(plan.hand(clock)) : { x: 0, y: 0 }; lamp.x += (focus.x - lamp.x) * near(dt, 4); lamp.y += (focus.y - lamp.y) * near(dt, 4);
@@ -250,17 +252,24 @@ function hands() {
   b.addEventListener('click', () => { if (!mic && mode !== 'speak' && mode !== 'wait') { wake(); $('agree').showModal(); } }); $('listen').addEventListener('click', listenAll); $('about').addEventListener('click', openMore);
   $('adult').addEventListener('change', e => { $('openMic').disabled = $('note').disabled = !e.target.checked; }); $('openMic').addEventListener('click', () => allow(true)); $('quiet').addEventListener('click', () => allow(false)); $('note').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) sendNote(f); });
   for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', e => { if (e.target === d) d.close(); });
-  canvas.addEventListener('click', e => { if (mode === 'play') return leave(); if (mode === 'speak' || mode === 'wait' || mode === 'listen' || busy || (wide() ? e.clientX < ledge : e.clientY > ledge)) return; const [x, y] = stage.paint.toFloor(cam, e.clientX * sharp, e.clientY * sharp), { d, away } = shape.nearest(x, y), p = away < Math.max(.5, 24 * cam.span / innerWidth) && plan.at(d); if (p && p.end < clock) play(p); });
+  canvas.addEventListener('click', tap); canvas.addEventListener('webglcontextlost', () => setTimeout(plainly, 1500));
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'speak') finish(); });
   // The question is laid out again when the screen turns, and when a phone that slept gives the page its graphics back.
-  const relay = () => { ledge = 0; measureUp(); for (const w of titled) stage.words.release(w, clock); if (titled.length) { askAt = 1e9; setTimeout(() => title(clock + .1), 500); } };
   let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(relay, 140); }); stage.paint.onrestored = relay;
 }
+function relay() { ledge = 0; measureUp(); for (const w of titled) stage.words.release(w, clock); if (titled.length) { askAt = 1e9; setTimeout(() => title(clock + .1), 500); } }
+function tap(e) { if (mode === 'play') return leave(); if (mode === 'speak' || mode === 'wait' || mode === 'listen' || busy || (wide() ? e.clientX < ledge : e.clientY > ledge)) return; const [x, y] = stage.paint.toFloor(cam, e.clientX * sharp, e.clientY * sharp), { d, away } = shape.nearest(x, y), p = away < Math.max(.5, 24 * cam.span / innerWidth) && plan.at(d); if (p && p.end < clock) play(p); }
+// A phone that takes its graphics away usually gives them back at once. If it doesn't, the page goes on with the plain drawing.
+async function plainly() {
+  if (!stage.paint.lost) return; if (document.hidden) return setTimeout(plainly, 1500); const was = stage.paint.ink, c = document.createElement('canvas'); c.id = 'floor'; c.ariaHidden = 'true'; await flat(c); canvas.replaceWith(c); canvas = c; c.addEventListener('click', tap);
+  stage.show(plan, { mute: true, dotted: () => -9 }); for (let i = 0; i < shape.n; i++) if (was[i * 4 + 2] >= MINE) stage.paint.ink.set(was.subarray(i * 4, i * 4 + 4), i * 4); stage.close(clock); measureUp();
+}
+async function flat(c) { const { openFlat } = await import('./flat.js'); stage = openFlat(c); body.classList.add('flat'); }
 
 async function start() {
   const got = gather(); stage = openStage(canvas, { small: Math.min(innerWidth, innerHeight) < 700 });
-  if (!stage) { const { openFlat } = await import('./flat.js'); stage = openFlat(canvas); body.classList.add('flat'); }
-  voices = await got; await Promise.race([Promise.all([document.fonts.load('800 40px AnekFirst', 'क्या'), stage.words.ready(LINE.asks[0] + voices.slice(0, 4).map(v => v.text).join('')), stage.ground]), wait(2800)]);
+  if (!stage) await flat(canvas);
+  voices = await got; await Promise.race([Promise.all([document.fonts.load('800 40px AnekFirst', 'क्या').catch(() => {}), stage.words.ready(LINE.asks[0] + voices.slice(0, 4).map(v => v.text).join('')), stage.ground]), wait(2800)]);
   pour(.12); if (closed) stage.words.hold?.(plan.parts.reduce((s, p) => s + p.words.length, 24)); body.classList.toggle('closed', closed); $('listen').hidden = !voices.length; if (!voices.length) tell(...LINE.empty); measureUp(); hands(); stage.ready();
   if (calm) { clock = plan.end + 9; light = 1; mode = 'home'; }
   body.classList.add('on'); requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); }); title(calm ? -9 : .3);

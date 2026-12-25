@@ -282,7 +282,7 @@ export function openPowder(canvas, { fine = true, glyphs = 2048, grain = .021 } 
     bakeGround(); bakeLamp();
   }
   const self = {
-    gl, glyphSize: glyphs, ink: new Float32Array(4), get width() { return W; }, get height() { return H; },
+    gl, glyphSize: glyphs, ink: new Float32Array(4), get width() { return W; }, get height() { return H; }, get lost() { return lost; },
     resize(w, h) { W = canvas.width = Math.max(1, Math.round(w)); H = canvas.height = Math.max(1, Math.round(h)); },
     setShape(s) {
       shape = s; wide = Math.ceil(s.n / WIDE); for (const k of ['path', 'ink']) if (tex[k]) gl.deleteTexture(tex[k]);

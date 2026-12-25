@@ -30,7 +30,7 @@ h1 span { transition: opacity .7s .8s }
 #tools button { border: 0; background: none; padding: 0; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none }
 #bowl { width: calc(112 * var(--u)); height: calc(112 * var(--u)); border-radius: 50%; position: relative }
 #hold { position: absolute; left: 50%; bottom: calc(100% + 9 * var(--u)); transform: translateX(-50%); white-space: nowrap; font-size: max(16px, calc(17 * var(--u))); font-weight: 700; color: var(--turmeric); text-shadow: 0 1px 6px #0b0a0c }
-.flat #bowl { background: radial-gradient(circle at 42% 38%, #fffaf0 0 38%, #efe0c6 62%, #b98434 64%, #f1c877 72%, #8a5a1e 100%); box-shadow: 5px 7px 18px #0009 }
+.flat #bowl { background: radial-gradient(circle closest-side, #fffaf0 0 56%, #ecdcc0 82%, #8a5a1e 84%, #f1c877 91%, #a87327 100%); box-shadow: 4px 6px 16px #0009 }
 .side { width: calc(72 * var(--u)); display: grid; justify-items: center; gap: calc(4 * var(--u)); padding-top: calc(12 * var(--u)) !important; font-size: max(14px, calc(14 * var(--u))); font-weight: 600; color: var(--flour); text-shadow: 0 1px 5px #0b0a0c }
 .side i { width: calc(60 * var(--u)); height: calc(60 * var(--u)); border-radius: 50% }
 .side svg { display: none }
