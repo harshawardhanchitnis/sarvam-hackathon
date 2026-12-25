@@ -649,8 +649,8 @@ export function Paper(canvas, { calm = false } = {}) {
     pops.push({
       x: at.x,
       y: at.y,
-      vx: (dice() - 0.45) * (mouth ? 330 : 90),
-      vy: -(110 + dice() * 130),
+      vx: mouth ? (dice() < 0.4 ? -1 : 1) * (250 + dice() * 170) : (dice() - 0.45) * 90, // sideways, so that nothing hides his face
+      vy: mouth ? 40 - dice() * 190 : -(110 + dice() * 130),
       r: (dice() - 0.5) * 0.7,
       vr: (dice() - 0.5) * 1.4,
       z: kind === 'hos' ? 1.15 : mouth ? 0.72 + dice() * 0.4 : 0.3 + dice() * 0.18,

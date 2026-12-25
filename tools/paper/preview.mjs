@@ -8,7 +8,7 @@ const to = path.resolve(process.argv[2] || 'out/preview'),
 await rm(to, { recursive: true, force: true });
 await mkdir(path.join(to, 'shared'), { recursive: true });
 for (const f of await readdir(from)) if (!SKIP.test(f)) await cp(path.join(from, f), path.join(to, f), { recursive: true });
-for (const f of ['mic.js', 'check.js']) await cp('public/shared/' + f, path.join(to, 'shared', f));
+for (const f of ['mic.js', 'check.js', 'band.js', 'clips.js']) await cp('public/shared/' + f, path.join(to, 'shared', f));
 for (const f of await readdir(to))
   if (f.endsWith('.js')) {
     const p = path.join(to, f),

@@ -28,8 +28,7 @@ const css = `
 #backstage .shut { width: auto; justify-self: start; }
 #backstage .pair { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); align-items: start; }
 #backstage.wide > div { max-width: 1040px; }
-#backstage .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-#backstage figure { margin: 0; }
+#backstage figure { margin: 0 0 14px; }
 #backstage img { width: 100%; display: block; }
 #backstage figcaption { font: 600 15px/1.6 Label, sans-serif; }
 #backstage article { background: #fffdf6; border: 2px solid #201a5e; padding: 16px 16px 18px; display: grid; gap: 10px; }
@@ -67,7 +66,7 @@ fetch('pairs.json')
   .then(r => (r.ok ? r.json() : null))
   .then(p => (pairs = p))
   .catch(() => {});
-// Pictures of an older version beside the present one
+// Pictures of the best moments, to look at in peace
 let stills = null;
 fetch('backstage/stills.json')
   .then(r => (r.ok ? r.json() : null))
@@ -120,7 +119,6 @@ link.onclick = () => {
   const box = document.createElement('div');
   box.id = 'backstage';
   box.innerHTML = `<div><h2>Backstage</h2><p>Only this private preview has this page.</p>
-${stills ? `<h3>Old and new</h3>${stills.map(([name, a, b]) => `<p>${name}</p><div class="two"><figure><img src="backstage/${a}" alt=""><figcaption>Old</figcaption></figure><figure><img src="backstage/${b}" alt=""><figcaption>New</figcaption></figure></div>`).join('')}` : ''}
 <h3>Choose the Editor’s voice</h3><p>All of them read the same two jokes, with his pauses. Tell me in the chat, for example: Hindi 2, English 1.</p>
 ${pairs ? '<h3>Which paper is funnier?</h3><p>Six short pairs, about three minutes.</p><button type="button" data-pairs>Start reading</button>' : ''}
 ${Object.entries(VOICES)
@@ -129,6 +127,7 @@ ${Object.entries(VOICES)
       `<h3>${title}</h3>${list.map(([file, name, about], i) => `<button type="button" data-file="${file}">${i + 1}. ${name}: ${about}</button>`).join('')}`,
   )
   .join('')}
+${stills ? `<h3>How it looks</h3>${stills.now.map(([name, file]) => `<figure><img src="backstage/${file}" alt="" loading="lazy"><figcaption>${name}</figcaption></figure>`).join('')}` : ''}
 <h3>Test the laugh detector</h3><p>This shows what the microphone hears while you play a round. Play one with somebody laughing and one with people only talking, then send me a picture of the green text.</p>
 <button type="button" data-ear>Show what the microphone hears</button><button type="button" class="shut">Back to the paper</button></div>`;
   box.onclick = e => {
