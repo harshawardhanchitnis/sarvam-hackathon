@@ -60,9 +60,9 @@ export async function decide(state, asks, { sample } = {}) {
   return (await (await call('/v2/systemone', asJson({ model: 'sarvam-prism', state, questions: asks }), { what: 'deciding', wait: 8000 })).json()).answers;
 }
 
-// shots: worked examples, [[what they said, the answer], ...]
-const chat = ({ system, shots = [], user, schema, name = 'answer', model = 'sarvam-105b-conversations', max = 800, heat = 0.7 }, stream) => asJson({
-  model, stream, temperature: heat, max_tokens: max,
+// shots: worked examples, [[what they said, the answer], ...]. more: settings only some models have, such as { reasoning_effort: 'high' }
+const chat = ({ system, shots = [], user, schema, name = 'answer', model = 'sarvam-105b-conversations', max = 800, heat = 0.7, more = {} }, stream) => asJson({
+  ...more, model, stream, temperature: heat, max_tokens: max,
   messages: [{ role: 'system', content: system },
     ...shots.flatMap(([u, a]) => [{ role: 'user', content: u }, { role: 'assistant', content: typeof a === 'string' ? a : JSON.stringify(a) }]),
     { role: 'user', content: user }],

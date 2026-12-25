@@ -44,6 +44,11 @@ test('writes one object, even inside a code fence', async () => {
   const r = await S.write({ system: 's', shots: [['u', { a: 1 }]], user: 'q', schema: { type: 'object', properties: {} } });
   assert.equal(r.headline, 'लिफ्ट "रुकी"'); assert.deepEqual(seen.at(-1).messages.map(m => m.role), ['system', 'user', 'assistant', 'user']); assert.equal(seen.at(-1).response_format.json_schema.strict, true);
 });
+test('passes on settings only some models have, but never lets them replace what we ask', async () => {
+  await S.write({ system: 's', user: 'q', schema: { type: 'object', properties: {} }, more: { reasoning_effort: 'high', model: 'another', stream: true, max_tokens: 9, messages: [{ role: 'user', content: 'x' }], response_format: null } });
+  const b = seen.at(-1); assert.equal(b.reasoning_effort, 'high');
+  assert.deepEqual([b.model, b.stream, b.max_tokens, b.messages.map(m => m.content), b.response_format.type], ['sarvam-105b-conversations', false, 800, ['s', 'q'], 'json_schema']);
+});
 test('hands over each field as it closes', async () => { assert.deepEqual(await all(S.writeStream({ system: 's', user: 'q', schema: { type: 'object', properties: {} } })), [['print', true], ['headline', 'लिफ्ट "रुकी"'], ['n', 3], ['list', [1, { a: '}' }]]]); });
 test('reads fields however the text is cut up', async () => {
   const o = { a: 'plain', 'b "q"': 'back\\slash "quote" \n line \u0915', c: { d: ['}', '{"x":1}'], e: null }, f: false, g: -1.5e3, h: '', i: [] };
