@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id), NAMES = { hi: 'Hindi', en: 'English
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const tell = text => { $('word').textContent = text; };
 const guesses = new Map(), cards = new Map(), player = new Audio();          // guesses and their cards, by id
-let key = '', stamp = '', again = false, closed = false, playing = null;
+let key = '', stamp = '', again = false, closed = false, playing = null, used = [0, 0];
 try { key = sessionStorage.getItem('line-owner') || ''; } catch { /* private window */ }
 
 const ask = (path = '', init = {}) => fetch('/api/line-owner' + path, { ...init, headers: { 'x-owner': encodeURIComponent(key), ...init.headers } }).catch(() => ({ ok: false, status: 0 }));
@@ -44,7 +44,7 @@ function put(g) {
 function drop(id) { cards.get(id)?.remove(); cards.delete(id); guesses.delete(id); }
 function count() {
   const all = [...guesses.values()], real = all.filter(g => g.state === 'shown' && !g.practice);
-  $('count').textContent = `${all.filter(g => g.state === 'waiting').length} waiting. ${real.length} on the page, in ${new Set(real.map(g => g.lang)).size} languages.`;
+  $('count').textContent = `${all.filter(g => g.state === 'waiting').length} waiting. ${real.length} on the page, in ${new Set(real.map(g => g.lang)).size} languages. ${used[0]} of ${used[1]} guesses used.`;
   $('lineSays').textContent = closed ? 'The line is closed. Nobody can guess any more.' : 'The line is open, and people can still guess.'; $('lineDo').textContent = closed ? 'Open it again' : 'Close the line'; delete $('lineDo').dataset.sure;
 }
 
@@ -53,7 +53,7 @@ async function load() {
   const first = !stamp, r = await ask(first ? '' : `?have=${[...guesses.keys()]}${again ? '' : '&since=' + encodeURIComponent(stamp)}`);
   if (!r.ok) { if (first || r.status === 401) { $('door').hidden = false; $('lists').hidden = true; } return tell({ 401: 'That’s not the password.', 429: 'Too many tries. Wait ten minutes.', 503: 'No password has been set for this site yet.' }[r.status] || 'Something went wrong. Try again.'); }
   try { sessionStorage.setItem('line-owner', key); } catch { /* private window */ } const j = await r.json(); tell(''); if (j.same) return;
-  again = first || stamp !== j.stamp; stamp = j.stamp; closed = j.closed;          // a guess is counted a few seconds before it is kept, so after a new one it looks once more
+  again = first || stamp !== j.stamp; stamp = j.stamp; closed = j.closed; used = j.used;          // a guess is counted a few seconds before it is kept, so after a new one it looks once more
   for (const id of guesses.keys()) if (!j.ids.includes(id)) drop(id); j.guesses.forEach(put); $('door').hidden = true; $('lists').hidden = false; count();
 }
 $('door').onsubmit = e => { e.preventDefault(); key = $('pass').value; stamp = ''; load(); }; if (key) load();

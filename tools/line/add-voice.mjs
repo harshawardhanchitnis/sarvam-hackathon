@@ -9,13 +9,13 @@
 // English subtitle, and prints everything for a person to check. Nothing is shown to visitors until --show, or the
 // owner's page. The note as it was sent stays in kit/notes/, which git ignores.
 import { execFileSync } from 'node:child_process';
-import { copyFile, mkdir, readdir, rm } from 'node:fs/promises';
+import { copyFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { hear, MOCK } from '../../api/_sarvam.js';
 import { answerBack, judge } from '../../api/line-guess.js';
 import { fit } from '../../api/line-owner.js';
-import { all, along, change, hush, keep, loudness, pack, read, takeDown } from './book.mjs';
+import { all, along, change, dropNote, hush, keep, loudness, pack, read, takeDown } from './book.mjs';
 
 const { values: o, positionals: files } = parseArgs({ allowPositionals: true, options: { adult: { type: 'boolean' }, practice: { type: 'boolean' }, shown: { type: 'boolean' }, list: { type: 'boolean' }, quiet: { type: 'boolean' }, ...Object.fromEntries(['agreed', 'name', 'lang', 'words', 'english', 'fix', 'show', 'hide', 'remove', 'order'].map(k => [k, { type: 'string' }])) } });
 const stop = why => { console.error(why); process.exit(1); };
@@ -47,7 +47,7 @@ if (process.argv[1]?.endsWith('add-voice.mjs')) {
   if (o.list) { const g = await all(); g.forEach(table); const langs = new Set(g.filter(x => !x.practice).map(x => x.lang)); console.log(`\n${g.filter(x => !x.practice).length} real voices in ${langs.size} languages, ${g.filter(x => x.state === 'shown' && !x.practice).length} shown. ${g.filter(x => x.practice).length} practice.`); }
   else if (o.fix) { const g = await read(o.fix) || stop('No such guess.'), next = o.words?.trim().split(/\s+/); table(await change(g.id, { ...(next && { text: next.join(' '), words: next.length === g.words.length ? fit(next, g.words) : along(next, [...Buffer.from(g.loud, 'base64')].map(v => v / 255)) }), ...(o.english !== undefined && { english: o.english }), ...(o.name !== undefined && { name: o.name }), ...(o.lang && { lang: o.lang }) })); }
   else if (o.show || o.hide) table(await change(o.show || o.hide, { state: o.show ? 'shown' : 'waiting' }) || stop('No such guess.'));
-  else if (o.remove) { const gone = await takeDown(o.remove), notes = (await readdir('kit/notes').catch(() => [])).filter(f => f.startsWith(o.remove + '.')); for (const f of notes) await rm(path.join('kit/notes', f)); console.log(gone || notes.length ? 'Taken down: the sound, the words and the original note are deleted.' : 'No such guess.'); }
+  else if (o.remove) { const gone = await takeDown(o.remove), notes = await dropNote(o.remove); console.log(gone || notes ? 'Taken down: the sound, the words and the original note are deleted.' : 'No such guess.'); }
   else if (o.order && files.length === 1 && !path.extname(files[0])) table(await change(o.order, { order: +files[0] }) || stop('No such guess.'));
   else { if (!files.length) stop('Which file? See the top of this script.'); if (!o.agreed || !o.adult) stop('Only with a clear yes from an adult: add --adult and --agreed "how they said yes".'); for (const f of files) await add(f); }
 }

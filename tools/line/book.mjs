@@ -3,11 +3,13 @@
 //   line/<id>.json    everything about one guess            line/<id>.<wav|mp3|ogg|m4a>    its sound
 //   line-shown.json   what visitors may see, in order
 //   line-count.json   how many guesses came in today, and in all
+//   line-gone.json    the ids of those taken down, so that they go from the other book too (see sync.mjs)
 //
 // A guess is 'waiting' until the owner says yes, then 'shown'. Taking it down deletes the sound and the words.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { readdir, rm } from 'node:fs/promises';
 import { store } from '../../api/_store.js';
-import { forget } from '../../api/_http.js';
+import { forget, Refusal } from '../../api/_http.js';
 import { hush } from '../../public/line/hush.js';
 export { hush };
 
@@ -33,10 +35,20 @@ export function along(words, loud) {
   return words.map(w => { const a = at(done / letters, true); done += [...w].length + 1; return [w, +a.toFixed(3), +Math.max(a + .08, at((done - .5) / letters)).toFixed(3)]; });
 }
 
-export async function keep({ sound, type, ...guess }) { // gives back the key that takes it down again; only its hash is kept
-  const id = 'g' + randomBytes(6).toString('base64url').replace(/[-_]/g, 'x'), key = randomBytes(15).toString('base64url'), file = `line/${id}.${KIND[type] || 'wav'}`;
-  if (!guess.agreed?.adult || !guess.agreed?.public) throw new Error('nobody agreed to this voice being kept');
-  await store.put(file, new Uint8Array(sound)); await store.put(`line/${id}.json`, { id, at: new Date().toISOString(), state: 'waiting', name: '', ...guess, file, type: KIND[type] ? type : 'audio/wav', key: hash(key) }); if (guess.state === 'shown') await publish(await read(id)); return { id, key };
+// The sound and everything about it, and only with a yes from an adult.
+async function add(guess, sound) {
+  if (!guess.agreed?.adult || !guess.agreed?.public) throw new Refusal(422, 'nobody agreed to this voice being kept');
+  const type = KIND[guess.type] ? guess.type : 'audio/wav', g = { at: new Date().toISOString(), state: 'waiting', name: '', ...guess, type, file: `line/${guess.id}.${KIND[type]}` };
+  await store.put(g.file, new Uint8Array(sound)); await store.put(`line/${g.id}.json`, g); if (g.state === 'shown') await publish(g); return g;
+}
+export async function keep({ sound, ...guess }) { // gives back the key that takes it down again; only its hash is kept
+  const id = 'g' + randomBytes(6).toString('base64url').replace(/[-_]/g, 'x'), key = randomBytes(15).toString('base64url');
+  await add({ ...guess, id, key: hash(key) }, sound); return { id, key };
+}
+// The same guess from the other book. It keeps its id, so bringing it twice changes nothing, and what was taken down here stays down.
+export async function bring({ file, ...guess }, sound) {
+  if (!ID.test(guess.id || '') || (await gone()).includes(guess.id)) return null;
+  return await read(guess.id) ? change(guess.id, guess) : add({ key: '', ...guess }, sound);
 }
 export const read = async id => ID.test(id) ? store.get(`line/${id}.json`) : null;
 const inOrder = list => list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.at < b.at ? -1 : 1));
@@ -52,13 +64,16 @@ export const shown = async () => (await index()).map(({ at, order, ...v }) => v)
 // Once the line is closed, nobody can add to it.
 export const state = async () => ({ closed: false, ...await store.get('line-state.json') });
 export const close = async closed => { await store.put('line-state.json', { closed }); await forget('line'); };
-export async function change(id, how) { const g = await read(id); if (!g) return null; const was = g.state; Object.assign(g, how); await store.put(`line/${id}.json`, g); if (was === 'shown' || g.state === 'shown') await publish(g); if (was === 'shown' && g.state !== 'shown') await forget('voice-' + id); return g; }
-export async function takeDown(id) { const g = await read(id); if (!g) return false; await store.remove(g.file); await store.remove(`line/${id}.json`); if (g.state === 'shown') await publish({ ...g, state: 'gone' }); await forget('voice-' + id); return true; }
+export async function change(id, how) { const g = await read(id); if (!g) return null; const was = g.state; Object.assign(g, { edited: new Date().toISOString() }, how); await store.put(`line/${id}.json`, g); if (was === 'shown' || g.state === 'shown') await publish(g); if (was === 'shown' && g.state !== 'shown') await forget('voice-' + id); return g; }
+const GONE = 'line-gone.json'; export const gone = async () => await store.get(GONE) || [];
+export async function takeDown(id) { const g = await read(id); if (!g) return false; await store.put(GONE, [...new Set([...await gone(), id])]); await store.remove(g.file); await store.remove(`line/${id}.json`); if (g.state === 'shown') await publish({ ...g, state: 'gone' }); await forget('voice-' + id); return true; }
 export const sound = g => store.get(g.file);
+// The voice note as somebody sent it, which only the builder's computer has.
+export async function dropNote(id, folder = 'kit/notes') { const notes = (await readdir(folder).catch(() => [])).filter(f => f.startsWith(id + '.')); for (const f of notes) await rm(`${folder}/${f}`); return notes.length; }
 // How many times something that costs credits has happened today, for the whole site. Every running copy of the site forgets on its own, so
 // the count lives in the store. If the store doesn't answer, this copy counts for itself, and stops much sooner.
 // A guess is three writes, so 450 of them are all the free plan has room for: past that nobody could hear any voice for 30 days.
-const COUNT = 'line-count.json', IN_ALL = Math.max(0, +(process.env.LINE_ALL || 450)), today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10), alone = {};          // a day in India
+export const IN_ALL = Math.max(0, +(process.env.LINE_ALL || 450)); const COUNT = 'line-count.json', today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10), alone = {};          // a day in India
 export async function counts() { const c = await store.get(COUNT); return c?.day === today() ? c : { day: today(), all: c?.all || 0 }; }
 export async function oneMore(what, most) {
   try { const c = await counts(), n = c[what] || 0, all = c.all || 0; if (n >= most || all >= IN_ALL) return false; await store.put(COUNT, { ...c, [what]: n + 1, all: all + 1 }); return true; }
