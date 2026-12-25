@@ -34,6 +34,9 @@ export const LOUD = {
   hohoMade: 0.56, // when there is no recording of it
   stamp: 0.5,
   press: 0.7,
+  clatter: 0.3, // the headline's lead letters coming down
+  tok: 0.26, // one of the club lands on the page
+  shutter: 0.4, // the group picture
 };
 
 const NOTHING = {
@@ -153,6 +156,41 @@ export function openSound({ off = false } = {}) {
           const t = i / r,
             hit = Math.exp(-((t * 4) % 1) * 16) * (Math.floor(t * 4) % 2 ? 0.55 : 1);
           x[i] = (f(noise()) * hit * 0.8 + g(noise()) * 0.3) * 0.55;
+        }
+      }),
+    clatter: () =>
+      render(1.9, (x, r) => {
+        // lead type on a wooden table: small, hard, and thinning out
+        for (let k = 0; k < 34; k++) {
+          const at = Math.floor((0.42 + 1.2 * Math.random() ** 1.5) * r),
+            hard = 0.25 + Math.random() * 0.75,
+            ring = tuned(r, 1900 + Math.random() * 3200, 160),
+            wood = tuned(r, 320 + Math.random() * 260, 240);
+          for (let i = 0; i < r * 0.06 && at + i < x.length; i++) {
+            const v = noise() * Math.exp((-i / r) * 420);
+            x[at + i] += (ring(v) * 0.5 + wood(v) * 1.2) * hard * 0.8;
+          }
+        }
+      }),
+    tok: () =>
+      render(0.16, (x, r) => {
+        const a = tuned(r, 880, 70),
+          b = tuned(r, 2370, 160);
+        for (let i = 0; i < x.length; i++) {
+          const v = noise() * Math.exp((-i / r) * 700);
+          x[i] = (a(v) * 2.4 + b(v) * 0.7) * 1.3;
+        }
+      }),
+    shutter: () =>
+      render(0.24, (x, r) => {
+        const a = tuned(r, 2600, 1500),
+          b = tuned(r, 5200, 2400),
+          c = tuned(r, 700, 500);
+        for (let i = 0; i < x.length; i++) {
+          const t = i / r,
+            e = Math.exp(-t * 210) + (t > 0.075 ? Math.exp(-(t - 0.075) * 150) * 0.85 : 0),
+            v = noise() * e;
+          x[i] = a(v) * 0.9 + b(v) * 0.6 + c(v) * 0.7;
         }
       }),
     cough: () =>

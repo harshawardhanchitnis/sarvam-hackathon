@@ -35,6 +35,7 @@ import { LOUD } from './sound.js';
 import { LINES } from './words.js';
 import { BEAT, GROUPS } from '../shared/band.js';
 
+const TUNE = [1, 1.125, 1.25, 1.5, 1.667, 2, 2.25, 2.5, 3, 3.333, 4]; // whoever joins later sounds higher
 const MINUTE = 60,
   HOLD = 0.26; // how long it holds its breath before it gives in
 let clock = 0,
@@ -248,6 +249,7 @@ async function giveIn() {
   if (own) now.sound.play(own, { late: wait });
   else now.sound.hum('haha', { late: wait + 0.04 });
   now.sound.hum('pop', { late: wait });
+  if (!calm) now.sound.hum('clatter', { late: wait });
   setTimeout(() => navigator.vibrate?.([30, 40, 30, 40, 140]), wait * 1000);
   $('duel').hidden = true;
   setTimeout(() => bright(true), calm ? 0 : wait * 1000 + 360);
@@ -396,7 +398,10 @@ export function counting(dt) {
     paper.laugh(now.ear?.laughing ? Math.min(1, now.ear.level * 7) : 0.35 + 0.4 * Math.random(), heard);
   }
   // laughing is catching: every few seconds of it bring one more of the club out of the photograph
-  if (Math.max(c.mine, c.club) >= 2 + c.joined * 4.4 && paper.join()) c.joined++;
+  if (Math.max(c.mine, c.club) >= 2 + c.joined * 4.4) {
+    const lands = paper.join();
+    if (lands) now.sound.hum('tok', { late: lands, rate: TUNE[c.joined++ % TUNE.length] });
+  }
 }
 function finish(m) {
   const n = Math.round(count.mine),
@@ -411,6 +416,7 @@ function finish(m) {
   keeping = m;
   if (m.playing) paper.portrait(46, [44, 45.5]);
   else paper.portrait(10);
+  now.sound.hum('shutter');
   navigator.vibrate?.(60);
   kept.laughed(n);
   hush();
@@ -427,7 +433,7 @@ function finish(m) {
           : theirs > 0
             ? `Then the club laughed for ${secondsOf(theirs)}. Allow the microphone next time, and the seconds will be yours.`
             : 'The minute of laughing was skipped. The paper has noticed.';
-  $('imprint').textContent = now.live?.credit || '';
+  $('imprint').textContent = now.live?.credit || (recorded(now.news) ? 'Read by Bulbul, a voice from Sarvam.' : '');
   const next = now.tomorrow?.();
   $('tomorrow').textContent = next ? 'Tomorrow’s paper: ' : '';
   if (next) $('tomorrow').append(Object.assign(document.createElement('span'), { lang: next.lang, textContent: next.headline }));

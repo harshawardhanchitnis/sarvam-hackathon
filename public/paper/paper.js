@@ -669,14 +669,16 @@ export function Paper(canvas, { calm = false } = {}) {
     });
   }
   function join() {
-    // one more of them comes out, for good
+    // one more of them comes out, for good, and lands on a beat. Gives the seconds until then, or false
     const spots = [...TOP, ...(roomy() ? SIDES : [])],
       taken = S.out.filter(q => q.spot).length;
     if (calm || taken >= spots.length) return false;
     const i = ORDER.find(k => !S.out.some(q => q.i === k));
     if (i == null) return false;
-    leap(i, S.t, spots[taken]);
-    return true;
+    const fly = 1.15,
+      wait = S.zero == null ? 0 : Math.ceil((S.t + fly - S.zero) / BEAT) * BEAT + S.zero - fly - S.t;
+    leap(i, S.t + wait, spots[taken]);
+    return wait + fly;
   }
   const away = () => S.out.filter(q => S.t >= q.at).map(q => q.i);
   // Where one of them is now. behind: standing, and looking over the edge
