@@ -40,4 +40,5 @@ const html = (await readFile(page, 'utf8')).replace(
 await writeFile(page, html.replace('</body>', '  <script type="module" src="backstage.js"></script>\n</body>'));
 await cp('tools/paper/backstage/backstage.js', path.join(to, 'backstage.js'));
 await cp('out/candidates', path.join(to, 'backstage'), { recursive: true }).catch(() => {}); // the voices to choose from, when they have been recorded
+await cp('out/pairs.json', path.join(to, 'pairs.json')).catch(() => {}); // papers to compare, when there are any
 console.log('ready in', to);

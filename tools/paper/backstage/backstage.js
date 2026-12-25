@@ -26,6 +26,14 @@ const css = `
 #backstage button { color: inherit; border-color: currentColor; min-height: 54px; text-align: left; width: 100%; }
 #backstage button.on { background: #cf2f1c; border-color: #cf2f1c; color: #fff; }
 #backstage .shut { width: auto; justify-self: start; }
+#backstage .pair { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); align-items: start; }
+#backstage.wide > div { max-width: 1040px; }
+#backstage article { background: #fffdf6; border: 2px solid #201a5e; padding: 16px 16px 18px; display: grid; gap: 10px; }
+#backstage article h3 { margin: 0; font-size: 27px; line-height: 1.12; }
+#backstage article p + p { margin-top: 2px; }
+#backstage article small { display: block; font: italic 400 15px/1.35 Text, serif; opacity: 0.75; }
+#backstage article button { text-align: center; }
+#backstage .code { font: 700 40px/1 Head, sans-serif; letter-spacing: 0.18em; }
 #behind { border: 0; padding: 0; min-height: 44px; font: 600 15px/1.2 Label, sans-serif; text-decoration: underline; text-underline-offset: 3px; justify-self: start; }`;
 const VOICES = {
   'In Hindi': [
@@ -49,6 +57,49 @@ const link = Object.assign(document.createElement('button'), {
   textContent: 'Backstage: choose his voice, test the microphone',
 });
 document.querySelector('#cover').append(link);
+// Two papers about the same thing, side by side, with nothing that tells who wrote which
+let pairs = null;
+fetch('pairs.json')
+  .then(r => (r.ok ? r.json() : null))
+  .then(p => (pairs = p))
+  .catch(() => {});
+function compare() {
+  const box = document.createElement('div'),
+    chosen = [],
+    safe = t => Object.assign(document.createElement('i'), { textContent: t || '' }).innerHTML,
+    line = (t, en, tag = 'p') => `<${tag} >${safe(t)}${en ? `<small lang="en">${safe(en)}</small>` : ''}</${tag}>`;
+  box.id = 'backstage';
+  box.className = 'wide';
+  const draw = () => {
+    const n = chosen.length,
+      q = pairs[n];
+    box.scrollTop = 0;
+    if (!q)
+      box.innerHTML = `<div><h2>Thank you.</h2><p>Send me these letters in the chat:</p><p class="code">${chosen.join('')}</p><button type="button" data-copy>Copy the letters</button><button type="button" data-again>Read them again</button><button type="button" class="shut">Back to the paper</button></div>`;
+    else {
+      const card = (p, name) =>
+        `<article lang="${q.lang}">${line(p.headline, p.english?.headline, 'h3')}${line(p.lead, p.english?.lead)}${p.jokes
+          .map(([setup, punch, en]) => `<div>${line(setup)}${line(punch)}${en ? `<small lang="en">${safe(en)}</small>` : ''}</div>`)
+          .join('')}<button type="button" lang="en" data-pick="${name}">This one is funnier</button></article>`;
+      box.innerHTML = `<div><h2>${n + 1} of ${pairs.length}</h2><p>What was told: <em lang="${q.lang}">“${safe(q.told)}”</em></p><p>Read both aloud if you can, with a straight face.</p><div class="pair">${card(q.a, 'A')}${card(q.b, 'B')}</div><button type="button" class="shut">Stop here</button></div>`;
+    }
+    box.querySelector('button').focus({ preventScroll: true });
+  };
+  box.onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.copy != null) return navigator.clipboard?.writeText(chosen.join('')).then(() => (b.textContent = 'Copied'), () => {}); // prettier-ignore
+    if (b.dataset.again != null) chosen.length = 0;
+    else if (b.dataset.pick) chosen.push(b.dataset.pick);
+    else {
+      box.remove();
+      return link.focus();
+    }
+    draw();
+  };
+  document.body.append(box);
+  draw();
+}
 let playing = null;
 const stop = () => {
   playing?.sound.pause();
@@ -60,6 +111,7 @@ link.onclick = () => {
   box.id = 'backstage';
   box.innerHTML = `<div><h2>Backstage</h2><p>Only this private preview has this page.</p>
 <h3>Choose the Editor’s voice</h3><p>All of them read the same two jokes, with his pauses. Tell me in the chat, for example: Hindi 2, English 1.</p>
+${pairs ? '<h3>Which paper is funnier?</h3><p>Six short pairs, about three minutes.</p><button type="button" data-pairs>Start reading</button>' : ''}
 ${Object.entries(VOICES)
   .map(
     ([title, list]) =>
@@ -82,10 +134,12 @@ ${Object.entries(VOICES)
       sound.play().catch(stop);
       return;
     }
-    if (b.dataset.ear != null) import('./report.js');
+    if (b.dataset.ear != null)
+      for (let i = 0; i < 3; i++) document.getElementById('days').parentElement.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
     stop();
     box.remove();
     link.focus();
+    if (b.dataset.pairs != null) compare();
   };
   document.body.append(box);
   box.querySelector('button').focus();
