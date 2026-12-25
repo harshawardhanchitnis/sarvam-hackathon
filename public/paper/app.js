@@ -1,4 +1,5 @@
 // The cover, the buttons and the frames. The round itself is in round.js, and telling him your news is in tell.js.
+import './old.js';
 import { $, ASK, PACE, calm, paper, now, kept, boards, show, room, bright, newAct, endAct, unlock, leave, recorded } from './stage.js';
 import { round, caught, count, counting, drop } from './round.js';
 import { tell, talk, print, hear, cancel, setUp, EXAMPLES } from './tell.js';
