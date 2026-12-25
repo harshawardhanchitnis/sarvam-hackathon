@@ -10,11 +10,15 @@ Hold a bowl of rice flour and say, on one breath and in your own language, what 
 
 `public/line` · `api/line-*.js` · `tools/line`
 
+![A doorstep before dawn. A lamp is lit, and one unbroken line waits to be poured in flour. Beside it: What's being made?](docs/doorstep.jpg)
+
 ## The newspaper: हँसना मना है (No laughing)
 
 Tell it something small that happened at home. A very serious editor reads it to the room as front-page news. Whoever laughs first loses, and losing is today's workout.
 
-`public/paper` · `api/paper-*.js` · `tools/paper`
+`public/paper` · `api/paper-*.js` · `tools/paper` · [how it works](public/paper/README.md)
+
+![The Editor tries not to laugh, his cheeks swell, and then the grey page bursts into colour](docs/newspaper.webp)
 
 ## What Sarvam does here
 
@@ -46,4 +50,6 @@ It needs Node 22 or newer, and nothing to install for the pages. Without a key i
 
 - Kolam is a daily art kept mostly by women in Tamil Nadu. [Read about it at Sahapedia](https://www.sahapedia.org/significance-of-kolam-tamil-culture).
 - Letters: [Anek](https://github.com/EkType/Anek) and Mukta by Ek Type, Rozha One and Khand by Indian Type Foundry, [Tiro](https://github.com/TiroTypeworks/Indigo) by Tiro Typeworks, and [Noto Serif and Noto Sans Arabic](https://github.com/notofonts), all under the Open Font License.
+- The music and the sounds were made for these two pages by [the scripts in `tools/sound`](tools/sound/README.md), with instruments from [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE), which is CC0.
+- The ground, the stone step and the wooden table began as scans of real ones by [Poly Haven](https://polyhaven.com), also CC0. [Which ones for the doorstep](tools/line/look/README.md), and [which for the newspaper](public/paper/README.md).
 - Laughs are recognised by Google's [YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet) running in [MediaPipe](https://github.com/google-ai-edge/mediapipe), both Apache 2.0.
