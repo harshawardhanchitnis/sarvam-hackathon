@@ -262,13 +262,20 @@ function frame(t) {
   last = t;
   advance(Math.min(0.25, real) * PACE);
   paper.draw();
+  now.first ??= performance.now();
   if (real < 0.5) {
+    const part = now.scene === 'read' && paper.S.burst >= 0 ? 'burst' : now.scene, // for report.js
+      p = (now.frames[part] ??= { n: 0, secs: 0, slow: 0 });
+    p.n++;
+    p.secs += real;
+    if (real > 0.034) p.slow++;
     frames++;
     spent += real;
   }
   if (frames >= 45) {
     if (spent / frames > 0.027 && quality > 0.5 && !ASK.has('sharp')) {
       quality *= 0.82;
+      now.quality = quality;
       paper.quality(quality);
     }
     frames = spent = 0;

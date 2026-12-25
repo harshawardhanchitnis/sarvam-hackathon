@@ -12,7 +12,19 @@ export const ASK = new URLSearchParams(location.search),
   PACE = +ASK.get('pace') || 1; // ?pace=4 runs a silent round four times as fast, for tests
 export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const paper = Paper($('paper'), { calm });
-export const now = { scene: 'cover', news: null, voice: null, live: null, speaking: '', sound: null, mic: null, ear: null, muted: false };
+export const now = {
+  frames: {},
+  quality: 1,
+  scene: 'cover',
+  news: null,
+  voice: null,
+  live: null,
+  speaking: '',
+  sound: null,
+  mic: null,
+  ear: null,
+  muted: false,
+};
 
 // ---------- this device's memory: the last day somebody laughed, and today's seconds. Nothing leaves the device.
 const DAY = 864e5,

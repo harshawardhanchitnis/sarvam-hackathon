@@ -597,8 +597,9 @@ export function Paper(canvas, { calm = false } = {}) {
       [108, 508, 0.62, -0.05, 128],
     ].forEach(([x, y, z, r, most], i) => S.giants.push({ x, y, z: Math.min(z, most / laid.card.giant[i].pw), r, i, at: at + 0.03 + i * BEAT * 0.5 }));
     // and some of the club jump clean out of their photograph
-    [3, 9, 1, 12, 6, 4].forEach((i, n) => leap(i, at + 0.16 + n * 0.085));
-    for (let i = 0; i < 90; i++) {
+    const weak = quality < 0.7; // a slow phone throws less about
+    [3, 9, 1, 12, 6, 4].slice(0, weak ? 3 : 6).forEach((i, n) => leap(i, at + 0.16 + n * 0.085));
+    for (let i = 0; i < (weak ? 40 : 90); i++) {
       const a = dice() * 6.283,
         v = 150 + dice() * 520;
       pops.push({

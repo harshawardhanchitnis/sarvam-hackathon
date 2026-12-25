@@ -10,6 +10,15 @@ let ear = null, // of this round, or of the last one
   mic = null;
 
 check.on($('days').parentElement);
+line('First paper', () => (now.first ? `after ${secs(now.first)}` : 'not yet'));
+line(
+  'Frames a second, part by part',
+  () =>
+    Object.entries(now.frames)
+      .map(([part, p]) => `${part} ${Math.round(p.n / p.secs)} (${Math.round((100 * p.slow) / p.n)}% slow)`)
+      .join(', ') || 'none yet',
+);
+line('Picture', () => `${Math.round(now.quality * 100)}% sharp`);
 line('Laugh detector', () =>
   loading.ms
     ? `its model came in ${secs(loading.ms)}`
