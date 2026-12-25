@@ -108,7 +108,8 @@ void main(){
 #else
   if(m<.5){ vec2 b=(p-vec2(42.,44.))/vec2(46.,54.); k=.66-.30*smoothstep(-.7,.9,b.x*.8+b.y*.55)+.16*smoothstep(.4,1.15,length(b)); }
 #endif
-  float ink=pow(clamp(1.-k,0.,1.),1.12), sh=smoothstep(.22,.92,ink); ink*=1.-uBright*.30;
+  bool warm=m<1.5||m>5.5&&m<6.5||m>13.5&&m<14.5;
+  float ink=pow(clamp(1.-k,0.,1.),1.12), sh=smoothstep(.34,.92,ink); ink=max(0.,ink-uBright*(m<.5?.36:warm?.24:.10))*(1.-uBright*.18);      // in colour the inks do the shading, and the lines only the deepest shadows
 
   // ---------- the direction of the lines: over the skin, along the hair, across the cloth
   float wob=(noise(p*.23*uFine)-.5)*.42+(noise(p*.9*uFine+7.)-.5)*.13, F,f,a,f2,a2,al, grow=length(g), P=uPx;
@@ -117,19 +118,21 @@ void main(){
   else if(m<3.5||m>8.5&&m<9.5){ F=.92*uFine; f=q0.y*F+wob*1.1+.35*sin(q0.x*.33*uFine); al=q0.x*F*.45; a=F*P; f2=(q0.x*.55+q0.y)*F; a2=a*1.1; }
   else { F=.72*uFine; f=(q0.x*.86+q0.y*.5+z*.22)*F+wob*(m>14.5?3.2:.6); al=(q0.y*.86-q0.x*.5)*F; a=F*P*(1.+.22*grow); f2=(q0.x*-.55+q0.y*.83+z*.16)*F; a2=a; }
   float cover=clamp(ink*1.10-.045,0.,1.), K=lines(f,al,min(cover*1.16,.93),a);
-  if(m>1.5&&m<3.5||m>8.5&&m<9.5) K=max(K,lines(f,99.,max(cover,.17+.10*noise(q0*vec2(.12,1.3))),a));           // hair is never without its strands
+  if(m>1.5&&m<3.5||m>8.5&&m<9.5) K=max(K,lines(f,99.,max(cover,(.17+.10*noise(q0*vec2(.12,1.3)))*(1.-uBright*.45)),a));           // hair is never without its strands
+  if(m>8.5&&m<9.5) K=max(K,uBright*.9);
   K=max(K,lines(f2,al,clamp((cover-.56)*1.55,0.,.82),a2)*step(.5,m)); K=max(K,smoothstep(.90,.985,cover));
   // contours: where a form ends. Heavier on the side away from the sun
-  if(m>.5&&m<7.5||m>12.5){ float away=.55+.75*max(0.,dot(normalize(g+1e-4),vec2(.60,.72))), wide=(m<1.5?.52:.40)*away/sqrt(uFine); K=max(K,smoothstep(wide+P,wide-P,e)); }
+  if(m>.5&&m<7.5||m>12.5){ float away=.55+.75*max(0.,dot(normalize(g+1e-4),vec2(.60,.72))), wide=(m<1.5?.52:.40)*away*(1.+uBright*.7)/sqrt(uFine); K=max(K,smoothstep(wide+P,wide-P,e)); }
   if(m>6.5&&m<7.5) K=1.-glint*.92;
   if(m>7.5&&m<8.5) K=max(K*.55,dark); if(m>9.5&&m<10.5) K=1.; if(m>10.5&&m<11.5) K=max(smoothstep(.16+P,.16-P,abs(fract(q0.x/3.1+.5)-.5)*3.1)*.8,smoothstep(.35+P,.35-P,e));
   if(m>11.5&&m<12.5) K*=.25*K;
   K=clamp(max(K,lash),0.,1.); if(m<1.5||m>7.5&&m<8.5) K*=1.-gleam*.85*(1.-joy);
 
   // ---------- the colour plates: flat inks, with the shade cut as coarse lines
-  bool warm=m<1.5||m>5.5&&m<6.5||m>13.5&&m<14.5; vec3 v=dye.rgb;
-  if(m>.5&&m<6.5||m>8.5&&m<9.5||m>12.5) v+=warm?vec3(0,sh*.62,0):vec3(0,0,sh*.80-.05); if(skin&&m<1.5) v.g+=flush*.75+step(.62,flush);
-  o=vec4(K,screen(v.r),screen(v.g),screen(v.b));
+  vec3 v=dye.rgb;
+  if(m>.5&&m<6.5||m>8.5&&m<9.5||m>12.5) v+=warm?vec3(0,sh*.80,0):vec3(0,0,sh*.80-.05); if(skin&&m<1.5) v.g+=flush*.75+step(.62,flush);
+  float tint=warm&&m>.5?dye.g*.9:0.; if(warm&&m>.5) v.g-=dye.g;                                           // skin is one flat colour: an even tint of red over the yellow, and dots only where it is dark or blushing
+  o=vec4(K,screen(v.r),max(screen(v.g),tint),screen(v.b));
 }`;
 // Any small colour drawing on nothing: its outline becomes a contour, its light and dark become lines, and its colours the nearest mixture
 // of three inks. Seen out of focus it is a soft hill, and that is enough of a form for the lines to bend over

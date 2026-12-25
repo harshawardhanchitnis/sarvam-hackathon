@@ -57,7 +57,7 @@ export function forms(f) {
       put({ ...d, x: -d.x, turn: Math.PI - (d.turn || 0), bend: -(d.bend || 0) });
     }; // the mirror image: turned round, so a taper still points outwards, and a bend still points the same way up
   const mouth = Math.max(o, talk * 0.42 * (1 - round), round * 0.55),
-    jaw = mouth * 4.6 + gulp * -0.8;
+    jaw = mouth * 4.6 + o * 1.6 - gulp * 0.8;
 
   // ---------- cardigan, shirt, bow tie
   body({ x: 0, y: 66, rx: 33, ry: 34, z: -46, rz: 20, of: WOOL });
@@ -73,28 +73,27 @@ export function forms(f) {
   body({ x: 0, y: 37.5, rx: 2.5, ry: 2.9, turn: spin, z: -5, rz: 3, of: SILK, melt: 0.8 });
 
   // ---------- neck and head
-  body({ x: 0, y: 29 - gulp * 0.6, rx: 11.5, ry: 12, z: -26, rz: 12, of: SKIN, melt: 3 });
-  body({ x: 0, y: 32 - gulp * 3.4, rx: 2.4, ry: 2.6, z: -15, rz: 3 + gulp * 2, of: SKIN, melt: 1.4 }); // it goes up when he swallows
-  body({ x: 1.5, y: 31, rx: 13.5, ry: 5.6, z: 0, rz: 0.62, of: SHADE });
+  body({ x: 0, y: 30, rx: 12, ry: 13, z: -28, rz: 9, of: HAND, melt: 0.92 });
+  body({ x: 0, y: 33.6 - gulp * 4.4, rx: 2.5 + gulp * 0.6, ry: 2.4, z: -21, rz: 3 + gulp * 1.5, of: HAND }); // it goes up when he swallows
+  body({ x: 1.5, y: 29.5 + jaw * 0.6, rx: 14, ry: 6.4, z: 0, rz: 0.5, of: SHADE });
   both(head, { x: 25, y: 1.5, rx: 4.7, ry: 8.2, turn: 0.1, z: -13, rz: 6, of: SKIN, melt: 1 });
   both(head, { x: 25.4, y: 1.4, rx: 2.4, ry: 5, z: 0, rz: 0.6, of: SHADE });
   head({ x: 0, y: -7, rx: 23.4, ry: 24, z: -4, rz: 22, of: SKIN, melt: 4 });
-  head({ x: 0, y: 13 + jaw * 0.5, rx: 20, ry: 20 + jaw * 0.4, z: -4, rz: 20, of: SKIN, melt: 5 });
-  head({ x: 0, y: 29.6 + jaw, rx: 7.6, ry: 4.8, z: 8.5, rz: 7, of: SKIN, melt: 3.4 });
+  head({ x: 0, y: 11.5 + jaw * 0.5, rx: 21.4, ry: 22.4 + jaw * 0.45, z: -3, rz: 20, of: SKIN, melt: 6 });
+  head({ x: 0, y: 28.4 + jaw, rx: 11.5, ry: 6.2, z: 3.5, rz: 8, of: SKIN, melt: 6 });
   for (const [i, m] of [-1, 1].entries()) {
     const p = full[i],
       up = o * 3.4 + squint * 1.4;
     head({
-      x: m * (12.6 + p * 5.6 + o * 0.8),
-      y: 11.2 - up + p * 2.4,
-      rx: 9 + p * 5 + o * 1.6,
-      ry: 8.4 + p * 5,
-      z: 6.5 + p * 3,
-      rz: 11 + p * 5 + o * 2.4,
+      x: m * (11.6 + p * 6.4 + o * 1.4),
+      y: 10 - up + p * 4.4,
+      rx: 9.4 + p * 5 + o * 1.6,
+      ry: 7.4 + p * 6.4,
+      z: 5 + p * 4,
+      rz: 9.4 + p * 7 + o * 4,
       of: SKIN,
-      melt: 3.6,
+      melt: 5 - p * 1.6 - o * 1.4,
     });
-    head({ x: m * (13 + p * 2), y: 21 + jaw * 0.4, rx: 6.4, ry: 8, z: 0.5, rz: 7, of: SKIN, melt: 5 });
     head({ x: m * 10, y: -10.2 - brows[i] * 1.5 - o * 2, rx: 10, ry: 4.2, turn: m * 0.08, z: 12.5, rz: 6, of: SKIN, melt: 3 });
     head({ x: m * 10.6, y: -2, rx: 7.4, ry: 5.6, z: 12.2, rz: 5.4, of: SKIN, melt: 2 });
     head({ x: m * 10.9, y: 5 - up * 0.6, rx: 7, ry: 2.4, turn: m * -0.06, z: 14.6, rz: 3, of: SKIN, melt: 1.5 });
@@ -110,8 +109,10 @@ export function forms(f) {
   head({ x: 0, y: 8.8, rx: 6.6, ry: 5.8, z: 18.5, rz: 11.5, of: SKIN, melt: 1.8 });
   for (const m of [-1, 1]) head({ x: m * 3.4 + 0.3, y: 13.2, rx: 1.9, ry: 1.1, turn: m * -0.25, z: 0, rz: 1.1, of: SHADE });
   head({ x: 0.6, y: 14, rx: 7.6, ry: 2, z: 0, rz: 0.55, of: SHADE });
-  head({ x: 0, y: 24.6 + jaw * 1.1, rx: 5.4 + o * 2, ry: 2, z: 13, rz: 3.8, of: SKIN, melt: 1 });
-  head({ x: 0, y: 27.2 + jaw * 1.1, rx: 5.6, ry: 1.3, z: 0, rz: 0.5, of: SHADE });
+  const lip = clamp(mouth * 2.2 + Math.max(...corner) * 0.7); // his lower lip, out from behind the moustache
+  if (lip > 0.02)
+    head({ x: 0, y: 23 + lip * 1.6 + jaw * 1.1, rx: 4.6 + lip * 0.8 + o * 2, ry: 1.2 + lip * 0.8, z: 11 + lip * 2, rz: 3.8, of: SKIN, melt: 1.2 });
+  head({ x: 0, y: 25.6 + lip * 1.6 + jaw * 1.1, rx: 5.4, ry: 1.2, z: 0, rz: 0.42 + lip * 0.1, of: SHADE });
 
   // ---------- hair, combed back since 1974
   head({ x: 0, y: -23.5, rx: 26.6, ry: 18.6, z: -14, rz: 22, of: HAIR, melt: 0.92 });
@@ -129,7 +130,7 @@ export function forms(f) {
 
   // ---------- brows do most of the acting
   for (const [i, m] of [-1, 1].entries()) {
-    const up = o * 5 + s * 2.4 * (0.6 + 0.4 * Math.sin(t * 13)) + brows[i] * 4.2 - look[1] * 1.1,
+    const up = o * 5 + s * 0.8 * Math.sin(t * 13) + brows[i] * 4.2 - look[1] * 1.1,
       stern = (1 - soft) * (1 - o) * 0.16 - soft * 0.22 - o * 0.1;
     head({
       x: m * 11.2,
@@ -152,9 +153,9 @@ export function forms(f) {
       a = 0.34 - lift;
     head({
       x: m * (10.4 - o * 0.6 - round * 1.2),
-      y: 18.6 - lift * 5 - mouth * 0.8 + b * 0.6,
-      rx: 12.8 - round * 1.4,
-      ry: 4.4,
+      y: 19.2 - lift * 5 - mouth * 0.8 + b * 0.6,
+      rx: 13.4 - round * 1.4,
+      ry: 5.3 - o * 0.6,
       turn: m > 0 ? a : Math.PI - a,
       bend: (m > 0 ? 1 : -1) * (0.13 + corner[i] * 0.1 + o * 0.1),
       taper: 0.62,
@@ -188,13 +189,13 @@ export function forms(f) {
   }
   if (lead > 0.01) hands(f, d => out.push(inked(d)));
 
-  const shut = clamp(Math.max(blink, s * 0.55 + squint * 0.5, soft * 0.4)),
-    joy = clamp(o * 1.6 + Math.max(0, s - 0.85) * 2.4);
+  const shut = clamp(Math.max(blink, squint * 0.62, soft * 0.4), -0.12, 1),
+    joy = clamp(o * 1.6 + Math.max(0, s - 1.02) * 5);
   return {
     domes: out,
     head: [co, si, cx, cy],
     eye: [1 - shut, 1 - shut, look[0], look[1]],
-    mouth: mouth > 0.03 ? [round > 0.05 ? mix(7.6, 4.6, round) : 7 + o * 5.4, 9.8 * mouth, 22 + mouth * 5, o] : [0, 0, 0, 0],
+    mouth: mouth > 0.03 ? [round > 0.05 ? mix(7.6, 4.6, round) : 7 + o * 7, 9.8 * mouth + o * 1.4, 22 + mouth * 5.4, o] : [0, 0, 0, 0],
     mood: [soft < 0.6 ? 1 : 0, joy, b * 1.4 + shake * 0.5 * Math.sin(t * 39), 0],
   };
 }

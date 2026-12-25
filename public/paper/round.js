@@ -231,7 +231,7 @@ const SETS = [
 ];
 export let count = null;
 async function club() {
-  count = { began: paper.S.t, mine: 0, club: 0, open: 0, next: 0, answering: false, holding: false, helped: false };
+  count = { began: paper.S.t, mine: 0, club: 0, open: 0, next: 0, answering: false, holding: false, helped: false, silent: false };
   show('club');
   paper.sweep();
   paper.score(0);
@@ -269,12 +269,12 @@ async function club() {
 // The page says it is listening only while the sound model really is. Until then, and without a microphone, there is the button.
 let shown = '';
 function admit(hears) {
-  const state = !now.ear ? 'none' : hears ? 'on' : 'soon';
+  const state = !now.ear ? 'none' : hears ? 'on' : now.ear.silent ? 'silent' : 'soon';
   if (state !== shown) {
     shown = state;
     $('ear').hidden = state === 'none';
-    $('ear').classList.toggle('soon', state === 'soon');
-    $('ear').lastChild.data = state === 'on' ? 'Listening for a laugh' : 'Not listening yet';
+    $('ear').classList.toggle('soon', state !== 'on');
+    $('ear').lastChild.data = { on: 'Listening for a laugh', silent: 'Your microphone is silent' }[state] || 'Not listening yet';
   }
   // A finger that is on the button is never left holding nothing. And if nobody has been heard for a while, the button comes back to help.
   const button = !hears || !!count?.holding || !!count?.helped;
@@ -290,6 +290,7 @@ export function counting(dt) {
     heard = c.answering && (c.holding || now.ear?.laughing),
     club = c.answering && !hears && !c.mine;
   if (c.answering) c.open += dt;
+  c.silent = !!now.ear?.silent;
   if (hears && !c.mine && c.open - c.club > 8) c.helped = true;
   if (heard) c.mine += dt;
   if (club) c.club += dt;
@@ -305,7 +306,8 @@ function finish() {
   const n = Math.round(count.mine),
     theirs = Math.round(count.club),
     missed = theirs > 8, // laughing time that went by before the page could hear
-    hadMic = !!now.mic;
+    hadMic = !!now.mic,
+    silent = count.silent;
   count = null;
   paper.settle();
   paper.S.hand = -9;
@@ -317,8 +319,8 @@ function finish() {
   $('detail').textContent =
     n > 0
       ? `Then you laughed for ${secondsOf(n)}. That was today’s workout.`
-      : hadMic && missed
-        ? `Then the club laughed for ${secondsOf(theirs)}. The page couldn’t hear you yet. Next time, hold the button while you laugh.`
+      : hadMic && (missed || silent)
+        ? `${theirs > 0 ? `Then the club laughed for ${secondsOf(theirs)}. ` : ''}${silent ? 'Your microphone sent no sound.' : 'The page couldn’t hear you yet.'} Next time, hold the button while you laugh.`
         : hadMic
           ? 'It didn’t hear anyone laugh in the minute after. Try it with someone else at the table.'
           : theirs > 0

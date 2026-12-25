@@ -14,6 +14,7 @@ import { program, grid, texture, upload, rgb } from './gl.js';
 import * as GLSL from './shaders.js';
 import { PAGE, AT, HUE, typeset, fonts } from './sheet.js';
 import { Engraver } from './engrave.js';
+import { Actor } from './act.js';
 import { CLUB } from './crowd.js';
 import { thing, WARM } from './things.js';
 import { CUTS, WIDE, NARROW } from './table.js';
@@ -398,10 +399,10 @@ export function Paper(canvas, { calm = false } = {}) {
     S.cursor = null;
     S.mood = CLUB.map(() => 0);
     S.lookTo = [0, 0];
-    S.eyes = [0, 0];
-    S.blinkAt = S.t + 2;
+    S.shape = [0, 0];
     pops = [];
     dice = random(7);
+    posed = -1;
   }
 
   // ---------- how everyone feels. i: -2 the object, -1 the Editor, 0 and up the club
@@ -534,8 +535,6 @@ export function Paper(canvas, { calm = false } = {}) {
     const since = t - S.kick;
     S.now = clamp(S.strain + (since < 0.7 ? Math.exp(-since * 6) * 0.7 : 0), 0, 1.2);
     S.talk += (S.voice - S.talk) * (1 - Math.exp(-dt * 26));
-    for (const i of [0, 1]) S.eyes[i] += (S.lookTo[i] - S.eyes[i]) * (1 - Math.exp(-dt * 11));
-    if (t > S.blinkAt + 0.16) S.blinkAt = t + 1.6 + dice() * 3.4;
     if (S.burst >= 0) {
       const a = t - S.burst;
       S.wet = a > 2.1 ? 2000 : 1700 * (a / 1.9) ** 1.35;
@@ -678,6 +677,33 @@ export function Paper(canvas, { calm = false } = {}) {
     cutAt[name] = { beat, key };
     return was?.key !== key;
   };
+  // and he is one of them: what he does with his face is in act.js
+  const act = Actor(random(1998));
+  let posed = -1;
+  const pose = () => {
+    const beat = Math.floor(S.t * 12);
+    if (beat === posed) return S.pose;
+    posed = beat;
+    const me = mood(-1),
+      call = S.phase?.kind === 'call';
+    return (S.pose = act(S.t, {
+      strain: S.now || 0,
+      want: S.want,
+      kick: S.kick,
+      voice: S.talk,
+      shape: S.shape,
+      look: S.lookTo,
+      reading: S.shot === 'read' && S.burst < 0,
+      open: me.open,
+      beat: me.beat,
+      round: call ? clamp((S.t - S.phase.at) * 8) * (0.35 + 0.65 * S.talk) : S.round,
+      soft: S.soft,
+      move: S.hark > 0.01 ? 'ear' : S.phase?.move,
+      lead: S.hark > 0.01 ? S.hark : S.lead,
+      clap: beatOf(),
+      calm,
+    }));
+  };
   const beatOf = () => (S.phase?.kind === 'answer' ? 0.5 + 0.5 * Math.cos(((S.t - S.phase.at) / 0.34 - 0.25) * 2 * Math.PI) : 0); // palms meet on every "ha"
   const sketches = {};
   function drawFlat() {
@@ -715,7 +741,7 @@ export function Paper(canvas, { calm = false } = {}) {
     g.fillStyle = 'rgba(0,0,0,.35)';
     g.fillRect(6, 9, W2, H2);
     g.drawImage(gone ? laid.tint : laid.grey, 0, 0, W2, PAGE.h);
-    const look = { t, strain: s, open: me.open, beat: me.beat, talk: S.talk, round: S.phase?.kind === 'call' ? 1 : 0, look: S.eyes, soft: S.soft };
+    const look = pose();
     const at = (b, draw) => {
       const c = (sketches[b.y] ||= small(b.w * 1.6, b.h * 1.6));
       draw?.(c.getContext('2d'), c.width, c.height);
@@ -792,24 +818,9 @@ export function Paper(canvas, { calm = false } = {}) {
       me = mood(-1),
       it = mood(-2),
       open = S.fold < 1.6 || S.burst >= 0;
-    const blink = t > S.blinkAt ? Math.sin(clamp((t - S.blinkAt) / 0.16) * Math.PI) : 0;
     const bright = clamp((S.wet - 60) / 240),
-      shiver = s > 0.12 || me.open > 0.05 ? t : 0, // the clock only matters to him when he trembles
-      face = {
-        t: shiver,
-        strain: s,
-        open: me.open,
-        beat: me.beat,
-        talk: S.talk,
-        round: S.phase?.kind === 'call' ? clamp((t - S.phase.at) * 8) * (0.35 + 0.65 * S.talk) : S.round,
-        look: S.eyes,
-        blink,
-        soft: S.soft,
-        move: S.hark > 0.01 ? 'ear' : S.phase?.move,
-        lead: S.hark > 0.01 ? S.hark : S.lead,
-        clap: beatOf(),
-        bright,
-      };
+      shiver = s > 0.12 || me.open > 0.05 ? t : 0, // the clock only matters when somebody trembles
+      face = { ...pose(), bright };
     if (due('face', 0, face)) engraver.face(face, bright);
     if (open && news.drawing) {
       const feels = { t: shiver, strain: s * 0.9, open: it.open, beat: it.beat, name: news.drawing, bright };
@@ -1233,8 +1244,9 @@ export function Paper(canvas, { calm = false } = {}) {
       });
       return mine.length * 0.075;
     },
-    voice(v) {
+    voice(v, shape) {
       S.voice = v;
+      if (shape) S.shape = shape;
     },
     hold(v) {
       S.want = v;

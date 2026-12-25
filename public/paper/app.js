@@ -261,6 +261,7 @@ function advance(dt) {
         : s === 'calling'
           ? 0.6 + 0.4 * Math.sin(t * 13)
           : 0,
+    s === 'heard' ? now.sound.shape() : s === 'made up' ? [Math.max(0, Math.sin(t * 5.1)), 0] : [0, 0],
   );
   for (let r = dt; r > 1e-4; r -= 0.02) paper.step(Math.min(0.02, r));
   tease(dt);

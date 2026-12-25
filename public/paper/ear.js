@@ -1,6 +1,7 @@
 // Listens for laughing. Wraps laugh.js so the round needs only: is anybody laughing now, for how long, and tell me when it starts.
 //   const ear = openEar(stream, { onLaugh });            // returns at once
-//   ear.ready                                            // true only while the sound model itself is hearing. Until then the page has its buttons
+//   ear.ready                                            // true only while the sound model itself is hearing something. Until then the page has its buttons
+//   ear.silent                                           // the microphone is allowed, and sends nothing: a mute key, a privacy setting, the wrong earphone
 //   ear.laughing, ear.seconds, ear.level                 // read them any time
 //   ear.deaf(ms)                                         // ignore the microphone while the page makes a noise like a laugh
 //   ear.learn(); ...he reads his greeting...; ear.learned()    // how much of his own voice gets in on this phone, so it is not taken for a laugh
@@ -32,11 +33,18 @@ export function openEar(stream, { onLaugh } = {}) {
   let held = null, // laugh.js, from the moment it is started
     model = false,
     fed = -Infinity, // when the last sound came in
+    began = 0, // when the first one did
+    alive = -Infinity, // and the last that was more than pure nothing. The quietest room is a hundred times louder
     laughing = false,
     leak = null;
   const ear = {
     get ready() {
-      return model && performance.now() - fed < 2000; // a phone call can stop the sound in the middle of a round
+      const t = performance.now();
+      return model && t - fed < 2000 && t - alive < 2000; // a phone call can stop the sound in the middle of a round
+    },
+    get silent() {
+      const t = performance.now();
+      return model && t - fed < 2000 && t - Math.max(alive, began) >= 2000;
     },
     get laughing() {
       return laughing && ear.ready;
@@ -77,6 +85,8 @@ export function openEar(stream, { onLaugh } = {}) {
     },
     onLevel(s) {
       fed = performance.now();
+      began ||= fed;
+      if (s.level > 1e-5) alive = fed;
       ear.level = s.level;
       laughing = s.laughing;
       ear.seconds = s.seconds;

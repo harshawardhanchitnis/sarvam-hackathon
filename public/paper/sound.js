@@ -6,17 +6,28 @@
 //   const line = await sound.fetch(url or Request)   // the whole line, ready to play at once. null if there is none
 //   await sound.play(line)                           // resolves when it has been heard;  line.duration is known at once
 //   sound.level()                                    // how loud the voice is right now, 0 to 1
+//   sound.shape()                                    // what the mouth is doing: [round as in "oh", narrow as in "ss"], 0 to 1 each
 import { loudness } from '../shared/mic.js';
 
 export function openSound() {
   if (!(window.AudioContext || window.webkitAudioContext))
-    return { silent: true, ctx: {}, hum: () => 0, press() {}, fetch: async () => null, play: async () => true, level: () => 0, hush() {} };
+    return {
+      silent: true,
+      ctx: {},
+      hum: () => 0,
+      press() {},
+      fetch: async () => null,
+      play: async () => true,
+      level: () => 0,
+      shape: () => [0, 0],
+      hush() {},
+    };
   const ctx = new (window.AudioContext || window.webkitAudioContext)(),
     out = ctx.createGain();
   out.connect(ctx.destination);
   ctx.resume?.();
   const made = new Map();
-  let env = [],
+  let env = [], // the line he is reading, every 20 ms: how loud, how round, how narrow
     src = null,
     from = 0,
     turn = 0;
@@ -182,6 +193,11 @@ export function openSound() {
     return made.get(name);
   };
 
+  const SHUT = [0, 0, 0],
+    at = () => {
+      const t = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) - from;
+      return (src && t >= 0 && env[Math.floor(t * 50)]) || SHUT;
+    };
   let loop = null;
   const sound = {
     ctx,
@@ -245,10 +261,15 @@ export function openSound() {
         hop = Math.round(buffer.sampleRate / 50);
       env = [];
       for (let i = 0; i < x.length; i += hop) {
-        let e = 0;
+        let e = 0,
+          turns = 0;
         const end = Math.min(i + hop, x.length);
-        for (let j = i; j < end; j++) e += x[j] * x[j];
-        env.push(loudness(Math.sqrt(e / (end - i))));
+        for (let j = i; j < end; j++) {
+          e += x[j] * x[j];
+          if (j && x[j] >= 0 !== x[j - 1] >= 0) turns++;
+        }
+        const hz = turns * 25; // how often the wave crosses zero: low for "oh" and "oo", higher for "ah", far higher for "ss"
+        env.push([loudness(Math.sqrt(e / (end - i))), Math.max(0, Math.min(1, (900 - hz) / 500)), Math.max(0, Math.min(1, (hz - 2200) / 1600))]);
       }
       src = ctx.createBufferSource();
       const g = ctx.createGain();
@@ -261,10 +282,8 @@ export function openSound() {
       while (mine === turn && ctx.state === 'running' && ctx.currentTime < from + buffer.duration) await new Promise(r => setTimeout(r, 30));
       return mine === turn;
     },
-    level() {
-      const t = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) - from;
-      return src && t >= 0 ? env[Math.floor(t * 50)] || 0 : 0;
-    },
+    level: () => at()[0],
+    shape: () => at().slice(1),
     hush() {
       turn++;
       try {
