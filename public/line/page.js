@@ -97,9 +97,13 @@ function aim() {
 }
 // The whole drawing. While there is much to read on the step, it makes itself a little smaller.
 function whole() { const up = wide() ? 0 : rest - edge(); return up < 6 ? home : { ...stage.whole(shape, { left: .03, right: .97, top: home.top, bottom: (rest - up - 12) / innerHeight }), tilt: home.tilt }; }
+// Everything that belongs to one stretch, as spots on the ground: the line itself, and the corners of its words.
+function spots(on, length, words = []) {
+  const out = []; for (let d = 0; d <= length; d += .4) { const p = shape.at(on(d)); out.push([p.x, p.y]); } for (const w of words) { const [hx, hy] = w.leaf?.right || [w.tx, w.ty]; for (const k of [-.5, .5]) for (const h of [-.2, .7]) out.push([w.x + hx * k * w.wide - hy * h * w.em, w.y + hy * k * w.wide + hx * h * w.em]); } return out;
+}
 // The view that holds one whole stretch, words and all, on the part of the ground that can be seen.
 function around(on, length, roll, tilt, words = []) {
-  const c = Math.cos(roll), s = Math.sin(roll), u = [], v = [], add = (x, y) => { u.push(x * c + y * s); v.push(y * c - x * s); }, low = wide() ? 1 : clamp(edge() / innerHeight, .35, .8), room = wide() ? 1 - rest / innerWidth : 1; for (let d = 0; d <= length; d += .4) { const p = shape.at(on(d)); add(p.x, p.y); } for (const w of words) { const [hx, hy] = w.leaf?.right || [w.tx, w.ty]; for (const k of [-.5, .5]) for (const h of [-.2, .7]) add(w.x + hx * k * w.wide - hy * h * w.em, w.y + hy * k * w.wide + hx * h * w.em); }
+  const c = Math.cos(roll), s = Math.sin(roll), all = spots(on, length, words), u = all.map(([x, y]) => x * c + y * s), v = all.map(([x, y]) => y * c - x * s), low = wide() ? 1 : clamp(edge() / innerHeight, .35, .8), room = wide() ? 1 - rest / innerWidth : 1;
   const [a, b, e, f] = [Math.min(...u), Math.max(...u), Math.min(...v), Math.max(...v)], x = (a + b) / 2, y = (e + f) / 2, span = Math.max((b - a + 1.3) / (room * .95), (f - e + 2.4) * innerWidth / innerHeight / (low - .05));
   return { x: x * c - y * s, y: x * s + y * c, span: clamp(span, wide() ? 10 : 5.4, home.span * .96), tilt, roll, px: wide() ? rest / innerWidth : 0, py: 1 - low };
 }
@@ -114,7 +118,9 @@ const facts = { first: 0, guess: {}, canvas, get sharp() { return sharp; }, get 
 function frame(now) {
   requestAnimationFrame(frame); if (!document.hidden) pace(PARTS[mode] || (closed ? 'closed line' : 'at rest'), (now - last) / 1000); const real = Math.min(.1, (now - last) / 1000 || 0); last = now; if (document.hidden) return; step(Math.min(.05, real));
   frames++; slow += real; if (frames === 45) { const each = slow / frames; if (each > .0215 && sharp > .8 && mode !== 'open') { sharp = Math.max(.8, sharp - .3); measureUp(); } frames = 0; slow = 0; }          // a slower phone gets a slightly softer floor
-  const still = mode === 'home' && !pulse && clock > stage.words.until && Math.abs(cam.span - home.span) < .01; skip = still && !skip; if (skip) return;          // at rest, every other picture is enough
+  const still = mode === 'home' && !pulse && clock > stage.words.until && Math.abs(cam.span - home.span) < .01; skip = still && !skip; if (!skip) paintNow();          // at rest, every other picture is enough
+}
+function paintNow() {
   stage.draw(clock, { cam, own: plain, dawn: day, lampAt: [lamp.x, lamp.y], live, stream: !calm, pulse: pulse && [pulse.d, pulse.w, pulse.k], sweep: broom?.(clock), bowls, ledge: { way: wide() ? [-1, 0] : [0, 1], at: (wide() ? -ledge : ledge) * sharp, unit: 2 / (flour.r || 56 * sharp) }, diya, bird: calm ? null : sparrow(clock - flies) });
 }
 // Everything that moves, a little further on.
@@ -124,7 +130,7 @@ function step(dt) {
   if (slave) clock = Math.max(clock, slave()); else clock += dt;
   const heard = mic ? ear(mic.level(), dt) : 0;          // listens even at rest, to know how noisy the room is
   if (mode === 'speak' && live) { loud += ((source === mic ? heard : source ? source.level() : 0) - loud) * .8; live.hear(loud, clock); full = clamp(1 - (clock - began) / BREATH); if (clock - began >= BREATH) finish(); } else { loud *= .8; if (mode !== 'wait') full += (1 - full) * near(dt, 2.2); }
-  press += ((mode === 'speak' ? 1 : 0) - press) * near(dt, 12); light += (1 - light) * near(dt, 1.6); day += ((sunrise ? 1 : .05 + (closed ? .8 : .62) * grown() ** 1.25) - day) * near(dt, sunrise ? .5 : 1.4); ledge = spring('ledge', ledge, edge(), 9, dt); diya.on = calm ? 1 : ease((clock - .15) / .7); idle(); move(dt); ring();
+  press += ((mode === 'speak' ? 1 : 0) - press) * near(dt, 12); light += (1 - light) * near(dt, 1.6); day += ((sunrise ? 1 : .05 + (closed ? .8 : .62) * grown() ** 1.25) - day) * near(dt, sunrise ? .5 : 1.4); ledge = spring('ledge', ledge, edge(), 12, dt); diya.on = calm ? 1 : ease((clock - .15) / .7); idle(); move(dt); ring();
   if (current?.step) current.step(); if (pulse?.step) pulse.step(dt);
   body.classList.toggle('show', mode === 'listen'); { const h = whole(); away(!wide() && (mode === 'speak' || mode === 'listen' || Math.abs(Math.log(cam.span / h.span)) + Math.hypot(cam.x - h.x, cam.y - h.y) / h.span > (gone ? .05 : .16))); }
   Object.assign(flour, { full, press, loud: loud * (1 + .1 * Math.sin(clock * 30)), shown: flour.shown + ((mode === 'listen' || closed || flour.gone ? 0 : light) - flour.shown) * near(dt, 7), ready: mode === 'home' || mode === 'open' || mode === 'ready' ? 1 : 0 });
@@ -199,7 +205,7 @@ async function allow(kept) {
   words(''); $('agree').close('yes'); hurry(); leave(); mode = 'ready'; say($('hold'), LINE.hold); tell(LINE.ready);
 }
 function begin(from) {
-  if (busy || mode === 'speak' || mode === 'wait' || broom) return; leave(); if (live) before.push(live); live = null; if (spare() < 9) forget(); const left = spare();          // when the visitor's own stretches have used up the free ground, they go and there is room again
+  if (busy || mode === 'speak' || mode === 'wait' || broom) return; leave(); if (live) before.push(live); live = null; sent = null; if ($('send')) $('send').hidden = true; if (spare() < 9) forget(); const left = spare();          // when the visitor's own stretches have used up the free ground, they go and there is room again
   source = from; const end = nextEnd(shape, ends.a, ends.b); live = openLive(stage, { ...end, room: left, colour: '#fbf1df', voice: MINE + before.length % 8, before }); tilt = lean(end.from, end.dir, 7); mode = 'speak'; began = clock; full = 1; loud = 0; body.classList.add('busy'); body.classList.remove('answered'); $('reply').hidden = true; say($('said'), ''); say($('hold'), 'Let go when you’re done');
   if (from === mic) { recording = true; ring(); zero = clock - .28; mic.record(); } else { zero = clock; door?.bowl(true); } navigator.vibrate?.(12);
 }
@@ -220,7 +226,7 @@ function nothing(why) { live.clear(clock); if (ends[live.dir > 0 ? 'a' : 'b'] ==
 
 // The server answers in pieces, one JSON object to a line: first the words, then whether they are right.
 async function ask(clip, mine, z) {
-  let heard = null, verdict = null, kept = null, hung = [], failed = '', speech = null, later = false, landed = 0;
+  let heard = null, verdict = null, kept = null, hung = [], sample = false, failed = '', speech = null, later = false, landed = 0;
   try {
     const r = await fetch(LINE.guess + (LINE.guess.includes('?') ? '&' : '?') + new URLSearchParams({ keep: keep ? 1 : 0, adult: $('adult').checked ? 1 : 0 }), { method: 'POST', headers: { 'Content-Type': clip.wav.type || 'audio/wav' }, body: clip.wav, signal: within(40000) }); if (!r.ok) { failed = r.status === 429 ? 'full' : 'lost'; throw 0; }
     const reader = r.body.pipeThrough(new TextDecoderStream()).getReader(); let rest = '';
@@ -228,7 +234,7 @@ async function ask(clip, mine, z) {
       const { done, value } = await reader.read(); if (done) break; rest += value; const lines = rest.split('\n'); rest = lines.pop();
       for (const line of lines.filter(Boolean)) {
         const j = JSON.parse(line); if (j.error) { failed = j.error; continue; }
-        if (j.heard) { heard = j.heard; if (!heard.text) { failed = 'nothing'; continue; } mode = 'answer'; facts.guess.words = performance.now(); tell('“' + heard.text + '”', language(heard.lang) + (j.sample ? ' · practice words' : '')); const t = clock, tune = sung(clip, heard.words); landed = t + .5 + heard.words.length * BEAT; mine.loops = stage.close(t + .6 + heard.words.length * BEAT); hung = await mine.say(heard.words, t, { zero: z, stay: 9, every: BEAT, right: [Math.cos(tilt), Math.sin(tilt)] }); see(mine, hung); drops = hung.map((w, i) => ({ t: t + .1 + i * BEAT, x: w.x })); tune.then(n => n.forEach((s, i) => { const late = t + .1 + i * BEAT - clock; if (late > -.05) door.string(s.step, ctx.currentTime + Math.max(0, late), door.levels.sing * s.loud, i % 2 ? .35 : -.35); })); }
+        if (j.heard) { heard = j.heard; if (!heard.text) { failed = 'nothing'; continue; } mode = 'answer'; sample = !!j.sample; facts.guess.words = performance.now(); tell('“' + heard.text + '”', language(heard.lang) + (j.sample ? ' · practice words' : '')); const t = clock, tune = sung(clip, heard.words); landed = t + .5 + heard.words.length * BEAT; mine.loops = stage.close(t + .6 + heard.words.length * BEAT); hung = await mine.say(heard.words, t, { zero: z, stay: 9, every: BEAT, right: [Math.cos(tilt), Math.sin(tilt)] }); see(mine, hung); drops = hung.map((w, i) => ({ t: t + .1 + i * BEAT, x: w.x })); tune.then(n => n.forEach((s, i) => { const late = t + .1 + i * BEAT - clock; if (late > -.05) door.string(s.step, ctx.currentTime + Math.max(0, late), door.levels.sing * s.loud, i % 2 ? .35 : -.35); })); }
         if (j.verdict) { verdict = j.verdict; facts.guess.answer = performance.now(); speech = fetch('/api/line-say', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: verdict.reply, lang: heard?.lang, pass: verdict.pass }) }).catch(() => null); if (heard && verdict.english) say($('said'), '“' + heard.text + '”', verdict.english); }
         if (j.later) later = true; if (j.kept) kept = j.kept;
       }
@@ -240,9 +246,23 @@ async function ask(clip, mine, z) {
   if (kept) { remember({ id: kept.id, key: kept.key, text: heard.text }); say($('how'), LINE.kept); setTimeout(() => say($('how'), 'One breath, any language'), 12000); }
   if (!verdict) { await wait(3200); mine.release(hung, clock + .2); await wait(1500); if (mode === 'answer') settle(5); return say($('hold'), LINE.again); }
   while (clock < landed && mode === 'answer') await wait(40);          // their own words first, then the reply
-  body.classList.add('answered'); $('reply').hidden = false; say($('hint'), verdict.reply); say($('hintEnglish'), verdict.replyEnglish || ''); see(mine); if (verdict.right) { door?.bell(); celebrate(); }
+  body.classList.add('answered'); $('reply').hidden = false; say($('hint'), verdict.reply); say($('hintEnglish'), verdict.replyEnglish || ''); if (!verdict.right) offer(mine, hung, heard.text, [verdict.english, sample && 'practice words'].filter(Boolean).join(' · ')); see(mine); if (verdict.right) { door?.bell(); celebrate(); }
   try { const r = await speech; if (r?.ok) { facts.guess.voice = performance.now(); await voice.play(r); } } catch { /* the words on the screen are enough */ }
-  mine.release(hung, clock + .2); await wait(1700); if (mode === 'answer') settle(5); say($('hold'), LINE.again);
+  mine.release(hung, clock + .2); await wait(1700); if (mode === 'answer') settle(sent ? 16 : 5); say($('hold'), LINE.again);
+}
+// Their own words as a picture, to send to somebody. The button keeps its place on the step from the start, and lights up when the picture is there.
+let sent = null;
+async function offer(mine, hung, text, english) {
+  const b = $('send'); if (!b || !LINE.judged || !hung.length || body.classList.contains('flat')) return; b.classList.remove('ready'); say(b.lastElementChild, 'Share your guess'); b.hidden = false;
+  try {
+    const { photograph } = await import('./card.js'); await wait(1100); if (live !== mine || mode !== 'answer') throw 0; const site = /localhost|^[\d.]+$|claude/.test(location.hostname) ? '' : location.host + '/line';
+    sent = await photograph(stage, { canvas, roll: tilt, spots: spots(d => mine.from + mine.dir * d, mine.length, hung), picture: { dawn: Math.max(day, .55), lampAt: [lamp.x, lamp.y], live, diya }, clock: () => clock, again: paintNow, text, english, place: site }); if (sent && live === mine) return b.classList.add('ready');
+  } catch { /* then without a picture */ } sent = null; b.hidden = true;
+}
+async function send() {
+  const s = sent; if (!s) return; next = clock + 40; const file = new File([s.blob], 'my-guess.jpg', { type: 'image/jpeg' });
+  if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file], text: s.text }).catch(() => {});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(s.blob); a.download = 'my-guess.jpg'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); let copied = false; try { await navigator.clipboard.writeText(s.text); copied = true; } catch { /* the picture is enough */ } say($('send').lastElementChild, copied ? 'Picture saved, words copied' : 'Picture saved');
 }
 function celebrate(d = live?.hand || 0) {
   sunrise = true; if (calm) return; let t = 0; plan.parts.forEach(q => stage.paint.light(q.i, 1.25)); pulse = { d, w: 2.6, k: 0, step(dt) { t += dt; this.d = d - t * shape.length / 3.2; this.k = 1.3 * Math.min(1, t * 2, Math.max(0, (7 - t) / 1.5)); if (t > 7) { pulse = null; plan.parts.forEach(q => stage.paint.light(q.i, 1)); } } };
@@ -278,7 +298,7 @@ function lift() { if (mode !== 'speak' || source !== mic) return; if (performanc
 function hands() {
   const b = $('bowl'); b.addEventListener('pointerdown', e => { if (e.button) return; try { b.setPointerCapture(e.pointerId); } catch { /* already lifted */ } press_(e); }); b.addEventListener('pointerup', lift); b.addEventListener('pointercancel', lift); b.addEventListener('contextmenu', e => e.preventDefault());
   b.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && mic) press_(e); else if (e.repeat && mic) e.preventDefault(); }); b.addEventListener('keyup', e => { if ((e.key === ' ' || e.key === 'Enter') && mic) { e.preventDefault(); lift(); } });
-  b.addEventListener('click', () => { if (!mic && mode !== 'speak' && mode !== 'wait') { wake(); $('agree').showModal(); } }); $('listen').addEventListener('click', listenAll); $('sound').addEventListener('click', sounds); $('about').addEventListener('click', openMore);
+  b.addEventListener('click', () => { if (!mic && mode !== 'speak' && mode !== 'wait') { wake(); $('agree').showModal(); } }); $('listen').addEventListener('click', listenAll); $('sound').addEventListener('click', sounds); $('about').addEventListener('click', openMore); $('send')?.addEventListener('click', send);
   $('adult').addEventListener('change', e => { $('openMic').disabled = $('note').disabled = !e.target.checked; }); $('openMic').addEventListener('click', () => allow(true)); $('quiet').addEventListener('click', () => allow(false)); $('note').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) sendNote(f); });
   for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', e => { if (e.target === d) d.close(); });
   canvas.addEventListener('click', tap); canvas.addEventListener('webglcontextlost', () => setTimeout(plainly, 1500));
@@ -302,7 +322,7 @@ async function start() {
   pour(.12); if (closed) stage.words.hold(voices.reduce((s, v) => s + v.words.length, 24)); body.classList.toggle('closed', closed); $('listen').hidden = !voices.length; if (!voices.length) tell(...LINE.empty); measureUp(); hands(); stage.ready();
   if (calm) { clock = plan.end + 9; light = 1; mode = 'home'; }
   body.classList.add('on'); facts.first = performance.now(); report(document.querySelector('h1 small, #lead'), facts); requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); }); title(calm ? -9 : .3);
-  window.line = { get mode() { return mode; }, get clock() { return clock; }, get plan() { return plan; }, get stage() { return stage; }, get live() { return live; }, get cam() { return cam; }, hurry, jump(s) { for (; s > 0; s -= .04) step(.04); }, write(text) { LINE.asks = [text]; asking = 0; measureUp(); title(clock + .35); } };             // for looking at from the console
+  window.line = { get mode() { return mode; }, get clock() { return clock; }, get plan() { return plan; }, get stage() { return stage; }, get live() { return live; }, get cam() { return cam; }, get card() { return sent; }, hurry, jump(s) { for (; s > 0; s -= .04) step(.04); }, write(text) { LINE.asks = [text]; asking = 0; measureUp(); title(clock + .35); } };             // for looking at from the console
 }
 // The other guesses came late. They are poured as soon as the visitor isn't busy with a guess of their own.
 async function late(v, empty) {

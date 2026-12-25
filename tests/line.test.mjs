@@ -55,6 +55,10 @@ test('every word can be read: nearly level, long enough, and never across somebo
     assert.ok(waits.filter(t => t > .6).length <= Math.max(2, waits.length * .05), 'hardly any word waits for another to go'); assert.ok(Math.max(...waits) < 1.6);
   }
 });
+test('a picture of a guess holds the whole stretch, above the step', async () => {
+  const { stand, W, H, EDGE, GROUND } = await import('../public/line/card.js'); for (const roll of [0, .4, -.5]) for (const [w, h] of [[3, 2], [14, 3], [4, 11]]) {
+    const spots = [[5, 5], [5 + w, 5], [5 + w, 5 + h], [5, 5 + h]], c = stand(spots, roll); for (const [x, y] of spots) { const dx = x - c.x, dy = y - c.y, X = ((dx * Math.cos(roll) + dy * Math.sin(roll)) * 2 / c.span + c.px) * .5 + .5, Y = .5 - (-(dy * Math.cos(roll) - dx * Math.sin(roll)) * 2 / c.span * W / H + c.py) * .5; assert.ok(X > GROUND.left - 1e-6 && X < GROUND.right + 1e-6, `${X}`); assert.ok(Y > GROUND.top - 1e-6 && Y < GROUND.bottom + 1e-6 && Y * H < EDGE, `${Y}`); } }
+});
 test('the hand is where the ink says it is', () => { const s = makeShape(12), p = makePlan(s, practice(12), { measure }), q = p.parts[4]; for (const u of [.1, .4, .8]) { const t = q.start + u * (q.end - q.start); assert.ok(Math.abs(q.when(q.far(t)) - t) < .03); } });
 
 test('the camera goes from one voice to the next without a jerk', () => {

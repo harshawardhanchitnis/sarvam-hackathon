@@ -25,8 +25,12 @@ h1 span { transition: opacity .7s .8s }
 #said small { display: block; font-size: max(14px, calc(15 * var(--u))); font-weight: 500; color: var(--soft) }
 #said:empty, .answered #said { opacity: 0 }
 #reply { max-width: 34em; margin-inline: auto; padding: 0 6px }
+#reply:not([hidden]) > p { animation: up .5s ease .18s both } @keyframes up { from { opacity: 0 } }          /* the step comes up first */
 #hint { margin: 0; font-size: max(19px, calc(21 * var(--u))); line-height: 1.32; font-weight: 600; text-wrap: balance }
 #hintEnglish { margin: 4px 0 0; font-size: max(14px, calc(15 * var(--u))); color: var(--soft) }
+
+#send { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: calc(9 * var(--u)); padding: 0 19px 0 15px; border: 1.5px solid #fff4df59; border-radius: 24px; background: #0b0a0c73; color: var(--flour); font: 600 max(15px, calc(16 * var(--u))) Anek, sans-serif; cursor: pointer; opacity: 0; visibility: hidden; transition: opacity .5s }
+#send.ready { opacity: 1; visibility: visible } #send[hidden] { display: none } #send svg { width: 1.3em; height: 1.3em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
 
 #tools { left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 41 * var(--u)); display: flex; justify-content: center; align-items: center; gap: calc(34 * var(--u)) }
 #tools button { border: 0; background: none; padding: 0; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none }
