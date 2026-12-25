@@ -4,45 +4,54 @@
 //   stage.show(plan);                            // the line, its dots, its colours
 //   stage.draw(t, { cam: { x, y, span, tilt, roll, px, py }, dawn, ... });
 //
-// `span` is how many floor units fit across the picture. `dawn` goes from 0, one lamp in the dark, to 1, morning sun.
+// `span` is how many floor units fit across the picture. `dawn` goes from 0, one lamp in the dark, to 1, the first sun.
 import { openPowder, linear, NEVER } from './powder.js';
 import { openWords } from './words.js';
 import { clamp, climbs, closings, COLOURS, DEEP, ease } from './plan.js';
 
+const FLOUR = 220, DYE = 221;                                          // colour slots for loose flour and loose pigment
 const mix = (a, b, u) => Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * u) : a + (b - a) * u;
-const FLOOR = { floorA: linear('#1b120d'), floorB: linear('#4d392b'), gold: linear('#ffb516'), stoneA: linear('#2b2724'), stoneB: linear('#6b625a') };
-const LIGHT = [                                                        // lamp only, first light, morning
-  { floor: .95, sky: [.030, .034, .062], lampCol: [2.75, 1.86, 1.10], sun: [.80, -.52, .20], sunCol: [0, 0, 0], dapple: 0, shadow: .82, vignette: .95, sheen: .45 },
-  { floor: 1.12, sky: [.105, .102, .165], lampCol: [1.75, 1.13, .64], sun: [.80, -.50, .19], sunCol: [.92, .43, .23], dapple: .35, shadow: .74, vignette: .8, sheen: .6 },
-  { floor: 1.18, sky: [.125, .122, .165], lampCol: [0, 0, 0], sun: [.78, -.52, .27], sunCol: [2.45, 1.66, .98], dapple: .72, shadow: .80, vignette: .85, sheen: 1.1 },
+const FLOOR = { floorA: linear('#1d1410'), floorB: linear('#54402f'), gold: linear('#ffb516'), stoneA: linear('#26272b'), stoneB: linear('#5d5b5a') };
+const LIGHT = [                                                        // night with one lamp, the blue hour, the sky catching fire, the first sun
+  { floor: .85, sky: [.050, .088, .215], glow: [.004, .010, .030], lampCol: [.42, .27, .14], sun: [.62, -.70, .22], sunCol: [0, 0, 0], dapple: .30, shadow: .84, vignette: 1.0, sheen: .8, diya: [15., 7.0, 2.3] },
+  { floor: 1.05, sky: [.140, .200, .380], glow: [.120, .100, .160], lampCol: [.34, .21, .11], sun: [.62, -.70, .20], sunCol: [.34, .22, .28], dapple: .60, shadow: .72, vignette: .85, sheen: 1.0, diya: [12., 5.6, 1.9] },
+  { floor: 1.45, sky: [.230, .205, .270], glow: [.720, .340, .200], lampCol: [.16, .10, .05], sun: [.66, -.68, .19], sunCol: [2.10, .84, .40], dapple: .72, shadow: .76, vignette: .75, sheen: 1.2, diya: [8.5, 3.9, 1.3] },
+  { floor: 2.1, sky: [.270, .270, .330], glow: [.420, .280, .170], lampCol: [0, 0, 0], sun: [.70, -.62, .30], sunCol: [3.30, 2.30, 1.38], dapple: .78, shadow: .82, vignette: .62, sheen: 1.1, diya: [4.5, 2.1, .7] },
 ];
 export function lightAt(dawn, x, y, span, { swing = 0 } = {}) {
-  const u = clamp(dawn) * 2, a = LIGHT[Math.min(1, Math.floor(u))], b = LIGHT[Math.min(2, Math.floor(u) + 1)], q = ease(u - Math.min(1, Math.floor(u))), look = { ...FLOOR };
+  const u = clamp(dawn) * (LIGHT.length - 1), i = Math.min(LIGHT.length - 2, Math.floor(u)), a = LIGHT[i], b = LIGHT[i + 1], q = u - i, look = { ...FLOOR };
   for (const k in a) look[k] = mix(a[k], b[k], q);
   const reach = Math.min(span, 15), turn = -2.35 + swing; look.lamp = [x + Math.cos(turn) * .72 * reach, y + Math.sin(turn) * .72 * reach, .42 * reach]; look.pool = [x, y, span > 9 ? .62 * reach + (span - 9) * .75 : .62 * reach]; look.floorA = FLOOR.floorA.map(v => v * look.floor); look.floorB = FLOOR.floorB.map(v => v * look.floor); return look;
 }
 
-export function openStage(canvas, { tile, px, glyphs, grain, slots, small = false } = {}) {
-  const paint = openPowder(canvas, { tile: tile || (small ? 1024 : 2048), glyphs: glyphs || 2048, grain }); if (!paint) return null; const stage = makeStage(paint, { px: px || (small ? 54 : 80), slots });
+export function openStage(canvas, { px, glyphs, grain, slots, small = false } = {}) {
+  const paint = openPowder(canvas, { fine: !small, glyphs: glyphs || 2048, grain }); if (!paint) return null; const stage = makeStage(paint, { px: px || (small ? 54 : 80), slots });
   stage.ground = new Promise(ok => { const i = new Image(); i.onload = () => { paint.setGround(i); ok(true); }; i.onerror = () => ok(false); i.src = new URL('ground.webp', import.meta.url).href; }); { const i = new Image(); i.onload = () => paint.setLamp(i); i.src = new URL('lamp.webp', import.meta.url).href; } return stage;
 }
 export function makeStage(paint, { px, slots }) {
   const words = openWords(paint, null, { px, slots });
-  let plan = null, queue = [], dots = null, last = -1e9;
+  let plan = null, queue = [], dots = null, last = -1e9; paint.setVoice(FLOUR, '#fbf1df'); DEEP.forEach((c, i) => paint.setVoice(DYE + i, c));
   const stage = {
-    paint, words, get plan() { return plan; },
+    paint, words, ground: Promise.resolve(true), get plan() { return plan; },
     // dotted: when each dot is put down, as (distance from the middle) => seconds
-    show(p, { dotted = r => -9 + r * 0, keep = false } = {}) {
+    // mute: the line is drawn, but nobody's words show
+    // now: only the times have changed since the last plan, and what has already happened by now stays as it is
+    show(p, { dotted = r => -9 + r * 0, keep = false, mute = false, now = -NEVER } = {}) {
       if (p.shape !== plan?.shape) { paint.setShape(p.shape); words.setShape(p.shape); dots = new Float32Array(p.shape.dots.length * 4); }
       plan = p; p.shape.dots.forEach(([x, y, r], i) => dots.set([x, y, dotted(r, i), i ? .078 : -.18], i * 4));
-      if (!keep) { p.write(paint.ink); paint.inked(0, p.shape.n); paint.climb(climbs(p.shape, paint.ink)); stage.fill(); } p.parts.forEach(q => paint.setVoice(q.i, q.colour)); stage.requeue();
+      if (!keep) { p.write(paint.ink); paint.inked(0, p.shape.n); paint.climb(climbs(p.shape, paint.ink)); stage.fill(mute, now); } p.parts.forEach(q => paint.setVoice(q.i, q.colour)); stage.requeue(mute);
     },
     // Each loop fills with colour once its words have fallen. A voice's words wear the colour of the loop it closes.
-    fill() {
-      const mine = new Map(); for (const l of closings(plan.shape, paint.ink)) { if (l.at >= NEVER) { paint.fill(l.id, NEVER, DEEP[l.dye]); continue; } mine.has(l.by) ? mine.get(l.by).push(l) : mine.set(l.by, [l]); }
-      for (const p of plan.parts) { const l = (mine.get(p.i) || []).sort((a, b) => a.at - b.at), drop = p.words.length ? Math.min(...p.words.map(w => w.go)) : p.end; if (!p.voice.colour) p.colour = COLOURS[l.length ? [...l].sort((a, b) => b.area - a.area)[0].dye : p.i % COLOURS.length]; l.forEach((q, k) => paint.fill(q.id, Math.max(q.at, drop) + .15 + k * .22, DEEP[q.dye])); }
+    fill(mute = false, now = -NEVER) {
+      const mine = new Map(); for (const l of closings(plan.shape, paint.ink)) { if (paint.filled(l.id) <= now) continue; if (l.at >= NEVER) { paint.fill(l.id, NEVER, DEEP[l.dye]); continue; } mine.has(l.by) ? mine.get(l.by).push(l) : mine.set(l.by, [l]); }
+      for (const p of plan.parts) { const l = (mine.get(p.i) || []).sort((a, b) => a.at - b.at), drop = p.words.length && !mute ? Math.min(...p.words.map(w => w.go)) : p.end; if (!p.voice.colour) p.colour = COLOURS[l.length ? [...l].sort((a, b) => b.area - a.area)[0].dye : p.i % COLOURS.length]; l.forEach((q, k) => paint.fill(q.id, Math.max(q.at, drop, now) + .15 + k * .22, DEEP[q.dye])); }
     },
-    requeue() { queue = plan.parts.flatMap(q => q.words.map(w => ({ ...w, voice: q.i, put: false }))); last = -1e9; },
+    // Loops that a stretch drawn since then has closed. They fill from `at` on, one after another. Gives them back, so that they can be emptied again.
+    close(at, every = .30) { const fresh = closings(plan.shape, paint.ink).filter(l => l.at < NEVER && paint.filled(l.id) >= NEVER).sort((a, b) => a.at - b.at); fresh.forEach((l, k) => paint.fill(l.id, at + k * every, DEEP[l.dye])); return fresh; },
+    // Bare ground again, with nothing but the dots and the chalk.
+    wipe() { for (let i = 0; i < plan.shape.n; i++) paint.ink.set([NEVER, 0, 0, NEVER], i * 4); paint.inked(0, plan.shape.n); for (const f of plan.shape.faces) paint.fill(f.id, NEVER); },
+    empty(loops) { for (const l of loops) paint.fill(l.id, NEVER, DEEP[l.dye]); },
+    requeue(mute = false) { queue = mute ? [] : plan.parts.flatMap(q => q.words.map(w => ({ ...w, voice: q.i, put: false }))); last = -1e9; },
     ready(p = plan) { return words.ready(p.parts.flatMap(q => q.words.map(w => w.text)).join('')); },
     dots: () => dots,
     // Where to stand so that the whole line sits inside a box of the picture. The box is given in parts of its width and height.
@@ -55,26 +64,26 @@ export function makeStage(paint, { px, slots }) {
     // The flour jumps as something runs along the line: from `at`, starting at time `from`, once round in `seconds`.
     hop(at, from, seconds, { grains = 5000, high = .7, voice = null } = {}) {
       const { shape } = plan, put = new Float32Array(grains * 12); let seed = 41; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, start = Math.round(at / shape.step);
-      for (let k = 0; k < grains; k++) { const u = r(), i = ((start + Math.floor(u * shape.n)) % shape.n + shape.n) % shape.n, w = paint.ink[i * 4 + 1], x = shape.points[i * 4] + (r() - .5) * 2 * w, y = shape.points[i * 4 + 1] + (r() - .5) * 2 * w; put.set([x, y, x + (r() - .5) * .35, y + (r() - .5) * .35, high * (.12 + .88 * r() ** 2.4), .010 + .016 * r() ** 2, r(), 0, from + u * seconds + (r() - .4) * .16, .42 + .5 * r(), 1, voice ?? paint.ink[i * 4 + 2]], k * 12); }
+      for (let k = 0; k < grains; k++) { const u = r(), i = ((start + Math.floor(u * shape.n)) % shape.n + shape.n) % shape.n, w = paint.ink[i * 4 + 1], x = shape.points[i * 4] + (r() - .5) * 2 * w, y = shape.points[i * 4 + 1] + (r() - .5) * 2 * w; put.set([x, y, x + (r() - .5) * .35, y + (r() - .5) * .35, high * (.12 + .88 * r() ** 2.4), .010 + .016 * r() ** 2, r(), 0, from + u * seconds + (r() - .4) * .16, .42 + .5 * r(), 1, voice ?? FLOUR], k * 12); }
       words.loose(put);
     },
     // A broom crosses the floor from one side to the other. Gives the `sweep` for draw(), and sends the flour flying.
     broom(from, seconds = .9, { dir = [.94, .34], grains = 5200 } = {}) {
       const { shape } = plan, half = shape.radius + 2.4, speed = 2 * half / seconds, put = []; let seed = 77; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, inkOf = i => paint.ink.subarray(i * 4, i * 4 + 4);
-      for (let k = 0; k < grains; k++) { const i = Math.floor(r() * shape.n), ink = inkOf(i); if (ink[0] > from) continue; const w = ink[1], x = shape.points[i * 4] + (r() - .5) * 2 * w, y = shape.points[i * 4 + 1] + (r() - .5) * 2 * w, at = from + (x * dir[0] + y * dir[1] + half) / speed + (r() - .3) * .10, far = 1.2 + r() ** 2 * 6; put.push(x, y, x + dir[0] * far + (r() - .5) * 1.5, y + dir[1] * far + (r() - .5) * 1.5, .10 + r() * .55, .012 + .022 * r() ** 2, r(), 0, at, .45 + r() * .5, 1, ink[2]); }
+      const full = closings(shape, paint.ink).filter(l => paint.filled(l.id) < from); for (let k = 0; k < grains; k++) { const l = full.length && k % 3 === 0 ? full[Math.floor(r() * full.length)] : null, i = Math.floor(r() * shape.n), ink = inkOf(i); if (!l && ink[0] > from) continue; const w = l ? Math.sqrt(l.area) * .42 : ink[1], x = (l ? l.x : shape.points[i * 4]) + (r() - .5) * 2 * w, y = (l ? l.y : shape.points[i * 4 + 1]) + (r() - .5) * 2 * w, at = from + (x * dir[0] + y * dir[1] + half) / speed + (r() - .3) * .10, far = 1.2 + r() ** 2 * 6; put.push(x, y, x + dir[0] * far + (r() - .5) * 1.5, y + dir[1] * far + (r() - .5) * 1.5, .10 + r() * .55, .012 + .022 * r() ** 2, r(), 0, at, .45 + r() * .5, 1, l ? DYE + l.dye : FLOUR); }
       words.loose(new Float32Array(put));
       return t => t < from ? null : [dir[0], dir[1], -half - .8 + clamp((t - from) / seconds, 0, 1.2) * (2 * half + 1.6), 1.1];
     },
-    draw(t, { cam, dawn = 0, look = null, lampAt = null, pulse = null, white = 1, chalk, step = null, diya = null, sweep = null, motes = 70, live = null, stream = true, bowl = null, foot = null, into = null } = {}) {
+    draw(t, { cam, dawn = 0, look = null, lampAt = null, pulse = null, chalk, ledge = null, diya = null, own = null, sweep = null, motes = 70, live = null, stream = true, bowls = [], foot = null, into = null } = {}) {
       if (t < last - .001) for (const w of queue) w.put = false; last = t;
       for (const w of queue) if (!w.put && t > w.come - .7 && t < w.go + 1.4) { w.put = true; words.put({ ...w, right: [Math.cos(cam.roll || 0), Math.sin(cam.roll || 0)] }); } else if (t >= w.go + 1.4) w.put = true;
-      const { step: every } = plan.shape, strands = [], going = live && !live.ended ? live : null, falling = [];
+      const { step } = plan.shape, strands = [], going = live && !live.ended ? live : null, falling = [];
       for (const p of plan.parts) if (p.start <= t + .4) strands.push({ first: p.first, dir: p.dir, count: p.count, voice: p.i }); for (const l of live ? [...(live.before || []), live] : []) if (l.drawn) strands.push({ first: l.first, dir: l.dir, count: l.drawn, voice: l.voice });
       const air = { each: 26, fall: .34, high: .85 };
       if (stream && going) falling.push({ ...air, first: going.first + going.dir * Math.max(0, going.drawn - 44), dir: going.dir, count: Math.min(44, going.drawn) });
-      else if (stream) for (const p of plan.parts) if (p.start <= t + .45 && t < p.end + .4) { const k = Math.max(0, Math.floor(p.far(t) / every) - 3); falling.push({ ...air, first: p.first + p.dir * k, dir: p.dir, count: Math.min(p.count - k, 50) }); }
+      else if (stream) for (const p of plan.parts) if (p.start <= t + .45 && t < p.end + .4) { const k = Math.max(0, Math.floor(p.far(t) / step) - 3); falling.push({ ...air, first: p.first + p.dir * k, dir: p.dir, count: Math.min(p.count - k, 50) }); }
       const spot = plan.shape.at(going ? going.hand : plan.hand(t)), L = look || lightAt(dawn, ...(lampAt || [spot.x, spot.y]), cam.span);
-      paint.draw({ time: t, cam, look: L, strands, dots, pulse: pulse && [(pulse[0] / every % plan.shape.n + plan.shape.n) % plan.shape.n, pulse[1] / every, pulse[2], 0], white, chalk, step, diya, sweep, motes, pour: falling, bowl, foot, into, flying: t < words.until });
+      paint.draw({ time: t, cam, look: L, strands, dots, pulse: pulse && [(pulse[0] / step % plan.shape.n + plan.shape.n) % plan.shape.n, pulse[1] / step, pulse[2], 0], chalk, ledge, diya, own, sweep, motes, pour: falling, bowls, foot, into, flying: t < words.until });
     },
   };
   return stage;

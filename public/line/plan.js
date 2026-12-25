@@ -1,6 +1,6 @@
 // Decides which stretch of the line belongs to whom, and how each voice moves the hand that draws it.
 //
-//   const plan = makePlan(shape, voices, { measure });
+//   const plan = makePlan(shape, voices, { measure });       // was: an earlier plan of the same voices, to keep everything where it is and only change the times
 //   plan.write(ink)                 // fills the painter's ink: when each point is drawn, how wide, and in whose colour
 //   plan.hand(t)                    // where on the line the hand is at time t
 //   plan.parts[i]                   // { voice, from, dir, length, start, end, roll, words: [{ text, d, come, go, loud, slow }] }
@@ -35,10 +35,10 @@ export function closings(shape, ink) {
   const most = Math.max(0, ...(shape.faces || []).map(f => f.ring)); return (shape.faces || []).filter(f => f.dots).map(f => { let at = -NEVER, by = 0; for (const i of f.points) if (ink[i * 4] > at) { at = ink[i * 4]; by = ink[i * 4 + 2]; } return { ...f, at, by, dye: (most - f.ring) % COLOURS.length }; });
 }
 
-export function makePlan(shape, voices, { starts = null, begin = 0, rate = 1, gap = .35, measure, close = false, most = 1.12, hold = 1.5, big = .70, fill = .93, soak = .25, plain = false, level = () => false } = {}) {
+export function makePlan(shape, voices, { starts = null, begin = 0, rate = 1, gap = .35, measure, close = false, most = 1.12, hold = 1.5, big = .70, fill = .93, soak = .25, plain = false, level = () => false, was = null } = {}) {
   const want = voices.map(v => needs(v, measure)), sum = want.reduce((a, b) => a + b, 0) || 1, wrap = d => ((d % shape.length) + shape.length) % shape.length;
   const per = close ? shape.length / sum : Math.min(most, shape.length * fill / sum), em = Math.min(big, per * .88);         // floor units for each letter width
-  const places = arrange(shape, voices.map((v, i) => { const W = v.words.map(w => measure(w.text, .5, 0) + .42), all = W.reduce((a, b) => a + b, 0) || 1; let c = 0; return { length: want[i] * per, level: level(i), back: /[\u0600-\u06ff]/.test(v.words[0]?.text || ''), words: W.map(w => { c += w; return { at: (c - w / 2) / all, wide: w }; }) }; }));
+  const old = was?.shape === shape && was.parts.length === voices.length && was.per === per ? was : null, places = old ? old.places : arrange(shape, voices.map((v, i) => { const W = v.words.map(w => measure(w.text, .5, 0) + .42), all = W.reduce((a, b) => a + b, 0) || 1; let c = 0; return { length: want[i] * per, level: level(i), back: /[\u0600-\u06ff]/.test(v.words[0]?.text || ''), words: W.map(w => { c += w; return { at: (c - w / 2) / all, wide: w }; }) }; }));
   const parts = []; let clock = begin;
   voices.forEach((voice, i) => {
     const { from, dir, roll } = places[i], length = want[i] * per, start = starts ? starts[i] : clock, r = typeof rate === 'function' ? rate(i) : rate, seconds = Math.max(.3, voice.seconds) / r, n = Math.max(2, Math.ceil(voice.seconds / HOP)), sofar = new Float32Array(n + 1);
@@ -52,12 +52,12 @@ export function makePlan(shape, voices, { starts = null, begin = 0, rate = 1, ga
       on: d => from + dir * d, words: [],
     };
     const stay = typeof hold === 'function' ? hold(i) : hold;
-    if (!plain) part.words = hang(voice.words, { em, length, measure, soft, far: t => part.far(start + t / r), line: { shape, from, dir, right: [Math.cos(roll), Math.sin(roll)] } }).map(w => {
+    if (!plain) part.words = (part.hung = old?.parts[i].hung || hang(voice.words, { em, length, measure, soft, far: t => part.far(start + t / r), line: { shape, from, dir, right: [Math.cos(roll), Math.sin(roll)] } })).map(w => {
       const come = Math.max(start + w.start / r, part.when(w.at - w.wide * .35)) + .05; return { ...w, d: part.on(w.at), come, go: Math.max(come + stay, start + seconds + stay * .35) }; });
     parts.push(part); clock = start + seconds + (typeof gap === 'function' ? gap(i) : gap);
   });
   const drawn = want.reduce((a, b) => a + b, 0) * per * (voices.length ? 1 : 0), plan = {
-    shape, parts, em, per, drawn, ends: { a: places.a ?? 0, b: places.b ?? 0 }, whole: drawn >= shape.length - shape.step * 2, end: parts.length ? parts.at(-1).end : begin,
+    shape, parts, em, per, drawn, places, ends: { a: places.a ?? 0, b: places.b ?? 0 }, whole: drawn >= shape.length - shape.step * 2, end: parts.length ? parts.at(-1).end : begin,
     at: d => parts.find(p => wrap((d - p.from) * p.dir) < p.length) || null,
     now(t) { let k = -1; while (k + 1 < parts.length && parts[k + 1].start <= t) k++; return k; },
     hand(t) { const k = plan.now(t); return k < 0 ? parts[0]?.from ?? 0 : parts[k].on(parts[k].far(t)); },

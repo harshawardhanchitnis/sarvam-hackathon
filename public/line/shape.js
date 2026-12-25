@@ -36,6 +36,9 @@ const made = new Map();
 export function makeShape(voices = 24, { dots } = {}) {
   const look = LOOKS.find(l => dots ? l[1] === dots : voices <= l[0]) || LOOKS.at(-1); if (!made.has(look[1])) made.set(look[1], shapeFrom(single(look[3](), look[2], .25, .12, 4000, 'd2'), look[1])); return made.get(look[1]);
 }
+export const SIZES = LOOKS.map(l => l[1]);
+// The smallest line, big enough for `voices`, for which `fits` says yes.
+export function fitShape(voices, fits) { let s; for (const [most, dots] of LOOKS) if (voices <= most) { s = makeShape(voices, { dots }); if (fits(s)) break; } return s; }
 export function shapeFrom(f, size) {
   let P = evenly(fair(evenly(curve(f.E, f.line, 16), STEP), STEP, 1.9), STEP);
   // Begin, and so end, beside the middle dot, and set off to the right: that is how most of the words will read.

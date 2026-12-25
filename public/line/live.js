@@ -43,7 +43,11 @@ export function openLive(stage, { from, dir = 1, room, colour = '#fbf1df', voice
       return hung;
     },
     release(hung, at) { for (const { w } of hung) if (w.go > at) stage.words.release(w, at); live.dye?.(); },
-    clear() { for (let k = 0; k < drawn; k++) paint.ink.set([NEVER, 0, 0, NEVER], all.index(k) * 4); inked(0, drawn); drawn = 0; },
+    // Takes the stretch away again: it thins out and is gone, or, with `now`, at once. A new stretch may already be running over the same ground.
+    clear(now = false) {
+      if (live.loops) stage.empty(live.loops); const n = drawn, was = Array.from({ length: n }, (_, k) => paint.ink[all.index(k) * 4]); drawn = 0; let left = now ? 1 : 26;
+      const thin = () => { left--; let some = false; for (let k = 0; k < n; k++) { const i = all.index(k) * 4; if (paint.ink[i] !== was[k]) continue; some = true; if (left > 0) paint.ink[i + 1] *= .84; else paint.ink.set([NEVER, 0, 0, NEVER], i); } if (!some) return; inked(0, n); if (left > 0) setTimeout(thin, 16); }; thin();
+    },
   };
   return live;
 }

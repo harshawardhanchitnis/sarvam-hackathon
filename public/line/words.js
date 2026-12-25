@@ -76,6 +76,8 @@ export function openWords(paint, shape, { px = 72, slots = 56 } = {}) {
       paint.putGrains(slot * GRAINS * 2, fly);
       const w = { slot, text, d, W, way, voice, come, go, place, wide, tall, fly, quad }; live[slot] = w; slot = (slot + 1) % slots; if (go < NEVER) until = Math.max(until, go + 1.4); else until = Math.max(until, come + 1.5); return w;
     },
+    // Take back a word that hasn't come yet.
+    drop(w) { if (live[w.slot] !== w) return; live[w.slot] = null; for (let i = 5; i < w.quad.length; i += 12) w.quad[i] = -NEVER; for (let i = 8; i < w.fly.length; i += 12) { w.fly[i] = -NEVER; w.fly[i + 1] = 1; } paint.putWord(w.slot * SEG * 6, w.quad); paint.putGrains(w.slot * GRAINS * 2, w.fly); },
     // Let go of a word earlier or later than was planned.
     release(w, at) {
       if (live[w.slot] !== w) return; const was = w.go; w.go = at; until = Math.max(until, at + 1.4);
