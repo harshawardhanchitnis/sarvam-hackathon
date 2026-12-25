@@ -1,18 +1,21 @@
 // The sounds of a doorstep before sunrise, and the song that everybody's guesses make together.
 //
-//   const door = openDoorstep(ctx, out);     // inside a tap
+//   const door = openDoorstep(ctx, desk(ctx));  // inside a tap. desk: one limiter for the page, so send the voices through it too
 //   door.load();                             // about 700 KB, in the background
 //   door.dawn(true)                          // the morning: a drone, sparrows, a temple bell far away. false: it fades
 //   door.pour(level)                         // flour running from a hand, 0 to 1. Call it every frame, 0 when nothing is poured
 //   door.land(pan)  door.broom()  door.bowl(true | false)  door.bell()
-//   door.sing(melody(buffer, words, i), when)     // a plucked string under a voice: one note a word, following its own melody
+//   door.sing(melody(buffer, words, i), when)     // plucked strings under a voice: a deep note, then one note a word, following its melody
 //   door.join()                              // the line closes: the string climbs home and the bell rings
 //   door.still(true)                         // absolute silence, at once. Use it before the visitor's microphone opens, or it records us
+//   door.levels.sing = 0.8                   // every loudness is in LEVELS, below
 import { openClips } from './clips.js';
 
 // Bowli, a raga for the hour before sunrise: sa, komal re, ga, pa, komal dha. Sa is D.
 export const SA = 146.832, RAGA = [0, 1, 4, 7, 8];
 export const pitch = step => SA * 2 ** ((RAGA[((step % 5) + 5) % 5] + 12 * Math.floor(step / 5)) / 12);
+// How loud everything is. Measured against a voice at -15 LUFS: strings 10 dB under it, the morning 20, a landing word 18.
+export const LEVELS = { dawn: 0.55, under: 0.55, sing: 0.95, root: 0.5, pour: 0.5, land: 0.85, broom: 0.6, bowl: 0.6, bell: 0.7, loop: 0.35, join: 0.3 };
 const middle = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
 
 // How high a voice is between two moments, in hertz, or null where there is no tone in it (a whisper, an s, silence).
@@ -40,19 +43,24 @@ export function melody(buf, words, turn = 0) {
 }
 
 export function openDoorstep(ctx, out, base = new URL('../line/sound/', import.meta.url).href) {
-  const vol = ctx.createGain(), bed = ctx.createGain(), flour = ctx.createGain(); vol.connect(out); bed.gain.value = 0; flour.gain.value = 0; bed.connect(vol); flour.connect(vol);
-  const clips = openClips(ctx, vol, base), ends = [0.35, 0.35]; let morning = null, stream = null, wanted = false, lands = 0;
-  const later = () => { if (wanted && !morning && clips.has('dawn')) { morning = clips.play('dawn', { to: bed, loop: [0.15, 44.15], from: 0.15 }); } if (!stream && clips.has('pour')) stream = clips.play('pour', { to: flour, loop: [0.15, 5.15], from: 0.15 }); };
-  const string = (step, when, gain = 0.5, pan = 0) => { const f = pitch(step), high = f > SA * 1.5; return clips.play(high ? 'string-high' : 'string-low', { when, gain, pan, rate: f / (high ? SA * 2 : SA) }); };
+  const vol = ctx.createGain(), bed = ctx.createGain(), dip = ctx.createGain(), flour = ctx.createGain(), L = { ...LEVELS }; vol.connect(out); bed.gain.value = 0; flour.gain.value = 0; bed.connect(dip).connect(vol); flour.connect(vol);
+  const clips = openClips(ctx, vol, base); let morning = null, stream = null, wanted = false, lands = 0, loops = 0;
+  const later = () => { if (wanted && !morning && clips.has('dawn')) morning = clips.play('dawn', { to: bed, loop: [0.15, 44.15], from: 0.15 }); if (!stream && clips.has('pour')) stream = clips.play('pour', { to: flour, loop: [0.15, 5.15], from: 0.15 }); };
+  const string = (step, when, gain = L.loop, pan = 0) => { const f = pitch(step), high = f > SA * 1.5; return clips.play(high ? 'string-high' : 'string-low', { when, gain, pan, rate: f / (high ? SA * 2 : SA) }); };
   return {
-    out: vol, string,
+    out: vol, levels: L, string,
     load: async () => { const a = clips.load(['pour', 'bowl-down', 'bowl-up', 'land1', 'land2', 'land3', 'land4', 'broom', 'string-low', 'string-high']).then(ok => { later(); return ok; }), b = clips.load(['dawn', 'bell']).then(ok => { later(); return ok; }); return (await a) && (await b); },
-    dawn(on, gain = 0.5) { wanted = on; later(); bed.gain.setTargetAtTime(on ? gain : 0, ctx.currentTime, on ? 1.6 : 0.5); },
-    pour(level) { const v = Math.max(0, Math.min(1, level)); flour.gain.setTargetAtTime(v < 0.02 ? 0 : 0.12 + 0.5 * v ** 0.7, ctx.currentTime, v < 0.02 ? 0.05 : 0.025); stream?.src.playbackRate.setTargetAtTime(0.9 + 0.22 * v, ctx.currentTime, 0.05); },
-    land: (pan = 0, gain = 0.5) => clips.play(`land${1 + (lands++ % 4)}`, { gain, pan, rate: 0.94 + 0.12 * Math.random() }),
-    broom: (gain = 0.6) => clips.play('broom', { gain }), bowl: down => clips.play(down ? 'bowl-down' : 'bowl-up', { gain: 0.6 }), bell: (gain = 0.7, when) => clips.play('bell', { gain, when }),
-    sing: (tune, when, gain = 0.32) => tune.map((n, i) => string(n.step, when + n.at, gain * n.loud, i % 2 ? ends[1] : -ends[0])),
-    join(when = ctx.currentTime + 0.05) { [0, 2, 3, 5, 7, 8, 10].forEach((s, i) => string(s, when + i * 0.16, 0.3 + i * 0.045, (i % 2 ? 1 : -1) * 0.3)); clips.play('bell', { when: when + 1.12, gain: 0.8 }); string(0, when + 1.12, 0.6); string(5, when + 1.12, 0.5); return when + 1.12; },
+    dawn(on) { wanted = on; later(); bed.gain.setTargetAtTime(on ? L.dawn : 0, ctx.currentTime, on ? 1.6 : 0.5); },
+    pour(level) { const v = Math.max(0, Math.min(1, level)); flour.gain.setTargetAtTime(v < 0.02 ? 0 : L.pour * (0.2 + v ** 0.7), ctx.currentTime, v < 0.02 ? 0.05 : 0.025); stream?.src.playbackRate.setTargetAtTime(0.9 + 0.22 * v, ctx.currentTime, 0.05); },
+    land: (pan = 0, when) => clips.play(`land${1 + (lands++ % 4)}`, { gain: L.land, pan, when, rate: 0.94 + 0.12 * Math.random() }),
+    loop: (pan = 0, when) => string([0, 2, 3, 5, 7][loops++ % 5], when, L.loop, pan),
+    broom() { loops = 0; return clips.play('broom', { gain: L.broom }); }, bowl: down => clips.play(down ? 'bowl-down' : 'bowl-up', { gain: L.bowl }), bell: when => clips.play('bell', { gain: L.bell, when }),
+    sing(tune, when = ctx.currentTime) {
+      if (!tune.length) return []; const from = when + tune[0].at, end = when + tune.at(-1).at + 0.9;          // the morning steps back while somebody speaks
+      dip.gain.setTargetAtTime(L.under, Math.max(ctx.currentTime, from - 0.25), 0.12); dip.gain.setTargetAtTime(1, Math.max(ctx.currentTime, end), 0.5);
+      return [string(-5, from, L.sing * L.root), ...tune.map((n, i) => string(n.step, when + n.at, L.sing * n.loud, i % 2 ? 0.35 : -0.35))];
+    },
+    join(when = ctx.currentTime + 0.05) { [0, 2, 3, 5, 7, 8, 10].forEach((s, i) => string(s, when + i * 0.16, L.join * (1 + i * 0.15), (i % 2 ? 1 : -1) * 0.3)); const last = when + 1.12; clips.play('bell', { when: last, gain: L.bell * 1.15 }); string(-5, last, L.join * 2); string(0, last, L.join * 2); string(5, last, L.join * 1.7); return last; },
     still(on) { vol.gain.cancelScheduledValues(ctx.currentTime); vol.gain.setTargetAtTime(on ? 0 : 1, ctx.currentTime, on ? 0.012 : 0.25); },
   };
 }

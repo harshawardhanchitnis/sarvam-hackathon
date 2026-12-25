@@ -1,6 +1,7 @@
 // Loads short recordings and plays them at exact times. Used by band.js and doorstep.js.
 //
-//   const clips = openClips(ctx, out, '/paper/music/', ['tick', 'tock']);
+//   const out = desk(ctx);                 // where a page's sounds go: a limiter, then the speaker
+//   const clips = openClips(ctx, out, '/paper/music/');
 //   await clips.load(['tick'])             // true when all of them can play. Never throws
 //   clips.play('tick', { when, gain, rate, pan })   // returns the playing sound, or null if it hasn't loaded
 export function openClips(ctx, out, base) {
@@ -23,6 +24,10 @@ export function openClips(ctx, out, base) {
       return { src, vol, stop(at = ctx.currentTime, fade = 0.04) { const t = Math.max(at, ctx.currentTime); vol.gain.setValueAtTime(vol.gain.value, t); vol.gain.linearRampToValueAtTime(0, t + fade); try { src.stop(t + fade + 0.01); } catch { /* already over */ } } };
     },
   };
+}
+// One limiter for a whole page: everything goes through it, so that many sounds at once never crackle.
+export function desk(ctx) {
+  const d = ctx.createDynamicsCompressor(); d.threshold.value = -4; d.knee.value = 3; d.ratio.value = 20; d.attack.value = 0.002; d.release.value = 0.12; d.connect(ctx.destination); return d;
 }
 // Some browsers leave a few hundredths of silence before an mp3. first: where its first loud sample should be, in seconds.
 export function lead(buf, first) {
