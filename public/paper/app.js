@@ -48,7 +48,7 @@ async function cover() {
   paper.S.sun = 1;
   paper.S.hidden = 1;
   paper.aim('cover', 0);
-  await paper.set(news, news.lang, { printed: ['headline', 'deck'] });
+  await paper.set(news, news.lang, { printed: ['headline', 'deck'], soon: true });
   if (!here()) return;
   paper.toss(0.55);
   now.sound?.hum('thud', { gain: LOUD.land, rate: 1.2, late: 0.5 });

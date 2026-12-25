@@ -63,7 +63,8 @@ const wide = (text, font) => {
 };
 
 // The browser fetches a typeface only when asked for letters it has. Never waits longer than `most` milliseconds.
-export function fonts(lang, text, most = 4000) {
+// only: just these faces, when a page cannot wait for all of them
+export function fonts(lang, text, most = 4000, only = ['mast', 'head', 'text', 'slant', 'label']) {
   const FONT = facesOf(lang),
     all = Promise.all(
       [
@@ -72,7 +73,9 @@ export function fonts(lang, text, most = 4000) {
         ['text', text],
         ['slant', text],
         ['label', text + dateIn(lang, new Date()) + ' गृह संस्करण'],
-      ].map(([k, t]) => document.fonts.load(FONT[k](20), t + ' ha 0123456789')),
+      ]
+        .filter(([k]) => only.includes(k))
+        .map(([k, t]) => document.fonts.load(FONT[k](20), t + ' ha 0123456789')),
     );
   return Promise.race([all, new Promise(r => setTimeout(r, most))]).catch(() => {});
 }

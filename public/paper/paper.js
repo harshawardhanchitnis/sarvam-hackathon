@@ -430,18 +430,21 @@ export function Paper(canvas, { calm = false } = {}) {
   }
 
   // ---------- laying out an edition
-  async function set(paper, language = lang, { printed = [], keep = false } = {}) {
+  // soon: show it as soon as the big letters are there, and set it once more when the small ones have come
+  async function set(paper, language = lang, { printed = [], keep = false, soon = false } = {}) {
     news = paper;
     lang = language;
     cutAt = {};
     const old = keep ? new Map(words.map((w, i) => [w.part + w.n, w])) : new Map();
-    await fonts(
-      lang,
-      Object.values({ ...WORDS[lang], ...news })
-        .flat()
-        .filter(v => typeof v === 'string')
-        .join(' '),
-    );
+    const says = Object.values({ ...WORDS[lang], ...news })
+      .flat()
+      .filter(v => typeof v === 'string')
+      .join(' ');
+    let whole = false;
+    const all = fonts(lang, says, soon ? 30000 : 4000).then(() => (whole = true));
+    await (soon ? Promise.race([all, fonts(lang, says, 4000, ['mast', 'head'])]) : all);
+    if (news !== paper) return; // another one has been asked for in the meantime
+    if (!whole) all.then(() => news === paper && S.burst < 0 && relay());
     lay();
     const count = {};
     for (const w of words) {
@@ -478,6 +481,16 @@ export function Paper(canvas, { calm = false } = {}) {
       go: 1e9,
       n: 0,
     }));
+  }
+  function relay() {
+    // the same words on a page of another size, or in letters that have only just come
+    const old = words;
+    size();
+    lay();
+    if (S.burst >= 0) return; // the words have gone, and do not come back because somebody turned the phone
+    words.forEach((w, i) => {
+      if (old[i]?.part === w.part) Object.assign(w, { a: old[i].a, show: old[i].show, dim: old[i].dim, n: old[i].n });
+    });
   }
   function reset() {
     for (const k in START) if (!['x', 'y', 's', 'rx', 'ry', 'rz', 'shot', 't', 'served', 'away'].includes(k)) S[k] = START[k];
@@ -1754,15 +1767,7 @@ export function Paper(canvas, { calm = false } = {}) {
       free = S.shot === 'press' && S.press > 0.5 ? { ...asked, top: free.top, bottom: free.bottom } : { ...asked };
       aim(S.shot, secs);
     },
-    relay() {
-      const old = words;
-      size();
-      lay();
-      if (S.burst >= 0) return; // the words have gone, and do not come back because somebody turned the phone
-      words.forEach((w, i) => {
-        if (old[i]?.part === w.part) Object.assign(w, { a: old[i].a, show: old[i].show, dim: old[i].dim, n: old[i].n });
-      });
-    },
+    relay,
     say(part, secs) {
       // the words of one line appear as he reads them
       const mine = words.filter(w => w.part === part),

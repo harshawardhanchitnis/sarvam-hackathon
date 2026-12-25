@@ -90,7 +90,7 @@ export async function round(news, live = null) {
   try {
     await during(ears());
     voices.then(() => now.sound.band?.load({ mic: !!now.mic }));
-    await rest(400);
+    await rest(200);
     now.ear?.learn();
     await stock('greeting');
     now.ear?.learned();
@@ -130,20 +130,21 @@ async function read(part, more) {
 // Sentences are read perfectly straight. Everything funny happens in the silences.
 async function duel() {
   await read('headline');
-  await rest(250);
-  await read('lead');
-  // the first small leak, so that everybody knows from the start what is going to happen to him
+  // the headline is the first joke, and here is the first small leak: from the start everybody knows what is going to happen to him
   aside('He looks at the page. Then at you.');
   paper.look(0.7, 1);
   paper.hold(0.55);
-  closer(1.1, 0.5);
-  await rest(1050);
+  closer(0.8, 0.5);
+  await rest(800);
   paper.look(0, 0);
   leak();
   await rest(420);
   paper.hold(0.12); // and nothing happened. He is a serious man
-  back(0.9);
-  await rest(780);
+  back(0.7);
+  await rest(480);
+  await read('lead');
+  paper.hold(0.34);
+  await rest(650);
   const jokes = [];
   for (const joke of ['statement', 'expert']) if (await has(joke)) jokes.push(joke);
   if (jokes.length > 1) await coughing(jokes.shift());
@@ -189,7 +190,7 @@ async function coughing(joke) {
   await rest(260);
   aside('He coughs.');
   cough();
-  await rest(900);
+  await rest(750);
   await stock('sorry');
   await read(joke + '_punch');
   paper.hold(0.68);

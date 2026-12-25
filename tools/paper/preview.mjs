@@ -37,7 +37,10 @@ const html = (await readFile(page, 'utf8')).replace(
   '</title>',
   `</title>\n<meta name="claude:search" content="${about}">\n<script>window.PREVIEW = true</script>`,
 );
-await writeFile(page, html.replace('</body>', '  <script type="module" src="backstage.js"></script>\n</body>'));
+await writeFile(
+  page,
+  html.replaceAll('href="../shared/', 'href="shared/').replace('</body>', '  <script type="module" src="backstage.js"></script>\n</body>'),
+);
 await cp('tools/paper/backstage/backstage.js', path.join(to, 'backstage.js'));
 await cp('out/candidates', path.join(to, 'backstage'), { recursive: true }).catch(() => {}); // the voices to choose from, when they have been recorded
 await cp('out/stills', path.join(to, 'backstage'), { recursive: true }).catch(() => {}); // old and new side by side, when there are any
