@@ -7,6 +7,7 @@ import { nextEnd } from './arrange.js';
 import { FONT, measure } from './words.js';
 import { linear } from './powder.js';
 import { hush as quiet, openEar } from './hush.js';
+import { pace, report } from './report.js';
 import { loudness, openMic, to16k, toWav } from '../shared/mic.js';
 import { openVoice } from '../shared/voice.js';
 import { desk } from '../shared/clips.js';
@@ -109,8 +110,9 @@ function move(dt) { const [to, k] = aim(); for (const p of ['x', 'y', 'tilt', 'r
 
 // ---------- one picture ----------
 const near = (dt, k) => 1 - Math.exp(-dt * k), lamp = { x: 0, y: 0 };
+const facts = { first: 0, guess: {}, canvas, get sharp() { return sharp; }, get dots() { return shape?.size; }, get voices() { return voices.length; }, get gl() { return stage?.paint.gl; }, get ctx() { return ctx; }, get mic() { return mic; } }, PARTS = { open: 'arrival', listen: 'listening', play: 'listening', ready: 'a guess', speak: 'a guess', wait: 'a guess', answer: 'a guess' };          // for report.js
 function frame(now) {
-  requestAnimationFrame(frame); const real = Math.min(.1, (now - last) / 1000 || 0); last = now; if (document.hidden) return; step(Math.min(.05, real));
+  requestAnimationFrame(frame); if (!document.hidden) pace(PARTS[mode] || (closed ? 'closed line' : 'at rest'), (now - last) / 1000); const real = Math.min(.1, (now - last) / 1000 || 0); last = now; if (document.hidden) return; step(Math.min(.05, real));
   frames++; slow += real; if (frames === 45) { const each = slow / frames; if (each > .0215 && sharp > .8 && mode !== 'open') { sharp = Math.max(.8, sharp - .3); measureUp(); } frames = 0; slow = 0; }          // a slower phone gets a slightly softer floor
   const still = mode === 'home' && !pulse && clock > stage.words.until && Math.abs(cam.span - home.span) < .01; skip = still && !skip; if (skip) return;          // at rest, every other picture is enough
   stage.draw(clock, { cam, own: plain, dawn: day, lampAt: [lamp.x, lamp.y], live, stream: !calm, pulse: pulse && [pulse.d, pulse.w, pulse.k], sweep: broom?.(clock), bowls, ledge: { way: wide() ? [-1, 0] : [0, 1], at: (wide() ? -ledge : ledge) * sharp, unit: 2 / (flour.r || 56 * sharp) }, diya, bird: calm ? null : sparrow(clock - flies) });
@@ -205,7 +207,7 @@ function begin(from) {
 const BEAT = .24, sung = async (clip, words) => { try { return melody(await ctx.decodeAudioData(await clip.wav.arrayBuffer()), words, voices.length + before.length); } catch { return []; } };
 const spare = () => shape.length - plan.drawn - [...before, live].reduce((s, l) => s + (l?.length || 0), 0) - .4;
 async function finish() {
-  if (mode !== 'speak') return; mode = 'wait'; live.stop(clock); body.classList.remove('busy'); say($('hold'), ''); const mine = live, z = zero; let clip;
+  if (mode !== 'speak') return; mode = 'wait'; facts.guess = { let: performance.now() }; live.stop(clock); body.classList.remove('busy'); say($('hold'), ''); const mine = live, z = zero; let clip;
   if (source === mic) { clip = await mic.stop(); recording = false; const heard = quiet(clip.loud); if (heard.filter(l => l > .16).length < 8) return nothing('I couldn’t hear you. Hold the bowl while you speak.'); mine.catchUp(heard, clock); } else clip = source.clip;
   ends[mine.dir > 0 ? 'a' : 'b'] = mine.end; door?.bowl(false); tell(LINE.wait); tilt = lean(mine.from, mine.dir, Math.max(3, mine.length)); see(mine); await ask(clip, mine, z);
 }
@@ -226,8 +228,8 @@ async function ask(clip, mine, z) {
       const { done, value } = await reader.read(); if (done) break; rest += value; const lines = rest.split('\n'); rest = lines.pop();
       for (const line of lines.filter(Boolean)) {
         const j = JSON.parse(line); if (j.error) { failed = j.error; continue; }
-        if (j.heard) { heard = j.heard; if (!heard.text) { failed = 'nothing'; continue; } mode = 'answer'; tell('“' + heard.text + '”', language(heard.lang) + (j.sample ? ' · practice words' : '')); const t = clock, tune = sung(clip, heard.words); landed = t + .5 + heard.words.length * BEAT; mine.loops = stage.close(t + .6 + heard.words.length * BEAT); hung = await mine.say(heard.words, t, { zero: z, stay: 9, every: BEAT, right: [Math.cos(tilt), Math.sin(tilt)] }); see(mine, hung); drops = hung.map((w, i) => ({ t: t + .1 + i * BEAT, x: w.x })); tune.then(n => n.forEach((s, i) => { const late = t + .1 + i * BEAT - clock; if (late > -.05) door.string(s.step, ctx.currentTime + Math.max(0, late), door.levels.sing * s.loud, i % 2 ? .35 : -.35); })); }
-        if (j.verdict) { verdict = j.verdict; speech = fetch('/api/line-say', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: verdict.reply, lang: heard?.lang, pass: verdict.pass }) }).catch(() => null); if (heard && verdict.english) say($('said'), '“' + heard.text + '”', verdict.english); }
+        if (j.heard) { heard = j.heard; if (!heard.text) { failed = 'nothing'; continue; } mode = 'answer'; facts.guess.words = performance.now(); tell('“' + heard.text + '”', language(heard.lang) + (j.sample ? ' · practice words' : '')); const t = clock, tune = sung(clip, heard.words); landed = t + .5 + heard.words.length * BEAT; mine.loops = stage.close(t + .6 + heard.words.length * BEAT); hung = await mine.say(heard.words, t, { zero: z, stay: 9, every: BEAT, right: [Math.cos(tilt), Math.sin(tilt)] }); see(mine, hung); drops = hung.map((w, i) => ({ t: t + .1 + i * BEAT, x: w.x })); tune.then(n => n.forEach((s, i) => { const late = t + .1 + i * BEAT - clock; if (late > -.05) door.string(s.step, ctx.currentTime + Math.max(0, late), door.levels.sing * s.loud, i % 2 ? .35 : -.35); })); }
+        if (j.verdict) { verdict = j.verdict; facts.guess.answer = performance.now(); speech = fetch('/api/line-say', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: verdict.reply, lang: heard?.lang, pass: verdict.pass }) }).catch(() => null); if (heard && verdict.english) say($('said'), '“' + heard.text + '”', verdict.english); }
         if (j.later) later = true; if (j.kept) kept = j.kept;
       }
     }
@@ -239,7 +241,7 @@ async function ask(clip, mine, z) {
   if (!verdict) { await wait(3200); mine.release(hung, clock + .2); await wait(1500); if (mode === 'answer') settle(5); return say($('hold'), LINE.again); }
   while (clock < landed && mode === 'answer') await wait(40);          // their own words first, then the reply
   body.classList.add('answered'); $('reply').hidden = false; say($('hint'), verdict.reply); say($('hintEnglish'), verdict.replyEnglish || ''); see(mine); if (verdict.right) { door?.bell(); celebrate(); }
-  try { const r = await speech; if (r?.ok) await voice.play(r); } catch { /* the words on the screen are enough */ }
+  try { const r = await speech; if (r?.ok) { facts.guess.voice = performance.now(); await voice.play(r); } } catch { /* the words on the screen are enough */ }
   mine.release(hung, clock + .2); await wait(1700); if (mode === 'answer') settle(5); say($('hold'), LINE.again);
 }
 function celebrate(d = live?.hand || 0) {
@@ -299,7 +301,7 @@ async function start() {
   voices = await Promise.race([got, wait(2500).then(() => null)]); if (!voices) { const empty = LINE.empty; LINE.empty = LINE.slow; voices = []; got.then(v => late(v, empty)); } await Promise.race([Promise.all([document.fonts.load('800 40px AnekFirst', 'क्या').catch(() => {}), stage.words.ready(LINE.asks[0] + voices.slice(0, 4).map(v => v.text).join('')), stage.ground]), wait(2800)]);
   pour(.12); if (closed) stage.words.hold(voices.reduce((s, v) => s + v.words.length, 24)); body.classList.toggle('closed', closed); $('listen').hidden = !voices.length; if (!voices.length) tell(...LINE.empty); measureUp(); hands(); stage.ready();
   if (calm) { clock = plan.end + 9; light = 1; mode = 'home'; }
-  body.classList.add('on'); requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); }); title(calm ? -9 : .3);
+  body.classList.add('on'); facts.first = performance.now(); report(document.querySelector('h1 small, #lead'), facts); requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); }); title(calm ? -9 : .3);
   window.line = { get mode() { return mode; }, get clock() { return clock; }, get plan() { return plan; }, get stage() { return stage; }, get live() { return live; }, get cam() { return cam; }, hurry, jump(s) { for (; s > 0; s -= .04) step(.04); }, write(text) { LINE.asks = [text]; asking = 0; measureUp(); title(clock + .35); } };             // for looking at from the console
 }
 // The other guesses came late. They are poured as soon as the visitor isn't busy with a guess of their own.
