@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Guesses to listen to</title>
+<link rel="stylesheet" href="fonts/anek.css">
+<style>
+:root { --paper: #fbf0dc; --ink: #3a0f09; --brick: #a3301c; --leaf: #3f6b16; color-scheme: light }
+* { box-sizing: border-box; min-width: 0 }
+[hidden] { display: none !important }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 500 16px/1.45 Anek, 'Noto Sans', system-ui, sans-serif }
+main { max-width: 760px; margin: 0 auto; padding: 24px 18px 80px }
+h1 { margin: 0 0 4px; font-size: 32px; line-height: 1.1; font-weight: 800 }
+h2 { margin: 34px 0 8px; font-size: 21px }
+button, input { font: inherit; color: inherit; min-height: 46px; border-radius: 12px }
+input { width: 100%; padding: 8px 12px; border: 1.5px solid #3a0f0955; background: #fffaf0 }
+label { display: block; font-size: 14px; font-weight: 600; margin-top: 10px }
+button { padding: 0 18px; border: 0; background: #3a0f0914; font-weight: 700; cursor: pointer }
+button.yes { background: var(--leaf); color: #fff } button.no { background: none; box-shadow: inset 0 0 0 1.5px var(--brick); color: var(--brick) }
+button:disabled { opacity: .5 } :focus-visible { outline: 3px solid var(--brick); outline-offset: 2px }
+form { display: grid; gap: 12px; max-width: 420px; margin-top: 18px } form button { background: var(--brick); color: #fff }
+article { padding: 18px 0; border-top: 1.5px solid #3a0f0933 }
+article p { margin: 4px 0; font-size: 14px } .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px }
+.flag { display: inline-block; padding: 2px 10px; border-radius: 9px; background: #ffd98a; font-weight: 700 }
+#word { font-weight: 600; color: var(--brick); min-height: 24px }
+</style>
+</head>
+<body>
+<main>
+  <h1>Guesses to listen to</h1>
+  <p id="count">Nothing shows on the page until you say yes here.</p>
+  <form id="door"><label>Password<input id="pass" type="password" autocomplete="current-password" required></label><button>Open</button></form>
+  <p id="word" role="status"></p>
+  <div id="lists" hidden><h2>Waiting for you</h2><div id="waiting"></div><h2>On the page now</h2><div id="shown"></div><h2>The line</h2><p id="lineSays"></p><button id="lineDo" type="button" class="no"></button></div>
+</main>
+<script type="module">
+const $ = id => document.getElementById(id), NAMES = { hi: 'Hindi', en: 'English', bn: 'Bangla', gu: 'Gujarati', kn: 'Kannada', ml: 'Malayalam', mr: 'Marathi', od: 'Odia', pa: 'Punjabi', ta: 'Tamil', te: 'Telugu', ur: 'Urdu' }; let key = '', player = new Audio(), playing = null;
+try { key = sessionStorage.getItem('line-owner') || ''; } catch { /* private window */ }
+const ask = (path = '', init = {}) => fetch('/api/line-owner' + path, { ...init, headers: { 'x-owner': encodeURIComponent(key), ...init.headers } }), make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const send = async (id, what, more = {}) => { const r = await ask('', { method: 'POST', body: JSON.stringify({ id, do: what, ...more }) }); $('word').textContent = r.ok ? '' : r.status === 422 ? 'Please listen and write down the words first.' : 'That didn’t work. Please try again.'; if (r.ok) await load(); };
+async function play(g, b) { if (playing === b) { player.pause(); return; } const r = await ask('?id=' + g.id); if (!r.ok) return; player.pause(); player.src = URL.createObjectURL(await r.blob()); playing = b; b.textContent = 'Stop'; const end = () => { b.textContent = 'Listen'; if (playing === b) playing = null; }; player.onended = player.onpause = end; player.play(); }
+function card(g) {
+  const text = make('input', { value: g.text, lang: g.lang }), english = make('input', { value: g.english || '' }), name = make('input', { value: g.name || '', placeholder: 'No name' }), listen = make('button', { type: 'button', textContent: 'Listen' }), on = g.state === 'shown', words = () => ({ text: text.value, english: english.value, name: name.value });
+  listen.onclick = () => play(g, listen); const main = make('button', { type: 'button', className: on ? '' : 'yes', textContent: on ? 'Hide it' : 'Yes, show it' }), save = make('button', { type: 'button', textContent: 'Save the words' }), gone = make('button', { type: 'button', className: 'no', textContent: 'Delete' });
+  main.onclick = async () => { main.disabled = true; await send(g.id, 'words', words()); await send(g.id, on ? 'hide' : 'show'); }; save.onclick = () => send(g.id, 'words', words()); gone.onclick = () => { if (gone.dataset.sure) return send(g.id, 'remove'); gone.dataset.sure = 1; gone.textContent = 'Delete for good?'; setTimeout(() => { delete gone.dataset.sure; gone.textContent = 'Delete'; }, 4000); };
+  const flags = [g.right && 'Right guess. Keep it hidden until Tuesday', g.fit === false && 'Listen carefully before showing this', g.practice && 'Practice, not a real guess', !g.text && 'No words yet: please listen and write them down. Nobody has checked whether it is right'].filter(Boolean).map(f => make('span', { className: 'flag', textContent: f }));
+  return make('article', {}, ...flags, make('p', { textContent: [NAMES[(g.lang || '').split('-')[0]] || g.lang, g.seconds + ' seconds', new Date(g.at).toLocaleString(), 'agreed: ' + (g.agreed?.how || 'unknown')].join(' · ') }), make('label', { textContent: 'What they said' }, text), make('label', { textContent: 'In English' }, english), make('label', { textContent: 'Name to show' }, name), make('div', { className: 'row' }, listen, main, save, gone));
+}
+async function load() {
+  const r = await ask(); if (!r.ok) { $('word').textContent = r.status === 401 ? 'That’s not the password.' : r.status === 429 ? 'Too many tries. Wait ten minutes.' : r.status === 503 ? 'No password has been set for this site yet.' : 'Something went wrong. Try again.'; $('door').hidden = false; $('lists').hidden = true; return; }
+  try { sessionStorage.setItem('line-owner', key); } catch { /* private window */ } const { guesses, closed } = await r.json(); $('lineSays').textContent = closed ? 'The line is closed. Nobody can guess any more.' : 'The line is open, and people can still guess.'; $('lineDo').textContent = closed ? 'Open it again' : 'Close the line'; $('lineDo').onclick = () => { if (!closed && !$('lineDo').dataset.sure) { $('lineDo').dataset.sure = 1; $('lineDo').textContent = 'Close it for everyone?'; return; } delete $('lineDo').dataset.sure; send('', closed ? 'open' : 'close'); }; const wait = guesses.filter(g => g.state === 'waiting'), on = guesses.filter(g => g.state === 'shown'), real = on.filter(g => !g.practice);
+  $('door').hidden = true; $('lists').hidden = false; $('word').textContent = ''; $('count').textContent = `${wait.length} waiting. ${real.length} on the page, in ${new Set(real.map(g => g.lang)).size} languages.`; $('waiting').replaceChildren(...(wait.length ? wait.map(card) : [make('p', { textContent: 'Nobody is waiting.' })])); $('shown').replaceChildren(...(on.length ? on.map(card) : [make('p', { textContent: 'Nothing yet.' })]));
+}
+$('door').onsubmit = e => { e.preventDefault(); key = $('pass').value; load(); }; if (key) load();
+setInterval(() => { if (!$('lists').hidden && !document.hidden && !playing && !document.activeElement?.matches('input')) load(); }, 30000);
+</script>
+</body>
+</html>

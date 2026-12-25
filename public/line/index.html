@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<base href="/line/">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>क्या बन रहा है? What’s being made?</title>
+<meta name="description" content="Someone is building something this week and has told nobody what. Say your guess on one breath, in your own language. The answer comes on Tuesday.">
+<meta name="theme-color" content="#2a0c07">
+<meta property="og:title" content="क्या बन रहा है? What’s being made?">
+<meta property="og:description" content="Somebody is building something this week and has told nobody what. Say your guess on one breath, in your own language.">
+<meta property="og:image" content="share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%237a2616'/%3E%3Cpath d='M16 5c7 0 11 5 11 11s-4 11-11 11S5 22 5 16 9 5 16 5z' fill='none' stroke='%23fff4df' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23ffc21f'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/anek-first.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/anek.css">
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="page.js">
+</head>
+<body>
+<canvas id="floor" aria-hidden="true"></canvas>
+<main id="over">
+  <header id="ask">
+    <h1><span lang="hi">क्या बन रहा है?</span> <small>What’s being made?</small></h1>
+    <p id="lead">Somebody is building something this week and has told nobody what. What do you think it is?</p>
+  </header>
+  <p id="said"></p>
+  <p id="status" class="unseen" role="status"></p>
+  <div id="reply" hidden><p id="hint" aria-live="polite"></p><p id="hintEnglish"></p></div>
+  <nav id="tools" aria-label="Guess, listen, read more">
+    <button id="listen" class="side" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="go" d="M8 5.5v13l10.5-6.5z"/><path class="halt" d="M7 7h10v10H7z"/></svg><span>Listen</span></button>
+    <button id="bowl" type="button" aria-describedby="how"><span id="hold">Hold and guess</span></button>
+    <button id="about" class="side" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6.4" r="1.7"/><path d="M10.4 10.2h3.2v8.3h-3.2z"/></svg><span>About</span></button>
+  </nav>
+  <p id="how">One breath, any language</p>
+</main>
+
+<dialog id="agree" aria-labelledby="agreeTitle">
+  <form method="dialog">
+    <h2 id="agreeTitle">Before you guess</h2>
+    <ul>
+      <li>People will hear your voice here, and maybe in a video on Tuesday.</li>
+      <li>The builder listens first. Nothing shows until they say yes.</li>
+      <li>You can take your guess down from this page at any time.</li>
+    </ul>
+    <label class="tick"><input type="checkbox" id="adult"> <span>I’m 18 or older, and my voice can be public here.</span></label>
+    <button id="openMic" class="main" type="button" disabled>Open the microphone</button>
+    <label class="main second" id="noteLabel"><input type="file" id="note" accept="audio/*,.opus,.ogg,.oga,.m4a,.mp3,.wav,.aac,.amr" disabled> <span>Send a voice note instead</span></label>
+    <button id="quiet" class="plain" type="button">Just let me guess, don’t keep my voice</button>
+    <p id="micWord" role="status"></p>
+    <button class="close" value="no" aria-label="Close">×</button>
+  </form>
+</dialog>
+
+<dialog id="more" aria-labelledby="moreTitle">
+  <form method="dialog">
+    <h2 id="moreTitle">What is this?</h2>
+    <p>Somebody is building something this week. They’ve told nobody what it is, so everybody guesses. The answer comes on Tuesday 29 December.</p>
+    <p>Hold the bowl and say your guess on one breath. Your voice pours the next stretch of the line, and your words hang from it, the way Indian letters hang from their top line.</p>
+    <h3 id="listTitle">Guesses so far</h3>
+    <ul id="list"></ul>
+    <div id="mine" hidden><h3>Your guesses</h3><ul id="mineList"></ul></div>
+    <h3>The drawing</h3>
+    <p>This is a kolam: one unbroken line around a grid of dots, in rice flour, on the ground outside a front door. It’s a daily art kept mostly by women in Tamil Nadu. This is its season too. In the month of Margazhi, the biggest ones are drawn before sunrise. <a href="https://www.sahapedia.org/significance-of-kolam-tamil-culture" rel="noopener">Read about kolam at Sahapedia</a></p>
+    <h3>The voices</h3>
+    <p>Three models by Sarvam do the listening and talking. Saaras writes down your guess and times every word. Sarvam 105B decides whether you’re right and writes the hint. Bulbul says it back in your language. It never copies anyone’s voice.</p>
+    <p>Your voice is kept only if you said yes and the builder approved it. You can take it down here, on the phone you used.</p>
+    <button class="close" value="no" aria-label="Close">×</button>
+  </form>
+</dialog>
+<noscript><p class="nojs">This page draws with your voice, so it needs JavaScript.</p></noscript>
+<script type="module" src="page.js"></script>
+</body>
+</html>

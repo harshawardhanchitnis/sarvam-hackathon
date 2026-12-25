@@ -1,0 +1,16 @@
+/* Anek, "many": one family drawn in ten scripts by Ek Type, Mumbai. SIL Open Font License, see OFL.txt.
+   Trimmed to weights 500 to 800 and widths 100 to 125. A file is fetched only when its script appears. */
+@font-face { font-family: Anek; src: url(anek-latin.woff2) format('woff2'); font-weight: 500 800; font-stretch: 100% 125%; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-200B, U+200E-206F, U+20AC, U+2122, U+2191, U+2193, U+2212 }
+@font-face { font-family: Anek; src: url(anek-devanagari.woff2) format('woff2'); font-weight: 500 800; font-stretch: 100% 125%; font-display: swap; unicode-range: U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+20A8, U+20B9, U+25CC, U+A830-A839, U+A8E0-A8FF }
+@font-face { font-family: Anek; src: url(anek-bangla.woff2) format('woff2'); font-weight: 500 800; font-stretch: 100% 125%; font-display: swap; unicode-range: U+0980-09FE }
+@font-face { font-family: Anek; src: url(anek-gurmukhi.woff2) format('woff2'); font-weight: 500 800; font-stretch: 100% 125%; font-display: swap; unicode-range: U+0A01-0A76 }
+@font-face { font-family: Anek; src: url(anek-gujarati.woff2) format('woff2'); font-weight: 500 800; font-stretch: 100% 125%; font-display: swap; unicode-range: U+0A80-0AFF }
+@font-face { font-family: Anek; src: url(anek-odia.woff2) format('woff2'); font-weight: 500 800; font-stretch: 100% 125%; font-display: swap; unicode-range: U+0B01-0B77 }
+@font-face { font-family: Anek; src: url(anek-tamil.woff2) format('woff2'); font-weight: 500 800; font-stretch: 100% 125%; font-display: swap; unicode-range: U+0B82-0BFA }
+@font-face { font-family: Anek; src: url(anek-telugu.woff2) format('woff2'); font-weight: 500 800; font-stretch: 100% 125%; font-display: swap; unicode-range: U+0C00-0C7F }
+@font-face { font-family: Anek; src: url(anek-kannada.woff2) format('woff2'); font-weight: 500 800; font-stretch: 100% 125%; font-display: swap; unicode-range: U+0C80-0CF3 }
+@font-face { font-family: Anek; src: url(anek-malayalam.woff2) format('woff2'); font-weight: 500 800; font-stretch: 100% 125%; font-display: swap; unicode-range: U+0D00-0D7F }
+/* Urdu, which Anek does not have: Noto Sans Arabic, SIL Open Font License, see OFL-noto-arabic.txt. */
+@font-face { font-family: Anek; src: url(noto-arabic.woff2) format('woff2'); font-weight: 500 800; font-stretch: 100% 125%; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFC }
+/* Just the letters of the question, 17 KB, so the first screen never waits. */
+@font-face { font-family: AnekFirst; src: url(anek-first.woff2) format('woff2'); font-weight: 500 800; font-stretch: 100% 125%; font-display: block }
