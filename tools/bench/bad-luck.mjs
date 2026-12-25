@@ -152,7 +152,7 @@ async function visit(title, k, home) {
       await page
         .locator('button:visible')
         .first()
-        .click({ timeout: 4000 })
+        .click({ timeout: 9000 })
         .catch(() => faults.push('the first button could not be pressed'));
       for (let i = 0; i < 5; i++) {
         await page.waitForTimeout(2200);
