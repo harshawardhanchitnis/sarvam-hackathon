@@ -856,10 +856,6 @@ body.bright .pick select {
   }
 }
 @media (orientation: landscape) and (max-height: 640px) {
-  .pick select {
-    height: 44px;
-    min-height: 44px;
-  }
   :root {
     --side: max(18px, env(safe-area-inset-left));
   }
@@ -935,6 +931,12 @@ body.bright .pick select {
   }
   main > section:is(#tell, #press, #ask, #sorry) {
     bottom: 64px;
+  }
+  .pick select {
+    height: 44px;
+    min-height: 44px;
+    padding-block: 2px 0;
+    line-height: 1.8;
   }
 }
 @media (min-width: 600px) and (max-width: 899px) and (orientation: portrait) {
