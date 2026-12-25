@@ -103,6 +103,7 @@ const ended = () => {
 }; // the first paper anyone sees is the best one, then the next
 setUp({ spare, lang, ended, oops });
 $('go').onclick = start;
+$('warn').open = matchMedia('(min-width: 900px) and (min-height: 760px)').matches; // where there is room, all of it shows
 $('stop').onclick = $('back').onclick = $('enough').onclick = home;
 $('mine').onclick = () => caught('you');
 $('skip').onclick = () => endAct();
@@ -248,6 +249,7 @@ function frame(t) {
     last = 0;
     return;
   }
+  if (!paper.ready) return void (last = 0); // the paper is thrown in when the graphics card can catch it
   const real = last ? (t - last) / 1000 : 1 / 60;
   last = t;
   advance(Math.min(0.25, real) * PACE);

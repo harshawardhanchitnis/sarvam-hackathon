@@ -12,12 +12,13 @@
 // People are reliefs of soft domes (head.js, crowd.js). For every point the shader finds the dome on top, its slope and its own
 // direction, so light, line direction and line thickness all come from the form.
 import { program, grid, texture, upload } from './gl.js';
-import { REST, forms } from './head.js';
+import { REST, forms, LEAF } from './head.js';
 import { crowd, crew, FIELD, CREW } from './crowd.js';
 
 const FACE = { w: 84, h: 96 },
   THING = { w: 80, h: 80 },
-  MOST = 480; // domes at the most
+  ROW = 1024, // domes in one row of the list,
+  ROWS = 4; // and how many such rows it may have
 const VERTEX = `#version 300 es
 precision highp float;
 layout(location=0) in vec2 a; uniform vec4 uBox; uniform vec2 uFrame; out vec2 p;
@@ -39,13 +40,14 @@ float oval(vec2 q,vec2 r){ return (1.-length(q/r))*min(r.x,r.y); }              
 `;
 const RELIEF = `
 uniform sampler2D uForms; uniform ivec2 uRange; uniform vec4 uHead,uEye,uMouth,uMood; uniform float uSize;
+vec4 form(int i,int k){ return texelFetch(uForms,ivec2(i&1023,(i>>10)*4+k),0); }
 vec2 inHead(vec2 q){ q-=uHead.zw; return vec2(q.x*uHead.x+q.y*uHead.y,-q.x*uHead.y+q.y*uHead.x)/uSize; }
 void main(){
   // ---------- which dome is on top here
   float zs=-60., es=-9.; vec2 gs=vec2(0);                                                       // skin: domes that melt into each other
   float z=-50., m=0., e=9., shade=0., flush=0., tone=1.; vec2 g=vec2(0), q0=p; vec4 dye=vec4(0), dyes=vec4(1.,.2,0.,1.);     // everything else lies on top of each other
   for(int i=uRange.x;i<uRange.y;i++){
-    vec4 A=texelFetch(uForms,ivec2(i,0),0), B=texelFetch(uForms,ivec2(i,1),0), C=texelFetch(uForms,ivec2(i,2),0);
+    vec4 A=form(i,0), B=form(i,1), C=form(i,2);
     vec2 d=p-A.xy, q=vec2(d.x*B.x+d.y*B.y,-d.x*B.y+d.y*B.x); float x=q.x/A.z;
     if(abs(x)>1.4) continue;
     q.y+=C.x*q.x*x; float ry=A.w*(1.-C.y*x); vec2 u=vec2(x,q.y/ry); float r2=dot(u,u);
@@ -56,8 +58,8 @@ void main(){
     if(C.z>29.5){ float k=smoothstep(1.,0.,r2)*B.w; if(C.z>30.5) flush=max(flush,k); else shade=max(shade,k); continue; }         // a shadow, or a blush: it only colours what is there
     float s=sqrt(max(1.-r2,0.)), r=sqrt(r2), zi=B.z+B.w*s, ed=(1.-r)*min(A.z,ry);
     vec2 v=-B.w*vec2(u.x/A.z,u.y/ry)/max(s,.2); v.x+=v.y*2.*C.x*x; v=vec2(v.x*B.x-v.y*B.y,v.x*B.y+v.y*B.x);
-    if(C.z<1.5){ if(r>1.) zi=B.z-(r-1.)*26.; float k=clamp(.5+.5*(zi-zs)/C.w,0.,1.); zs=mix(zs,zi,k)+C.w*k*(1.-k); gs=mix(gs,v,k); es=max(es,ed); if(r<1.) dyes=texelFetch(uForms,ivec2(i,3),0); }
-    else if(r2<1.&&zi>z){ z=zi; m=C.z; g=v; e=ed; q0=q; dye=texelFetch(uForms,ivec2(i,3),0); tone=dye.w; }
+    if(C.z<1.5){ if(r>1.) zi=B.z-(r-1.)*26.; float k=clamp(.5+.5*(zi-zs)/C.w,0.,1.); zs=mix(zs,zi,k)+C.w*k*(1.-k); gs=mix(gs,v,k); es=max(es,ed); if(r<1.) dyes=form(i,3); }
+    else if(r2<1.&&zi>z){ z=zi; m=C.z; g=v; e=ed; q0=q; dye=form(i,3); tone=dye.w; }
   }
   bool skin=es>0.&&zs>z; if(skin){ z=zs; m=1.; g=gs; e=es; dye=dyes; tone=dyes.w; }
 #ifdef CROWD
@@ -133,8 +135,8 @@ void main(){
   // ---------- the colour plates: flat inks, with the shade cut as coarse lines
   vec3 v=dye.rgb;
   if(m>.5&&m<6.5||m>8.5&&m<9.5||m>12.5) v+=warm?vec3(0,sh*.80,0):vec3(0,0,sh*.80-.05); if(skin&&m<1.5) v.g+=flush*.75+step(.62,flush);
-  float tint=warm&&m>.5?dye.g*.9:0.; if(warm&&m>.5) v.g-=dye.g;                                           // skin is one flat colour: an even tint of red over the yellow, and dots only where it is dark or blushing
-  o=vec4(K,screen(v.r),max(screen(v.g),tint),screen(v.b));
+  vec2 tint=warm&&m>.5?dye.gb*.9:vec2(0); if(warm&&m>.5) v.gb-=dye.gb;                                           // skin is one flat colour: an even tint of red over the yellow, and dots only where it is dark or blushing
+  o=vec4(K,screen(v.r),max(screen(v.g),tint.x),max(screen(v.b),tint.y));
 }`;
 // Any small colour drawing on nothing: its outline becomes a contour, its light and dark become lines, and its colours the nearest mixture
 // of three inks. Seen out of focus it is a soft hill, and that is enough of a form for the lines to bend over
@@ -238,15 +240,30 @@ export function Engraver(gl, { face = 512, club = 1024, thing = 320, people = 12
     },
     list = gl.createTexture(),
     frame = gl.createFramebuffer(),
-    data = new Float32Array(MOST * 4 * 4),
+    data = new Float32Array(ROW * ROWS * 4 * 4),
     source = texture(gl, { smooth: true }),
-    size = { face: [face, Math.round((face * FACE.h) / FACE.w)], club: [club, Math.round((club * FIELD.h) / FIELD.w)], thing: [thing, thing] },
+    size = {},
     pictures = {};
-  size.crew = size.plates = size.whole = [people, Math.round((people * CREW.rows * CREW.h) / (CREW.cols * CREW.w))];
   gl.bindTexture(gl.TEXTURE_2D, list);
-  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, MOST, 4);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, ROW, ROWS * 4);
   for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
-  for (const [name, [w, h]] of Object.entries(size)) {
+  // Every picture as fine as the screen can show it, and no finer. True when one of them has to be cut again
+  function fit(wide) {
+    const tall = { face: FACE.h / FACE.w, club: FIELD.h / FIELD.w, thing: 1, people: (CREW.rows * CREW.h) / (CREW.cols * CREW.w) };
+    let changed = false;
+    for (const [name, asked] of Object.entries(wide)) {
+      const w = Math.round(asked / 32) * 32;
+      for (const k of name === 'people' ? ['crew', 'plates', 'whole'] : [name]) {
+        if (size[k] && Math.abs(w / size[k][0] - 1) < 0.12) continue;
+        size[k] = [w, Math.round(w * tall[name])];
+        blank(k, ...size[k]);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+  function blank(name, w, h) {
+    if (pictures[name]) gl.deleteTexture(pictures[name]);
     pictures[name] = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, pictures[name]);
     gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(w, h))) + 1, gl.RGBA8, w, h);
@@ -255,19 +272,50 @@ export function Engraver(gl, { face = 512, club = 1024, thing = 320, people = 12
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   }
-  function fill(domes) {
-    const n = Math.min(MOST, domes.length);
-    for (let i = 0; i < n; i++) {
-      const d = domes[i];
-      data.set([d.x, d.y, d.rx, d.ry], i * 4);
-      data.set([Math.cos(d.turn || 0), Math.sin(d.turn || 0), d.z, d.rz], (MOST + i) * 4);
-      data.set([d.bend || 0, d.taper || 0, d.of, d.melt ?? 1], (MOST * 2 + i) * 4);
-      data.set([...(d.ink || [0, 0, 0]), d.tone ?? 1], (MOST * 3 + i) * 4);
-    }
+  fit({ face, club, thing, people });
+  // A phone looks at every dome for every point it draws. So a picture is cut in small tiles, each with a list of only the domes that reach
+  // into it, in their old order. Four times less to do
+  let used = 0;
+  const put = d => {
+    const i = used++,
+      at = (Math.floor(i / ROW) * ROW * 4 + (i % ROW)) * 4;
+    data.set([d.x, d.y, d.rx, d.ry], at);
+    data.set([Math.cos(d.turn || 0), Math.sin(d.turn || 0), d.z, d.rz], at + ROW * 4);
+    data.set([d.bend || 0, d.taper || 0, d.of, d.melt ?? 1], at + ROW * 8);
+    data.set([...(d.ink || [0, 0, 0]), d.tone ?? 1], at + ROW * 12);
+  };
+  const reach = d => {
+    const k = d.of === LEAF ? 1.54 : 1.4, // see "r2>1.9" in the shader, and the ragged edge of leaves
+      long = d.rx * k,
+      wide = d.ry * k * (1 + Math.abs(d.taper || 0) * k) + Math.abs(d.bend || 0) * d.rx * k * k,
+      c = Math.cos(d.turn || 0),
+      s = Math.sin(d.turn || 0);
+    return [d.x, d.y, Math.hypot(long * c, wide * s), Math.hypot(long * s, wide * c)];
+  };
+  // gives [[x, y, w, h, from, to], ...]. empty: also the tiles that nothing reaches
+  function tiles(domes, [bx, by, bw, bh], cols, rows, empty) {
+    const far = domes.map(reach),
+      out = [],
+      w = bw / cols,
+      h = bh / rows;
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < cols; i++) {
+        const x = bx + i * w,
+          y = by + j * h,
+          from = used;
+        far.forEach(([dx, dy, ex, ey], k) => {
+          if (dx + ex > x && dx - ex < x + w && dy + ey > y && dy - ey < y + h && used < ROW * ROWS) put(domes[k]);
+        });
+        if (used > from || empty) out.push([x, y, w, h, from, used]);
+      }
+    return out;
+  }
+  function send() {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, list);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); // these are numbers, not a picture
-    for (let row = 0; row < 4; row++) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, n, 1, gl.RGBA, gl.FLOAT, data, row * MOST * 4);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW, Math.max(1, Math.ceil(used / ROW)) * 4, gl.RGBA, gl.FLOAT, data);
+    used = 0;
   }
   function begin(name, w, h, fine, bright, screen = fine, to = name) {
     const { p, u } = made[name];
@@ -294,54 +342,57 @@ export function Engraver(gl, { face = 512, club = 1024, thing = 320, people = 12
     gl.bindTexture(gl.TEXTURE_2D, pictures[name]);
     gl.generateMipmap(gl.TEXTURE_2D);
   }
-  const features = (u, q, from, to) => {
-    gl.uniform2i(u.uRange, from, to);
+  const cut = (u, q, tiles) => {
     gl.uniform1f(u.uSize, q.size || 1);
     gl.uniform4f(u.uHead, ...q.head);
     gl.uniform4f(u.uEye, ...q.eye);
     gl.uniform4f(u.uMouth, ...q.mouth);
     gl.uniform4f(u.uMood, ...q.mood);
+    for (const [x, y, w, h, from, to] of tiles) {
+      gl.uniform2i(u.uRange, from, to);
+      gl.uniform4f(u.uBox, x, y, w, h);
+      stroke();
+    }
+  };
+  // everybody in his own tiles; behind them, when there is one, the park
+  const group = ({ domes, people }) => {
+    const all = people.map(q => [q, tiles(domes.slice(q.from, q.to), q.box, ...(q.park ? [9, 3, true] : [4, 5]))]);
+    send();
+    return all;
   };
   return {
     pictures,
+    fit,
+    get done() {
+      return Object.values(made).every(q => q.done);
+    },
     face(look, bright = 0) {
-      const q = forms({ ...REST, ...look });
-      fill(q.domes);
+      const q = forms({ ...REST, ...look }),
+        parts = tiles(q.domes, [0, 0, FACE.w, FACE.h], 5, 6, true);
+      send();
       const u = begin('face', FACE.w, FACE.h, 1, bright);
       gl.uniform1i(u.uForms, 0);
-      gl.uniform4f(u.uBox, 0, 0, FACE.w, FACE.h);
-      features(u, q, 0, q.domes.length);
-      stroke();
+      cut(u, q, parts);
       end('face');
     },
     club(look, bright = 0) {
-      const { domes, people } = crowd(look);
-      fill(domes);
-      const u = begin('club', FIELD.w, FIELD.h, FIELD.fine, bright, FIELD.screen);
+      const all = group(crowd(look)),
+        u = begin('club', FIELD.w, FIELD.h, FIELD.fine, bright, FIELD.screen);
       gl.uniform1i(u.uForms, 0);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      for (const q of people) {
-        gl.uniform4f(u.uBox, ...q.box);
-        features(u, q, q.from, q.to);
-        stroke();
-      }
+      for (const [q, parts] of all) cut(u, q, parts);
       end('club');
     },
     crew(look, who) {
-      const { domes, people } = crew(look, who),
+      const all = group(crew(look, who)),
         w = CREW.cols * CREW.w,
         h = CREW.rows * CREW.h;
-      fill(domes);
       let u = begin('club', w, h, FIELD.fine, 1, FIELD.screen, 'plates');
       gl.uniform1i(u.uForms, 0);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      for (const q of people) {
-        gl.uniform4f(u.uBox, ...q.box);
-        features(u, q, q.from, q.to);
-        stroke();
-      }
+      for (const [q, parts] of all) cut(u, q, parts);
       u = begin('scissors', w, h, 1, 1, 1, 'crew');
       gl.uniform1i(u.uPic, 0);
       gl.uniform1i(u.uWhole, 1);
@@ -350,8 +401,11 @@ export function Engraver(gl, { face = 512, club = 1024, thing = 320, people = 12
       gl.bindTexture(gl.TEXTURE_2D, pictures.whole);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, pictures.plates);
-      gl.uniform4f(u.uBox, 0, 0, w, h);
-      stroke();
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      for (const i of who) {
+        gl.uniform4f(u.uBox, (i % CREW.cols) * CREW.w, Math.floor(i / CREW.cols) * CREW.h, CREW.w, CREW.h);
+        stroke();
+      }
       end('crew');
     },
     thing(canvas, bright = 0, warm = false) {

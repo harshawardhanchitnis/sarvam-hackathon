@@ -1,28 +1,41 @@
 // The few WebGL2 helpers the paper needs.
 export const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
 
+// A program for the graphics card: { p, u: { every uniform: its place }, done }. Several are built at once as long as nobody asks how far
+// they are, so it asks nothing until u is needed. done: true when that would no longer make anybody wait
 export function program(gl, vertex, fragment) {
-  // gives { p, u: { every uniform: its place } }
-  const p = gl.createProgram();
-  for (const [type, source] of [
-    [gl.VERTEX_SHADER, vertex],
-    [gl.FRAGMENT_SHADER, fragment],
-  ]) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, source);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s));
-    gl.attachShader(p, s);
-  }
+  const p = gl.createProgram(),
+    parts = [
+      [gl.VERTEX_SHADER, vertex],
+      [gl.FRAGMENT_SHADER, fragment],
+    ].map(([type, source]) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, source);
+      gl.compileShader(s);
+      gl.attachShader(p, s);
+      return s;
+    });
   gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
-  const u = {};
-  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0; i--;) {
-    const { name } = gl.getActiveUniform(p, i),
-      short = name.replace('[0]', '');
-    u[short] = gl.getUniformLocation(p, name);
-  }
-  return { p, u };
+  const status = gl.getExtension('KHR_parallel_shader_compile')?.COMPLETION_STATUS_KHR;
+  let u = null;
+  return {
+    p,
+    get done() {
+      return !!u || !status || gl.getProgramParameter(p, status) || gl.isContextLost();
+    },
+    get u() {
+      if (u) return u;
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost())
+        throw new Error(parts.map(s => gl.getShaderInfoLog(s)).join('\n') || gl.getProgramInfoLog(p));
+      u = {};
+      for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0; i--;) {
+        const { name } = gl.getActiveUniform(p, i),
+          short = name.replace('[0]', '');
+        u[short] = gl.getUniformLocation(p, name);
+      }
+      return u;
+    },
+  };
 }
 export function grid(gl, nx, ny) {
   // a flat sheet of nx by ny cells, 0 to 1 each way

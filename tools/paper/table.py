@@ -1,18 +1,21 @@
 # The breakfast on the table: a glass of chai, glucose biscuits on a steel plate, and marigolds.
-# Each is modelled here from numbers and rendered from above with its own soft shadow, as a picture with a clear background.
-#   pip install bpy   then   python tools/paper/table.py <folder> [chai plate marigold bud]
+# Each is modelled here from numbers and rendered from above with its own shadow, as a picture with a clear background. The sun is the
+# one that lights the page (lit() in public/paper/shaders.js), and what the glass and the steel mirror is a real room with tall windows:
+# "old_room" by Poly Haven (CC0), https://api.polyhaven.com/files/old_room, the 1k hdr.
+#   pip install bpy   then   python tools/paper/table.py <folder> <old_room.hdr> [chai plate marigold bud]
 import bpy, math, random, sys, os
-OUT = sys.argv[1]; WANT = sys.argv[2:] or ['chai', 'plate', 'marigold', 'bud']; os.makedirs(OUT, exist_ok=True)
+from mathutils import Vector
+OUT = sys.argv[1]; ROOM = os.path.abspath(sys.argv[2]); WANT = sys.argv[3:] or ['chai', 'plate', 'marigold', 'bud']; os.makedirs(OUT, exist_ok=True)
 TILT = math.radians(19)                                              # how far the camera leans back from straight above, like the page
+SUN = Vector((-0.42, 0.55, 0.86)).normalized()
 random.seed(4)
 
 def fresh():
-    bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.samples = 96; s.cycles.use_denoising = True; s.cycles.max_bounces = 10; s.cycles.transmission_bounces = 10
-    s.render.film_transparent = True; s.cycles.film_transparent_glass = False; s.view_settings.view_transform = 'Standard'; s.render.image_settings.file_format = 'PNG'; s.render.image_settings.color_mode = 'RGBA'
-    w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (0.80, 0.88, 1, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 0.42
-    sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sun.data.energy = 4.2; sun.data.angle = math.radians(11); sun.data.color = (1, 0.93, 0.82); sun.rotation_euler = (math.radians(-25), math.radians(-22), 0); s.collection.objects.link(sun)
-    for x, y, z, w_, h_, e in [(-16, 20, 26, 9, 13, 950), (15, 6, 24, 5, 16, 260)]:      # a window, and the wall opposite, for glass and steel to mirror
-        l = bpy.data.lights.new('win', 'AREA'); l.shape = 'RECTANGLE'; l.size = w_; l.size_y = h_; l.energy = e; o = bpy.data.objects.new('win', l); o.location = (x, y, z); d = -o.location; o.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler(); s.collection.objects.link(o)
+    bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.samples = int(os.environ.get('SAMPLES', 220)); s.cycles.use_denoising = True; s.cycles.max_bounces = 12; s.cycles.transmission_bounces = 12
+    s.render.film_transparent = True; s.cycles.film_transparent_glass = False; s.view_settings.view_transform = 'Khronos PBR Neutral'; s.view_settings.exposure = 0.1; s.render.image_settings.file_format = 'PNG'; s.render.image_settings.color_mode = 'RGBA'
+    w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; n = w.node_tree; back = n.nodes['Background']; env = n.nodes.new('ShaderNodeTexEnvironment'); env.image = bpy.data.images.load(ROOM); at = n.nodes.new('ShaderNodeMapping'); co = n.nodes.new('ShaderNodeTexCoord')
+    at.inputs['Rotation'].default_value = (0, 0, math.radians(float(os.environ.get('TURN', 215)))); n.links.new(co.outputs['Generated'], at.inputs['Vector']); n.links.new(at.outputs[0], env.inputs['Vector']); pale = n.nodes.new('ShaderNodeHueSaturation'); pale.inputs['Saturation'].default_value = 0.3; n.links.new(env.outputs[0], pale.inputs['Color']); n.links.new(pale.outputs[0], back.inputs[0]); back.inputs[1].default_value = 1.05
+    sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sun.data.energy = 4.0; sun.data.angle = math.radians(5); sun.data.color = (1, 0.93, 0.82); sun.rotation_mode = 'QUATERNION'; sun.rotation_quaternion = SUN.to_track_quat('Z', 'Y'); s.collection.objects.link(sun)
     return s
 def mat(name, color, rough=0.5, **more):
     m = bpy.data.materials.new(name); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (*color, 1); b.inputs['Roughness'].default_value = rough
@@ -49,7 +52,7 @@ def chai():
         a = random.random() * 6.283; r = 2.66 - abs(random.gauss(0, 0.20)); z = 0.03 + random.random() ** 3 * 0.10
         if k > 215: a = 2.2 + random.gauss(0, 0.5); r = 1.2 + random.gauss(0, 0.4)
         bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=z, location=(r * math.cos(a), r * math.sin(a), level - 0.11)); o = bpy.context.object; o.scale.z = 0.7; o.data.materials.append(foam); bpy.ops.object.shade_smooth()
-    shoot(s, 'chai', 14.5, 640, (1.0, 1.2))
+    shoot(s, 'chai', 17.5, 760, (2.3, -0.5))
 
 def biscuit(m, x, y, z, turn, lean=0):
     bpy.ops.mesh.primitive_cube_add(size=1, location=(x, y, z)); o = bpy.context.object; o.scale = (6.3, 3.9, 0.72); bpy.ops.object.transform_apply(location=False, rotation=False, scale=True); b = o.modifiers.new('b', 'BEVEL'); b.width = 0.26; b.segments = 5; o.rotation_euler = (lean, lean * 0.6, turn); o.data.materials.append(m); bpy.ops.object.shade_smooth(); return o
@@ -69,8 +72,21 @@ def biscuits():                                                      # golden, w
     h = op('ADD', op('ADD', op('MULTIPLY', ridge, 0.5), frame), op('ADD', op('MULTIPLY', hole, -2.6), op('MULTIPLY', noise.outputs[0], 0.8))); bump = n.nodes.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.85; bump.inputs['Distance'].default_value = 0.10; n.links.new(h, bump.inputs['Height']); n.links.new(bump.outputs[0], b.inputs['Normal'])
     ramp = n.nodes.new('ShaderNodeValToRGB'); ramp.color_ramp.elements[0].color = (*srgb('9c5a20'), 1); ramp.color_ramp.elements[1].color = (*srgb('e6b468'), 1); ramp.color_ramp.elements[0].position = 0.18; ramp.color_ramp.elements[1].position = 0.75
     t = op('SUBTRACT', op('ADD', op('MULTIPLY', noise.outputs[0], 0.7), op('MULTIPLY', edge, 0.42)), op('MULTIPLY', hole, 0.7), True); n.links.new(t, ramp.inputs[0]); n.links.new(ramp.outputs[0], b.inputs['Base Color']); return m
+def scrubbed():
+    m = mat('steel', (0.70, 0.71, 0.73), 0.2, Metallic=1.0); n = m.node_tree; b = n.nodes['Principled BSDF']; co = n.nodes.new('ShaderNodeTexCoord'); link = n.links.new
+    def scratch(scale, stretch, turn, detail):
+        at = n.nodes.new('ShaderNodeMapping'); at.vector_type = 'TEXTURE'; at.inputs['Scale'].default_value = (1 / scale, 1 / (scale * stretch), 1 / scale); at.inputs['Rotation'].default_value = (0, 0, turn); link(co.outputs['Object'], at.inputs['Vector']); t = n.nodes.new('ShaderNodeTexNoise'); t.inputs['Scale'].default_value = 1; t.inputs['Detail'].default_value = detail; link(at.outputs[0], t.inputs['Vector']); r = n.nodes.new('ShaderNodeValToRGB'); r.color_ramp.elements[0].position = 0.66; r.color_ramp.elements[1].position = 0.72; link(t.outputs[0], r.inputs[0]); return r.outputs[0]
+    def op(kind, a, c, clamp=False):
+        q = n.nodes.new('ShaderNodeMath'); q.operation = kind; q.use_clamp = clamp
+        for k, v in enumerate((a, c)):
+            if hasattr(v, 'node'): link(v, q.inputs[k])
+            else: q.inputs[k].default_value = v
+        return q.outputs[0]
+    ring = n.nodes.new('ShaderNodeTexWave'); ring.wave_type = 'RINGS'; ring.rings_direction = 'Z'; ring.inputs['Scale'].default_value = 9; ring.inputs['Distortion'].default_value = 0.4; ring.inputs['Detail'].default_value = 6; ring.inputs['Detail Scale'].default_value = 3; link(co.outputs['Object'], ring.inputs['Vector'])
+    marks = op('ADD', op('ADD', scratch(0.5, 40, 0.5, 3), scratch(0.4, 52, 1.7, 3)), scratch(0.6, 38, 2.6, 3), True); smudge = n.nodes.new('ShaderNodeTexNoise'); smudge.inputs['Scale'].default_value = 0.45; smudge.inputs['Detail'].default_value = 5; link(co.outputs['Object'], smudge.inputs['Vector'])
+    link(op('ADD', op('ADD', op('MULTIPLY', marks, 0.09), op('MULTIPLY', smudge.outputs[0], 0.20)), 0.06), b.inputs['Roughness']); bump = n.nodes.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.10; bump.inputs['Distance'].default_value = 0.02; link(op('ADD', ring.outputs[1], op('MULTIPLY', marks, -0.35)), bump.inputs['Height']); link(bump.outputs[0], b.inputs['Normal']); return m
 def plate():
-    s = fresh(); table(); steel = mat('steel', (0.62, 0.63, 0.65), 0.24, Metallic=1.0); lathe('plate', [(0.01, 0.25), (5.2, 0.25), (6.3, 0.27), (6.9, 0.45), (7.4, 0.95), (7.75, 1.25), (8.6, 1.38), (8.85, 1.36), (8.95, 1.28), (8.8, 1.18), (7.8, 1.08), (7.2, 0.6), (6.4, 0.1), (0.01, 0.08)], steel, 160)
+    s = fresh(); table(); steel = scrubbed(); lathe('plate', [(0.01, 0.25), (5.2, 0.25), (6.3, 0.27), (6.9, 0.45), (7.4, 0.95), (7.75, 1.25), (8.6, 1.38), (8.85, 1.36), (8.95, 1.28), (8.8, 1.18), (7.8, 1.08), (7.2, 0.6), (6.4, 0.1), (0.01, 0.08)], steel, 160)
     m = biscuits(); biscuit(m, -1.6, 1.5, 0.66, 0.35); biscuit(m, 1.7, -1.3, 0.66, -0.5); biscuit(m, 0.2, 0.4, 1.40, 1.25, 0.03); crumb = mat('crumb', srgb('c98a42'), 0.9)
     for _ in range(46):
         a, r = random.random() * 6.283, 2.5 + random.random() * 3.6; q = 0.04 + random.random() ** 3 * 0.16; bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=q, location=(r * math.cos(a), r * math.sin(a), 0.27 + q * 0.6)); o = bpy.context.object; o.scale = (1, 0.6 + random.random() * 0.5, 0.7); o.data.materials.append(crumb)
@@ -79,10 +95,10 @@ def plate():
 def flower(cx, cy, size, hue, dark, petals, turn=0):                 # ruffled petals set in a spiral, the way a marigold grows
     ms = [mat(f'p{i}', tuple(a + (b - a) * i / 3 for a, b in zip(srgb(dark), srgb(hue))), 0.6, Subsurface_Weight=0.25, Subsurface_Scale=0.3, Sheen_Weight=0.2) for i in range(4)]
     for i in range(petals):
-        u = (i + 0.5) / petals; a = i * 2.39996 + turn + random.gauss(0, 0.08); r = size * math.sqrt(u); up = (1 - u) ** 0.8; lean = 0.25 + 1.12 * u + random.gauss(0, 0.10); long = size * (0.40 + 0.34 * u) * (1 + random.gauss(0, 0.10)); wide = size * (0.30 + 0.16 * u); v, f = [], []; nu, nv = 6, 7; ph = random.random() * 6
+        u = (i + 0.5) / petals; a = i * 2.39996 + turn + random.gauss(0, 0.08); r = size * math.sqrt(u); up = (1 - u) ** 0.8; lean = 0.25 + 1.12 * u + random.gauss(0, 0.10); long = size * (0.40 + 0.34 * u) * (1 + random.gauss(0, 0.10)); wide = size * (0.30 + 0.16 * u); v, f = [], []; nu, nv = 13, 10; ph = random.random() * 6
         for j in range(nv):
             q = j / (nv - 1); half = wide * 0.5 * (0.35 + 1.1 * q - 0.42 * q ** 3)
-            for k in range(nu): e = k / (nu - 1) * 2 - 1; ruff = 0.09 * size * q ** 2 * math.sin(e * 5.5 + ph) + 0.05 * size * q * math.cos(e * 11 + ph); v.append((e * half, q * long * (1 - 0.10 * e * e), ruff + 0.16 * size * q * q * (1 - 0.5 * u) - 0.10 * size * e * e * q))
+            for k in range(nu): e = k / (nu - 1) * 2 - 1; ruff = 0.075 * size * q ** 2 * math.sin(e * 4.6 + ph) + 0.022 * size * q * math.cos(e * 9 + ph); v.append((e * half, q * long * (1 - 0.10 * e * e), ruff + 0.16 * size * q * q * (1 - 0.5 * u) - 0.10 * size * e * e * q))
         for j in range(nv - 1):
             for k in range(nu - 1): f.append((j * nu + k, j * nu + k + 1, (j + 1) * nu + k + 1, (j + 1) * nu + k))
         o = mesh('petal', v, f, ms[min(3, int((0.35 + 0.65 * u + random.gauss(0, 0.12)) * 4) if u < 1 else 3) if u > 0.02 else 0]); o.rotation_mode = 'XYZ'; o.rotation_euler = (math.pi / 2 - lean, 0, a - math.pi / 2); o.location = (cx + r * 0.42 * math.cos(a), cy + r * 0.42 * math.sin(a), size * (0.12 + 0.62 * up)); t = o.modifiers.new('t', 'SOLIDIFY'); t.thickness = 0.012 * size
@@ -92,7 +108,7 @@ def marigold():
     shoot(s, 'marigold', 14, 560, (0.5, -0.4))
 def bud(): s = fresh(); table(); flower(0, 0, 2.3, 'ffd21f', 'e89a05', 170, 1); loose(3.2, 2.2, 1.0, 'ffc815'); shoot(s, 'bud', 10.5, 420, (0.4, -0.2))
 def loose(x, y, t, hue):
-    v, f = [], []; nu, nv = 7, 8
+    v, f = [], []; nu, nv = 13, 12
     for j in range(nv):
         q = j / (nv - 1); half = 0.62 * (0.3 + 1.15 * q - 0.45 * q ** 3)
         for k in range(nu): e = k / (nu - 1) * 2 - 1; v.append((e * half, q * 1.9 * (1 - 0.1 * e * e), 0.05 + 0.32 * q * (1 - q) * 2 + 0.14 * q * math.sin(e * 5) + 0.10 * e * e))

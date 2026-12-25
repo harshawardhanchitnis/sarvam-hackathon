@@ -90,6 +90,7 @@ export function Paper(canvas, { calm = false } = {}) {
     buffer,
     engraver = null,
     cutAt = {}, // when each picture was cut last, and what it showed
+    built = false,
     lost = false; // things on the graphics card
   let plain = null; // the old drawings, for a browser without 3D
   const flatten = () => import('./cast.js').then(m => (plain = m));
@@ -201,17 +202,22 @@ export function Paper(canvas, { calm = false } = {}) {
     pics = {
       table: texture(gl),
       type: texture(gl),
+      planks: texture(gl, { smooth: true }),
+      fibre: texture(gl, { smooth: true }),
       grey: texture(gl, { smooth: true }),
       tint: texture(gl, { smooth: true }),
       atlas: texture(gl, { smooth: true }),
       tag: texture(gl),
       named: texture(gl),
     };
-    engraver = Engraver(gl, { face: D > 2.5 ? 640 : 512, club: D > 2.5 ? 1280 : 1024 });
+    engraver = Engraver(gl);
+    built = false;
     cutAt = {};
     if (laid) send();
     cast();
     serve();
+    tile('planks', 'img/wood.webp');
+    tile('fibre', 'img/fibre.webp');
   }
   let breakfast = null;
   const serve = () => {
@@ -222,6 +228,19 @@ export function Paper(canvas, { calm = false } = {}) {
       breakfast = new Image();
       breakfast.onload = serve;
       breakfast.src = new URL('img/table.webp', import.meta.url).href;
+    }
+  };
+  // the table top and the paper it is printed on: pictures that repeat. Until they are here the table is plain, and the paper smooth
+  const tiles = {};
+  const tile = (name, file) => {
+    const im = tiles[name];
+    if (im?.complete) {
+      upload(gl, pics[name], im, { smooth: true });
+      for (const way of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, way, gl.REPEAT);
+    } else {
+      tiles[name] = new Image();
+      tiles[name].onload = () => tile(name);
+      tiles[name].src = new URL(file, import.meta.url).href;
     }
   };
   let letters = null;
@@ -389,6 +408,17 @@ export function Paper(canvas, { calm = false } = {}) {
       H = canvas.height = h;
     }
     aim(S.shot, 0);
+    if (gl && !lost) {
+      const near = frame(shot('read')).s,
+        fine = (units, more, least, most) => Math.min(most, Math.max(least, units * near * more));
+      const again = engraver.fit({
+        face: fine(178, 1.4, 352, 800),
+        club: fine(362, 1.25, 640, 1536),
+        thing: Math.max(fine(110, 1.4, 256, 512), wide() ? 420 * D : 0),
+        people: Math.min(1824, Math.max(800, CREW.cols * CREW.w * BIG * 1.1 * frame(SHOTS.club).s)),
+      });
+      if (again) cutAt = {};
+    }
     if (wiped) draw(); // a new size wipes the canvas, and nobody should see it empty
   }
 
@@ -899,7 +929,7 @@ export function Paper(canvas, { calm = false } = {}) {
   // ---------- one frame
   // The pictures are cut twelve times a second, like animation drawn by hand, each in a frame of its own, and only when something moved.
   const due = (name, k, look) => {
-    const beat = Math.floor(S.t * 12 + k / 4),
+    const beat = Math.floor(S.t * (quality < 0.7 ? 8 : 12) + k / 4), // fewer on a slow phone
       was = cutAt[name];
     if (was?.beat === beat) return false;
     const key = JSON.stringify(look, (_, v) => (typeof v === 'number' ? Math.round(v * 60) / 60 : v));
@@ -1049,9 +1079,12 @@ export function Paper(canvas, { calm = false } = {}) {
       g.fillRect(0, S.y + (S.feed - 0.5) * PAGE.h * S.s + 26 * D, W, H);
     }
   }
+  // Building the programs for the graphics card takes a phone a moment. It does so on its own, and nothing waits for it
+  const ready = () => (built ||= !gl || (engraver.done && Object.values(P).every(q => q.done)));
   function draw() {
     if (lost || !laid) return;
     if (flat) return drawFlat();
+    if (!ready()) return;
     const t = S.t,
       s = S.now || 0,
       me = mood(-1),
@@ -1184,6 +1217,9 @@ export function Paper(canvas, { calm = false } = {}) {
     gl.uniform1f(u.uHand, S.hand);
     gl.uniform4fv(u.uRays, S.rays);
     gl.uniform3f(u.uTable, 0.165, 0.17, 0.195);
+    gl.uniform1i(u.uPlanks, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, pics.planks);
     gl.uniform3f(u.uSunA, ...rgb('#fbbd23'));
     gl.uniform3f(u.uSunB, ...rgb('#f59a12'));
     gl.uniform3f(u.uLit, ...rgb('#ffe04a'));
@@ -1283,7 +1319,8 @@ export function Paper(canvas, { calm = false } = {}) {
       const high = S.lift + puff * 0.4 + air * 2.4;
       gl.uniform1f(u.uDust, since / 0.85);
       gl.uniform1f(u.uSoft, 20 + high * 46);
-      gl.uniform1f(u.uDark, Math.max(0.14, 0.58 - high * 0.14));
+      gl.uniform1f(u.uDark, Math.max(0.14, 0.6 - high * 0.14));
+      gl.uniform1f(u.uNear, Math.max(0, 0.6 - high * 0.55));
       gl.uniform2f(u.uDrop, 7 + high * 16, 11 + high * 30);
       gl.uniform1f(u.uTall, mix(PAGE.h, PAGE.crease, smooth(clamp((S.fold - 0.6) / 1.2))));
       mesh1(mesh.one);
@@ -1549,6 +1586,9 @@ export function Paper(canvas, { calm = false } = {}) {
       gl.uniform4f(v.uBox, 0, lower ? PAGE.crease : 0, PAGE.w, PAGE.crease);
       gl.uniform1i(v.uGrey, 0);
       gl.uniform1i(v.uTint, 1);
+      gl.uniform1i(v.uFibre, 2);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, pics.fibre);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, pics.tint);
       gl.activeTexture(gl.TEXTURE0);
@@ -1642,6 +1682,9 @@ export function Paper(canvas, { calm = false } = {}) {
     mood: () => mood(-1),
     get words() {
       return words;
+    },
+    get ready() {
+      return ready();
     },
     get news() {
       return news;

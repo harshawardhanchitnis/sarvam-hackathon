@@ -239,17 +239,44 @@ main > section {
 .pick select {
   font-family: var(--bold, Head), Head, sans-serif;
 }
+/* one quiet line, and every word of it one tap away */
 .warn {
-  border: 1px solid rgba(246, 242, 232, 0.5);
-  padding: 8px 11px 9px;
   font:
     600 13px/1.34 Label,
     system-ui,
     sans-serif;
   color: var(--soft);
 }
+.warn summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  gap: 0 6px;
+  min-height: 44px;
+  margin-block: -8px -10px;
+  list-style: none;
+  cursor: pointer;
+}
+.warn summary::-webkit-details-marker {
+  display: none;
+}
+.warn u {
+  color: var(--text);
+  text-underline-offset: 3px;
+}
 .warn b {
   color: var(--text);
+}
+.warn p {
+  padding-top: 9px;
+}
+.warn[open] summary {
+  display: none;
+}
+summary:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 2px;
 }
 .row {
   display: flex;
@@ -837,7 +864,6 @@ body.bright .pick select {
   .warn {
     font-size: 13px;
     line-height: 1.25;
-    padding: 5px 9px;
   }
   #chips {
     display: none;

@@ -1,6 +1,6 @@
 # Trims the rendered things, packs them into public/paper/img/table.webp, and writes where each one is into table.js.
 #   python tools/paper/table-cut.py <folder with chai.png plate.png ...>
-import sys, json, re
+import sys, re
 from PIL import Image, ImageChops
 def feather(im):                                                     # a shadow that reaches the edge of the picture fades before it gets there
     w, h = im.size; m = Image.new('L', im.size, 255); px = m.load(); e = w * 0.14
@@ -17,4 +17,5 @@ for name in sorted(parts, key=lambda n: -parts[n].height):
     at[name] = (x + 2, y + 2); x += im.width + 4; shelf = max(shelf, im.height)
 H = y + shelf + 4; sheet = Image.new('RGBA', (W, H)); [sheet.paste(parts[n], p) for n, p in at.items()]; sheet.save('public/paper/img/table.webp', quality=84, alpha_quality=88, method=6)
 cuts = {n: {'cut': [round(at[n][0] / W, 5), round(at[n][1] / H, 5), round(im.width / W, 5), round(im.height / H, 5)], 'w': round(im.width / max(im.size), 4), 'h': round(im.height / max(im.size), 4)} for n, im in parts.items()}
-js = open('public/paper/table.js').read(); js = re.sub(r'export const CUTS = \{.*\};', 'export const CUTS = ' + json.dumps(cuts).replace('"', '').replace('cut:', 'cut:') + ';', js); open('public/paper/table.js', 'w').write(js); print(W, H, cuts)
+rows = ''.join(f"  {n}: {{ cut: {c['cut']}, w: {c['w']}, h: {c['h']} }},\n" for n, c in cuts.items())
+js = open('public/paper/table.js').read(); js, n = re.subn(r'export const CUTS = \{.*?\n\};', lambda _: 'export const CUTS = {\n' + rows + '};', js, flags=re.S); assert n == 1; open('public/paper/table.js', 'w').write(js); print(W, H, cuts)

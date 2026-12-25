@@ -257,7 +257,16 @@ export function crew(look, who) {
 export function crowd(look) {
   const domes = [...TREES],
     people = [
-      { box: [0, 0, FIELD.w, FIELD.h], from: 0, to: TREES.length, head: [1, 0, 0, 0], eye: [0, 0, 0, 0], mouth: [0, 0, 0, 0], mood: [-1, 0, 0, 0] },
+      {
+        park: true,
+        box: [0, 0, FIELD.w, FIELD.h],
+        from: 0,
+        to: TREES.length,
+        head: [1, 0, 0, 0],
+        eye: [0, 0, 0, 0],
+        mouth: [0, 0, 0, 0],
+        mood: [-1, 0, 0, 0],
+      },
     ]; // the park at sunrise comes first
   PEOPLE.forEach((q, i) => {
     if (look.away?.includes(i)) return; // out of the picture, and on the page

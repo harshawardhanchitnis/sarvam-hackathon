@@ -64,15 +64,14 @@ export const room = [
     INKS +
     `
 in vec2 q; out vec4 o;
-uniform vec2 uRes,uAt,uHub; uniform vec3 uWood; uniform float uS,uClock,uHand,uSpread; uniform vec3 uTable,uSunA,uSunB,uLit,uRayA,uRayB,uOldA,uOldB; uniform vec4 uRays[15];
+uniform vec2 uRes,uAt,uHub; uniform vec3 uWood; uniform float uS,uClock,uHand,uSpread; uniform vec3 uTable,uSunA,uSunB,uLit,uRayA,uRayB,uOldA,uOldB; uniform vec4 uRays[15]; uniform sampler2D uPlanks;
 void main(){
   vec2 d=(q*uRes-uAt)/uS; d.y=-d.y; float k=wet(uMouth+d*.86); vec3 c=vec3(0);
   if(k<1.){
     vec2 p=(q*uRes-uWood.xy)/uWood.z; p.y=-p.y; p+=uMouth;                                             // the table stays where it is when the paper moves
-    vec2 w=p*vec2(1.,1.)+vec2(40.,-30.); float r=length((q-.5)*vec2(1.,1.15)), row=w.y/152., plank=floor(row), v=fract(row);
-    float wave=n2(vec2(w.x*.0055+plank*9.3,v*2.6+plank*4.)), grain=n2(vec2(w.x*.010+plank*17.,v*34.+wave*13.)), pore=n2(vec2(w.x*.055+plank*31.,v*150.+wave*30.));
-    float joint=smoothstep(0.,.018,v)*smoothstep(1.,.988,v), end=fract((w.x+plank*233.)/760.); joint*=mix(1.,smoothstep(0.,.0035,end)*smoothstep(1.,.9975,end),.9);
-    c=uTable*(.80+.16*h1(vec2(plank,3.))+.34*grain+.12*pore)*mix(.34,1.,joint)*(1.06-.52*smoothstep(.2,.85,r)); c*=mix(1.,1.42,(morning(p+vec2(-16,-26))-.56)*1.5);
+    vec2 w=p+vec2(150.,-64.); float r=length((q-.5)*vec2(1.,1.15)), wood=texture(uPlanks,w/780.).r;                    // a scanned table top, lit by the same sun (tools/paper/wood.py)
+    float pore=n2(vec2(w.x*.21,w.y*2.3))*.6+n2(vec2(w.x*.6+9.,w.y*4.7))*.4, sun=morning(p+vec2(-16.,-26.));
+    c=uTable*(.12+1.62*wood+.20*(pore-.5))*(1.08-.50*smoothstep(.2,.85,r)); c*=mix(1.,1.42,(sun-.56)*1.5); c+=vec3(.030,.029,.026)*smoothstep(.74,1.1,sun)*wood*2.;       // and where the sun falls on it, the varnish shines
   }
   if(k>0.){
     vec2 h=uMouth+d-uHub; float a=fract(atan(h.x,-h.y)/6.2831853+1.), r=length(h);
@@ -92,14 +91,15 @@ export const shadow = [
   TOP +
     SPACE +
     `
-layout(location=0) in vec2 a; out vec2 p; uniform vec2 uDrop; uniform float uTall;
-void main(){ p=mix(vec2(-150.),vec2(uPage.x,uTall)+150.,a); gl_Position=place(p+uDrop,-30.); }`,
+layout(location=0) in vec2 a; out vec2 p,at; uniform vec2 uDrop; uniform float uTall;
+void main(){ p=mix(vec2(-150.),vec2(uPage.x,uTall)+150.,a); at=p+uDrop; gl_Position=place(at,-30.); }`,
   TOP +
     INKS +
     `
-in vec2 p; out vec4 o; uniform float uSoft,uTall,uDark,uDust;
+in vec2 p,at; out vec4 o; uniform float uSoft,uTall,uDark,uDust,uNear;
 void main(){
-  vec2 h=vec2(uPage.x,uTall)*.5, d=abs(p-h)-h+uSoft*.35; float s=length(max(d,0.))+min(max(d.x,d.y),0.); o=vec4(0,0,0,uDark*(1.-smoothstep(-uSoft*.5,uSoft,s)));
+  vec2 h=vec2(uPage.x,uTall)*.5, d=abs(p-h)-h+uSoft*.35; float s=length(max(d,0.))+min(max(d.x,d.y),0.), cast_=uDark*(1.-smoothstep(-uSoft*.5,uSoft,s));
+  vec2 e=abs(at-h)-h; float touch=uNear*exp(-max(0.,length(max(e,0.))+min(max(e.x,e.y),0.))/4.5); o=vec4(0,0,0,1.-(1.-cast_)*(1.-touch));
   if(uDust>0.&&uDust<1.){                                              // it lands, and a little dust comes out from under it
     float out1=(1.-pow(1.-uDust,3.))*96., n=n2(p*.031+uDust)*.65+n2(p*.09-uDust*1.7)*.35, k=smoothstep(out1+26.,out1-30.,s+n*46.-14.)*smoothstep(-30.,14.,s);
     k*=pow(1.-uDust,1.4)*(.25+n)*.78; o=vec4(vec3(.66,.65,.68)*k,k)+o*(1.-k);
@@ -149,11 +149,12 @@ export const sheet = [
     INKS +
     PRINTING +
     `
-in vec2 p; in vec3 n; out vec4 o; uniform sampler2D uGrey,uTint; uniform float uInk;
+in vec2 p; in vec3 n; out vec4 o; uniform sampler2D uGrey,uTint,uFibre; uniform float uInk;
 void main(){
   float zig=abs(fract(p.x/4.4)-.5)*3.6; if(p.y<zig||p.y>uPage.y-zig) discard;
   vec2 t=p/uPage; vec3 g=mix(vec3(.866,.847,.8),texture(uGrey,t,-.6).rgb,smoothstep(uInk+3.,uInk-3.,p.y)); float k=wet(p), e=k*(1.-k)*4.;
-  vec3 c=texture(uTint,t,-.6).rgb; c=mix(mix(c,vec3(1.,.965,.88),.42),c,smoothstep(.16,.30,paperGrain(p)));     // solid ink never covers old paper completely
+  float f=texture(uFibre,p/150.).r+texture(uFibre,p.yx/331.+.37).r-1.; g*=1.+.17*f;                                 // newsprint: fibres, and thin places
+  vec3 c=texture(uTint,t,-.6).rgb*(1.+.07*f); c=mix(mix(c,vec3(1.,.965,.88),.42),c,smoothstep(.16,.30,paperGrain(p)));     // solid ink never covers old paper completely
   o=vec4(mix(g*morning(p),c,k)*(1.-.35*e)*gently(lit(n),k),1);
 }`,
 ];
@@ -217,7 +218,8 @@ void main(){
     `
 in vec2 t,p; in vec3 n; in vec4 c; flat in float m; out vec4 o; uniform sampler2D uAtlas;
 void main(){
-  vec4 s=texture(uAtlas,t,-.6); if(m>1.5){ o=vec4(s.rgb*(m>2.5?lit(n):1.),s.a)*c.a; return; }   // 2: already in colour, 3: and lying on the page
+  vec4 s=texture(uAtlas,t,-.6); if(m<.5){ float b=n2(p*1.9)*.62+n2(p*4.3+3.)*.38; s.a=clamp(s.a+(b-.5)*.95*s.a*(1.-s.a)*4.,0.,1.)*(.90+.10*smoothstep(.2,.6,b)); }   // ink creeps into the paper, and does not take everywhere
+  if(m>1.5){ o=vec4(s.rgb*(m>2.5?lit(n):1.),s.a)*c.a; return; }   // 2: already in colour, 3: and lying on the page
   float a=s.a*c.a; vec3 k=m>.5?c.rgb:mix(vec3(.11,.1,.09),c.rgb,wet(p)); o=vec4(k*lit(n)*a,a);   // 1: always its own colour, 0: ink until it is wet
 }`,
 ];
