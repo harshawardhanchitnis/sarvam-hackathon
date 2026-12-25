@@ -206,3 +206,22 @@ test('his acting gives a face that can be drawn, however hard he is trying', asy
   }
   assert.ok(most > 0.8 && most <= 1.2, `his cheeks fill: ${most}`);
 });
+
+test('the page remembers the day, the seconds and the papers, even in a window that keeps nothing', async () => {
+  const { kept } = await import('../public/paper/kept.js'), store = {};
+  const works = { getItem: k => store[k] ?? null, setItem: (k, v) => void (store[k] = v) },
+    blocked = { getItem() { throw new Error('SecurityError'); }, setItem() { throw new Error('SecurityError'); } };
+  for (const [name, storage] of [['blocked', blocked], ['works', works]]) {
+    globalThis.localStorage = storage;
+    if (name === 'works') store.hasna = '{}';
+    const before = kept.seconds();
+    kept.write({ first: 7, read: { glasses: 9 } });
+    assert.equal(kept.read().first, 7, name);
+    if (name === 'blocked') assert.ok(kept.without() > 10000, 'nobody has laughed since 1998');
+    kept.laughed(12); kept.laughed(3);
+    assert.equal(kept.seconds(), before + 15, name); assert.equal(kept.without(), 0, name);
+    assert.deepEqual(kept.read().read, { glasses: 9 }, name + ': one thing does not wipe out another');
+  }
+  store.hasna = 'not json'; assert.equal(typeof kept.read(), 'object', 'a broken memory is not a broken page');
+  delete globalThis.localStorage;
+});

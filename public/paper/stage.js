@@ -4,6 +4,7 @@ import { WORDS, LINES } from './words.js';
 import { openSound, deviceVoice } from './sound.js';
 import { openEar } from './ear.js';
 import { flapBoard } from './board.js';
+import { kept } from './kept.js';
 import { CLIPS, RECORDED } from './recorded.js';
 import { openMic } from '../shared/mic.js';
 
@@ -26,35 +27,11 @@ export const now = {
   muted: false,
 };
 
-// ---------- this device's memory: the last day somebody laughed, and today's seconds. Nothing leaves the device.
-const DAY = 864e5,
-  midnight = (d = new Date()) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()),
-  SINCE = Date.UTC(1998, 0, 1);
-export const kept = {
-  read() {
-    try {
-      return JSON.parse(localStorage.getItem('hasna') || '{}');
-    } catch {
-      return {};
-    }
-  },
-  write(more) {
-    try {
-      localStorage.setItem('hasna', JSON.stringify({ ...kept.read(), ...more }));
-    } catch {
-      /* a private window */
-    }
-  },
-  today: () => Math.floor(midnight() / DAY),
-  seconds: () => (kept.read().day === midnight() ? kept.read().seconds || 0 : 0),
-  laughed(seconds) {
-    kept.write({ last: midnight(), ...(seconds != null && { day: midnight(), seconds: kept.seconds() + seconds }) });
-  },
-};
+export { kept };
 const days = flapBoard($('days'), 5, { calm }),
   secs = flapBoard($('secs'), 2, { calm });
 export const boards = opts => {
-  days.show(Math.max(0, Math.round((midnight() - (kept.read().last || SINCE)) / DAY)), opts);
+  days.show(kept.without(), opts);
   secs.show(Math.min(99, kept.seconds()), opts);
 };
 

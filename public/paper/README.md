@@ -36,7 +36,7 @@ To see how a real phone is doing, tap "Days since anyone laughed" three times, q
 | --- | --- |
 | `round.js` | The round, almost as a script: he reads, somebody laughs, one minute of laughing club |
 | `tell.js` | Listening to a story, the five-second press, and what happens when a story is sad |
-| `stage.js` | What they share: scenes, his voice, the microphone, and what this device remembers |
+| `stage.js`, `kept.js` | What they share: scenes, his voice, the microphone, and what this device remembers |
 | `app.js` | The cover, the buttons and the frames |
 | `paper.js`, `shaders.js` | The newspaper in 3D (WebGL2, no library). It folds, swells, trembles and bursts. In the minute it does the exercises itself, in time with the band, and your laughing writes the article |
 | `sheet.js`, `words.js` | Typesetting in ten scripts, each in its own newspaper face |
