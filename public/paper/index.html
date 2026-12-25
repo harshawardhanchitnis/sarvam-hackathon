@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content" />
+    <title>Hasna Mana Hai</title>
+    <meta
+      name="description"
+      content="A morning newspaper about your own house, read with a straight face. The first to laugh loses, and laughing is the workout."
+    />
+    <meta name="theme-color" content="#1c1d22" />
+    <link rel="preload" href="fonts/head-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/head-devanagari.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/mast-devanagari.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="icon" href="img/icon-48.png" />
+    <link rel="apple-touch-icon" href="img/icon-180.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <meta property="og:title" content="First to laugh loses" />
+    <meta property="og:description" content="A morning newspaper about your own house, read with a straight face. Losing is today’s workout." />
+    <meta property="og:image" content="img/card.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="fonts/fonts.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body data-scene="cover">
+    <canvas
+      id="paper"
+      role="img"
+      aria-label="A black and white newspaper lies on a table in the morning light. Its stern Editor is trying not to laugh."
+    ></canvas>
+
+    <header id="boards">
+      <div class="board">
+        <span>Days since anyone laughed</span>
+        <div id="days" role="img" aria-label="Days since anyone laughed"></div>
+      </div>
+      <div class="board">
+        <span>Seconds laughed today</span>
+        <div id="secs" role="img" aria-label="Seconds laughed today"></div>
+      </div>
+    </header>
+
+    <main>
+      <h1 class="aside">Hasna Mana Hai, हँसना मना है: laughing is forbidden</h1>
+
+      <section id="cover">
+        <p class="big">First to laugh loses.</p>
+        <p class="say">The morning news of your own house, read with a straight face. Losing is today’s workout.</p>
+        <div class="row"><button id="go" class="main">Read me today’s paper</button></div>
+        <div class="row">
+          <button id="tell-me">Print my own news</button
+          ><label class="pick"
+            ><span class="aside">Paper language</span
+            ><select id="lang"></select
+          ></label>
+        </div>
+        <p class="warn">
+          <b>Statutory warning.</b> Pregnant, had surgery in the last three months, or have a hernia, heart trouble, high blood pressure, epilepsy or
+          asthma? Ask your doctor first, and stop if anything hurts or you feel dizzy.
+        </p>
+      </section>
+
+      <section id="tell" hidden>
+        <p class="big">What went wrong at home?</p>
+        <p id="tellSay" class="say" aria-live="polite"></p>
+        <div class="row"><button id="talk" class="main">Tap and tell him</button><button id="back">Back</button></div>
+        <form id="typed" class="row">
+          <label class="field"
+            ><span class="aside">Type what went wrong</span
+            ><input id="story" maxlength="280" autocomplete="off" enterkeyhint="send" placeholder="Or type it here" /></label
+          ><button>Print</button>
+        </form>
+        <div id="chips" class="chips"></div>
+      </section>
+
+      <section id="press" hidden>
+        <p id="pressBig" class="big" aria-live="polite"></p>
+        <p id="quote" class="quote"></p>
+        <ul id="desks" class="desks">
+          <li data-desk="heard">Heard<b>Saaras</b></li>
+          <li data-desk="cleared">Cleared<b>Prism</b></li>
+          <li data-desk="written">Written<b>105B</b></li>
+          <li data-desk="voiced">Voiced<b>Bulbul</b></li>
+        </ul>
+        <p id="pressSay" class="say"></p>
+        <p class="practice">Practice answer: Sarvam isn’t connected here, so he has a ready-made paper.</p>
+      </section>
+
+      <section id="ask" hidden>
+        <p id="askBig" class="big"></p>
+        <p id="askSay" class="say"></p>
+        <div class="row"><button id="yes" class="main"></button><button id="no"></button></div>
+      </section>
+
+      <section id="sorry" hidden>
+        <p class="big">We won’t print this one.</p>
+        <p class="say">I’m sorry that it happened. The microphone is off, and nothing was kept.</p>
+        <p id="help" class="help" hidden>
+          <b>You can talk to someone now.</b> Tele-MANAS is free, and open day and night. Call <a href="tel:14416">14416</a>.
+        </p>
+        <div class="row"><button id="smaller">Tell me something smaller</button><button id="enough">Stop here</button></div>
+      </section>
+
+      <section id="read" hidden>
+        <p id="line" class="line" aria-live="polite"></p>
+        <p id="english" class="english"></p>
+        <p class="practice">Practice answer: Sarvam isn’t connected here, so he has a ready-made paper.</p>
+        <div id="duel" class="row">
+          <button id="mine" class="red">They laughed</button><button id="stop">Stop</button
+          ><span id="ear" class="ear" hidden><i></i>Listening for a laugh</span>
+        </div>
+      </section>
+
+      <section id="club" hidden>
+        <p id="move" class="big"></p>
+        <p id="how" class="say"></p>
+        <div class="row"><button id="hold" class="main">Hold this while you laugh</button><button id="skip">Finish now</button></div>
+      </section>
+
+      <section id="end" hidden>
+        <p id="result" class="big"></p>
+        <p id="detail" class="say"></p>
+        <div class="row"><button id="share" class="main">Share the front page</button></div>
+        <div class="row"><button id="again">Another paper</button><button id="own">Print my own news</button></div>
+        <p id="imprint" class="imprint"></p>
+      </section>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

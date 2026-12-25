@@ -1,0 +1,14 @@
+{
+  "name": "Hasna Mana Hai",
+  "short_name": "हँसना मना है",
+  "description": "A morning newspaper about your own house. First to laugh loses, and laughing is the workout.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1c1d22",
+  "theme_color": "#1c1d22",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,1297 @@
+// A newspaper that is trying not to laugh. This file draws it and moves it, with WebGL2 and no library.
+// It knows nothing about sound, rules or buttons: round.js tells it what to do.
+//
+//   const paper = Paper(canvas, { calm });                       // without WebGL2 it draws the same page flat
+//   paper.space({ top, right, bottom, left });                   // the part of the screen the page may use, in CSS pixels
+//   await paper.set(news, lang, { printed: ['headline'] });      // lay out an edition
+//   paper.aim('cover' | 'read' | 'whole' | 'club' | 'end', seconds);
+//   paper.say('lead', seconds);  paper.voice(0..1);              // print one line as it is read, and move his mouth
+//   paper.hold(0..1);  paper.slip();  paper.look(x, y);          // how hard he is trying, one slip, where he looks
+//   paper.burst();                                               // somebody laughed
+//   paper.laugh(0..1);  paper.tick(second, laughing);            // one more "ha" in the article, one more ray of the sun
+//   paper.step(seconds);  paper.draw();                          // once a frame
+import { program, grid, texture, upload, rgb } from './gl.js';
+import * as GLSL from './shaders.js';
+import { PAGE, AT, HUE, typeset, fonts } from './sheet.js';
+import { editor, club, CLUB } from './cast.js';
+import { thing } from './things.js';
+import { CUTS, WIDE, NARROW } from './table.js';
+import { WORDS } from './words.js';
+import { clamp, mix } from './draw.js';
+
+const MOUTH = { x: AT.editor.x + AT.editor.w * 0.5, y: AT.editor.y + AT.editor.h * 0.755 };
+const smooth = u => u * u * (3 - 2 * u),
+  out = u => 1 - (1 - u) ** 3,
+  spring = u => 1 - Math.cos(u * 9.4) * Math.exp(-u * 5.2) * (1 - u);
+const random = seed => () => {
+  seed = (seed + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const minutes = secs => `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
+const mix3 = (a, b, u) => a.map((v, i) => mix(v, b[i], u));
+const small = (w, h) => {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+};
+
+// Where the camera stands. box: the part of the page to show. turn: how the sheet leans.
+const SHOTS = {
+  cover: { box: [0, 0, 390, 334], turn: [-0.34, 0.12, -0.055], fill: 1 },
+  read: { box: [6, 46, 378, 490], turn: [-0.1, 0.05, -0.014], fill: 1, follow: true },
+  whole: { box: [0, 0, 390, 664], turn: [-0.13, 0.06, -0.022], fill: 0.98 },
+  club: { box: [0, 0, 390, 664], turn: [-0.08, 0.04, -0.012], fill: 0.9 },
+  end: { box: [0, 0, 390, 664], turn: [-0.2, 0.14, -0.05], fill: 0.86 },
+  press: { box: [0, 0, 390, 664], turn: [-0.05, 0, 0], fill: 0.94 }, // coming up out of the rollers
+};
+const ROLL = 66; // the radius of the type cylinder, in page units
+const FACE = { box: [0, 76, 232, 238], turn: [-0.07, 0.05, -0.012], fill: 1 };
+// The lowest point of the page each line needs in view.
+const REACH = {
+  headline: 310,
+  lead: 400,
+  statement_setup: 430,
+  statement_punch: 440,
+  expert_setup: 470,
+  expert_punch: 474,
+  weather: 538,
+  correction_setup: 538,
+  correction_punch: 538,
+};
+
+export function Paper(canvas, { calm = false } = {}) {
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' }),
+    flat = gl ? null : canvas.getContext('2d');
+  const MOST = 1100,
+    cards = new Float32Array(MOST * 16);
+  let P,
+    mesh,
+    pics,
+    buffer,
+    lost = false; // things on the graphics card
+  let W = 1,
+    H = 1,
+    D = 1,
+    quality = 1,
+    free = { top: 0, right: 0, bottom: 0, left: 0 },
+    asked = free;
+  let news = {},
+    lang = 'hi',
+    laid = null,
+    words = [],
+    pops = [],
+    dice = random(7);
+  const faceC = small(280, 320),
+    thingC = small(160, 160),
+    clubC = small(579, 166),
+    tagC = small(448, 65),
+    pen = [faceC, thingC, clubC].map(c => c.getContext('2d', { willReadFrequently: true }));
+  const S = {};
+  const START = {
+    press: 0,
+    feed: 0,
+    seen: 1,
+    served: 0,
+    away: 0,
+    lead: 0,
+    t: 0,
+    ink: 999,
+    fold: Math.PI,
+    wave: 0,
+    lift: 0,
+    strain: 0,
+    want: 0,
+    kick: -9,
+    leak: 0,
+    wet: 0,
+    talk: 0,
+    voice: 0,
+    round: 0,
+    soft: 0,
+    push: 0,
+    sun: 1,
+    clock: 0,
+    hand: 0,
+    score: null,
+    left: null,
+    bump: -9,
+    burst: -1,
+    settled: -1,
+    phase: null,
+    shot: 'cover',
+    line: null,
+    x: 0,
+    y: 0,
+    s: 1,
+    rx: 0,
+    ry: 0,
+    rz: 0,
+    hidden: 0,
+    toss: 0,
+    lands: 0,
+    landed: -9,
+    thump: -9,
+    stamped: -1,
+    card: 0,
+    hark: 0,
+    timer: null,
+  };
+
+  // ---------- small animations of one number
+  const moving = new Map();
+  const glide = (key, to, secs = 0.6, shape = smooth) => {
+    if (secs <= 0) {
+      S[key] = to;
+      moving.delete(key);
+    } else moving.set(key, { from: S[key], to, at: S.t, secs, shape });
+  };
+  const run = () => {
+    for (const [key, m] of moving) {
+      const u = clamp((S.t - m.at) / m.secs);
+      S[key] = mix(m.from, m.to, m.shape(u));
+      if (u >= 1) moving.delete(key);
+    }
+  };
+
+  function boot() {
+    P = Object.fromEntries(Object.entries(GLSL).map(([k, v]) => [k, program(gl, ...v)]));
+    mesh = { half: grid(gl, 40, 34), one: grid(gl, 1, 1), pic: grid(gl, 18, 18), card: grid(gl, 4, 1) };
+    buffer = gl.createBuffer();
+    gl.bindVertexArray(mesh.card.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, cards.byteLength, gl.DYNAMIC_DRAW);
+    for (let i = 1; i < 5; i++) {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribDivisor(i, 1);
+    }
+    pics = {
+      table: texture(gl),
+      type: texture(gl),
+      grey: texture(gl, { smooth: true }),
+      tint: texture(gl, { smooth: true }),
+      atlas: texture(gl, { smooth: true }),
+      face: texture(gl),
+      thing: texture(gl),
+      club: texture(gl),
+      tag: texture(gl),
+    };
+    if (laid) send();
+    cast();
+    serve();
+  }
+  let breakfast = null;
+  const serve = () => {
+    if (breakfast?.complete) {
+      upload(gl, pics.table, breakfast, { premultiply: true });
+      if (!S.served) glide('served', 1, 0.9);
+    } else {
+      breakfast = new Image();
+      breakfast.onload = serve;
+      breakfast.src = new URL('img/table.webp', import.meta.url).href;
+    }
+  };
+  let letters = null;
+  const cast = () => {
+    if (letters?.complete) {
+      upload(gl, pics.type, letters);
+      for (const way of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, way, gl.REPEAT);
+    } else {
+      letters = new Image();
+      letters.onload = cast;
+      letters.src = new URL('img/type.webp', import.meta.url).href;
+    }
+  };
+  const send = () => {
+    if (!gl) return;
+    upload(gl, pics.grey, laid.grey, { smooth: true });
+    upload(gl, pics.tint, laid.tint, { smooth: true });
+    upload(gl, pics.atlas, laid.picture, { premultiply: true, smooth: true });
+    const g = tagC.getContext('2d'); // what somebody wrote under his photograph
+    g.clearRect(0, 0, tagC.width, tagC.height);
+    g.font = `italic 400 34px "Text ${lang}", Text, serif`;
+    g.textAlign = 'center';
+    g.fillText(WORDS[lang].file + ', 1998', tagC.width / 2, 42, tagC.width - 8);
+    upload(gl, pics.tag, tagC);
+  };
+  canvas.addEventListener('webglcontextlost', e => {
+    e.preventDefault();
+    lost = true;
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    boot();
+    lost = false;
+  });
+
+  // ---------- the camera
+  const turned = ([x, y, z], rx, ry, rz) => {
+    // the same three turns as place() in shaders.js
+    let c = Math.cos(rz),
+      s = Math.sin(rz);
+    [x, y] = [c * x - s * y, s * x + c * y];
+    c = Math.cos(rx);
+    s = Math.sin(rx);
+    [y, z] = [c * y - s * z, s * y + c * z];
+    c = Math.cos(ry);
+    s = Math.sin(ry);
+    [x, z] = [c * x + s * z, c * z - s * x];
+    const w = 1 - z / 1500;
+    return [x / w, -y / w];
+  };
+  function frame(shot, line) {
+    const {
+        box: [x, y, w, h],
+        turn,
+        fill,
+        follow,
+      } = shot,
+      room = [free.left * D, free.top * D, W - free.right * D, H - free.bottom * D],
+      rw = Math.max(40, room[2] - room[0]),
+      rh = Math.max(40, room[3] - room[1]);
+    const corners = [
+        [x, y],
+        [x + w, y],
+        [x, y + h],
+        [x + w, y + h],
+      ].map(([a, b]) => turned([a - PAGE.w / 2, PAGE.h / 2 - b, 0], ...turn)),
+      xs = corners.map(q => q[0]),
+      ys = corners.map(q => q[1]);
+    const x0 = Math.min(...xs),
+      x1 = Math.max(...xs),
+      y0 = Math.min(...ys),
+      y1 = Math.max(...ys);
+    if (shot === SHOTS.press) {
+      // the line where it leaves the rollers stays put, and the page climbs
+      const s = Math.min(rw / (x1 - x0), rh / (y1 - y0 + ROLL * 0.6)) * fill,
+        nip = room[3] - ROLL * s * 0.9;
+      return {
+        s,
+        x: (room[0] + room[2]) / 2 - ((x0 + x1) / 2) * s,
+        y: nip - (S.feed - 0.5) * PAGE.h * s * 0.995,
+        rx: turn[0],
+        ry: turn[1],
+        rz: turn[2],
+      };
+    }
+    if (follow) {
+      // as wide as the screen allows, sliding down the page as he reads
+      const across = (rw * 0.965) / (x1 - x0), // he holds it a little closer than this, so leave a margin
+        s = Math.min(across, rh / 300, Math.max(rh / (y1 - y0), Math.min(across, 1.12 * D))),
+        reach = turned([0, PAGE.h / 2 - (REACH[line] || 310) - 8, 0], ...turn)[1],
+        down = Math.max(-Math.max(0, rh - (y1 - y0) * s) * 0.45, (reach - y0) * s - rh);
+      return { s, x: (room[0] + room[2]) / 2 - ((x0 + x1) / 2) * s, y: room[1] - y0 * s - down, rx: turn[0], ry: turn[1], rz: turn[2] };
+    }
+    const s = Math.min(rw / (x1 - x0), rh / (y1 - y0)) * fill;
+    return {
+      s,
+      x: (room[0] + room[2]) / 2 - ((x0 + x1) / 2) * s,
+      y: (room[1] + room[3]) / 2 - ((y0 + y1) / 2) * s,
+      rx: turn[0],
+      ry: turn[1],
+      rz: turn[2],
+    };
+  }
+  const camera = () => {
+    const c = { s: S.s, x: S.x, y: S.y, rx: S.rx, ry: S.ry, rz: S.rz };
+    if (S.push > 0.001) {
+      const f = frame(FACE);
+      for (const k in c) c[k] = mix(c[k], f[k], S.push);
+    }
+    return c;
+  };
+  // The table stands still while a page comes out of the press, and moves over gently when the camera cuts to another place.
+  let ground = null,
+    cut = null;
+  const settleGround = () => {
+    const to = camera();
+    if (S.shot === 'press') to.y -= (1 - S.feed) * PAGE.h * S.s * 0.995;
+    if (ground && !calm && Math.hypot(to.x - ground.to.x, to.y - ground.to.y) > 40 * D) cut = { at: S.t, from: { ...ground.now } };
+    const u = cut ? clamp((S.t - cut.at) / 0.7) : 1,
+      now = {};
+    for (const k in to) now[k] = u < 1 ? mix(cut.from[k], to[k], 1 - (1 - u) ** 3) : to[k];
+    ground = { to, now };
+  };
+  const aim = (name, secs = 1.1, line = S.line) => {
+    S.shot = name;
+    S.line = line;
+    const to = frame(SHOTS[name], line);
+    for (const k in to) glide(k, to[k], calm ? 0 : secs);
+  };
+  function size() {
+    const b = canvas.getBoundingClientRect();
+    D = Math.min(devicePixelRatio || 1, 2) * quality;
+    const w = Math.max(1, Math.round(b.width * D)),
+      h = Math.max(1, Math.round(b.height * D)),
+      wiped = w !== W || h !== H;
+    if (wiped) {
+      W = canvas.width = w;
+      H = canvas.height = h;
+    }
+    aim(S.shot, 0);
+    if (wiped) draw(); // a new size wipes the canvas, and nobody should see it empty
+  }
+
+  // ---------- laying out an edition
+  async function set(paper, language = lang, { printed = [], keep = false } = {}) {
+    news = paper;
+    lang = language;
+    stale = true;
+    const old = keep ? new Map(words.map((w, i) => [w.part + w.n, w])) : new Map();
+    await fonts(
+      lang,
+      Object.values({ ...WORDS[lang], ...news })
+        .flat()
+        .filter(v => typeof v === 'string')
+        .join(' '),
+    );
+    lay();
+    const count = {};
+    for (const w of words) {
+      w.n = count[w.part] = (count[w.part] || 0) + 1;
+      const was = old.get(w.part + w.n);
+      if (w.part === 'mast' || printed.includes(w.part)) ((w.show = -1), (w.a = 1));
+      else if (was) {
+        w.a = was.a;
+        w.show = was.show;
+      }
+    }
+  }
+  function lay() {
+    const k = Math.min(3.4, Math.max(1.2, frame(SHOTS.read).s * 1.12, frame(SHOTS.cover).s));
+    laid = typeset(news, lang, k);
+    laid.k = k;
+    send();
+    words = laid.words.map(w => ({
+      ...w,
+      x0: w.x + w.card.dx,
+      y0: w.y + w.card.dy,
+      X: w.x + w.card.dx,
+      Y: w.y + w.card.dy,
+      c: rgb(w.hue),
+      r: 0,
+      vx: 0,
+      vy: 0,
+      vr: 0,
+      up: 0,
+      a: 0,
+      dim: 1,
+      show: 1e9,
+      hop: -9,
+      go: 1e9,
+      n: 0,
+    }));
+  }
+  function reset() {
+    for (const k in START) if (!['x', 'y', 's', 'rx', 'ry', 'rz', 'shot', 't', 'served', 'away'].includes(k)) S[k] = START[k];
+    for (const k of ['fold', 'leak', 'soft', 'push', 'clock', 'lift', 'wave', 'hidden', 'toss', 'card', 'hark', 'press', 'feed', 'seen'])
+      moving.delete(k);
+    S.sweep = false;
+    S.high = false;
+    S.rings = [];
+    S.rays = new Float32Array(60);
+    S.raysTo = new Float32Array(60);
+    S.laughs = [];
+    S.cursor = null;
+    S.mood = CLUB.map(() => 0);
+    S.lookTo = [0, 0];
+    S.eyes = [0, 0];
+    S.blinkAt = S.t + 2;
+    pops = [];
+    dice = random(7);
+  }
+
+  // ---------- how everyone feels. i: -2 the object, -1 the Editor, 0 and up the club
+  const caught = i =>
+    S.burst + (i === -1 ? 0 : i === -2 ? 0.28 : Math.hypot(AT.club.x + CLUB[i].x - MOUTH.x, AT.club.y + 50 - MOUTH.y) / 520 + ((i * 37) % 11) * 0.03);
+  const quiet = () => (S.settled < 0 ? 1 : 1 - smooth(clamp((S.t - S.settled) / 2.4)));
+  function mood(i) {
+    if (S.burst < 0) return { open: 0, beat: 0 };
+    const a = S.t - caught(i);
+    if (a < 0) return { open: 0, beat: 0 };
+    if (S.phase) {
+      const u = S.t - S.phase.at - (i > -1 ? ((i * 29) % 7) * 0.012 : 0),
+        calling = S.phase.kind === 'call';
+      if (calling) return { open: i === -1 ? 0 : 0.16 + 0.12 * Math.exp(-Math.max(0, u) * 5), beat: 0 };
+      const n = u / 0.34,
+        hit = Math.max(0, Math.sin(Math.min(n, 60) * 2 * Math.PI));
+      return { open: clamp(u * 9) * clamp(0.62 + 0.38 * hit), beat: hit * (n < 3 ? 1 : 0.7) };
+    }
+    const rate = i < 0 ? 4.6 + i * 0.5 + 0.5 : 3.7 + ((i * 53) % 17) / 11,
+      wave = 0.62 + 0.38 * Math.sin(a * (1.3 + (i & 3) * 0.2) + i),
+      beat = Math.max(0, Math.sin(a * 2 * Math.PI * rate)),
+      q = quiet();
+    return { open: clamp(a * 5) * clamp(0.42 + wave * 0.5 + beat * 0.2) * Math.max(q, 0.28), beat: beat * wave * q };
+  }
+
+  // ---------- what can happen to it
+  const ring = (v = 1) => {
+    S.rings.unshift({ t: S.t, v });
+    S.rings.length = Math.min(8, S.rings.length);
+  };
+  function burst() {
+    if (S.burst >= 0) return;
+    S.burst = S.t;
+    S.talk = S.voice = S.round = 0;
+    glide('push', 0, 0.35, out);
+    if (calm) {
+      for (const w of words) w.dim = 0;
+      return;
+    } // less motion: the words fade instead of flying
+    for (const w of words) {
+      const dx = w.X - MOUTH.x,
+        dy = w.Y - MOUTH.y,
+        d = Math.hypot(dx, dy) + 1;
+      w.go = S.t + d / 640 + dice() * 0.12;
+      w.big = w.kind === 'mast' || w.kind === 'head';
+      w.vx = (dx / d) * (40 + dice() * 110) + (dice() - 0.5) * (w.big ? 420 : 300);
+      w.vy = -(130 + dice() * 260);
+      w.vr = (dice() - 0.5) * 11;
+    }
+    for (let i = 0; i < 90; i++) {
+      const a = dice() * 6.283,
+        v = 150 + dice() * 520;
+      pops.push({
+        x: MOUTH.x,
+        y: MOUTH.y,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v - 160,
+        r: 0,
+        vr: 0,
+        z: 0.25 + dice() * dice() * 0.9,
+        a: 0,
+        life: 0.7 + dice() * 0.7,
+        card: laid.card.drops[i & 3],
+        g: 900,
+        up: 20 + dice() * 90,
+      });
+    }
+    ring(1.5);
+  }
+  function shout(i, kind = 'has', late = 0) {
+    // a "ha" leaves somebody's mouth
+    if (pops.length > 160 || calm) return;
+    const mouth = i === -1,
+      at = mouth ? MOUTH : i === -2 ? { x: AT.thing.x + 55, y: AT.thing.y + 60 } : { x: AT.club.x + CLUB[i].x, y: AT.club.y + CLUB[i].y - 58 },
+      set = laid.card[kind];
+    pops.push({
+      x: at.x,
+      y: at.y,
+      vx: (dice() - 0.45) * (mouth ? 330 : 90),
+      vy: -(110 + dice() * 130),
+      r: (dice() - 0.5) * 0.7,
+      vr: (dice() - 0.5) * 1.4,
+      z: kind === 'hos' ? 1.15 : mouth ? 0.72 + dice() * 0.4 : 0.3 + dice() * 0.18,
+      a: -late,
+      life: kind === 'hos' ? 1.1 : 1.5,
+      card: set[(dice() * set.length) | 0],
+      up: 60 + dice() * 60,
+    });
+  }
+  function laugh(level = 0.6) {
+    // the family writes the article, one "ha" at a time
+    const t = AT.text,
+      z = 9.5 + clamp(level) * 12.5,
+      card = laid.card.laugh,
+      w = ((card.pw * z) / 24) * 0.82 + 2;
+    const c = (S.cursor ||= { x: 0, y: 0 });
+    if (c.x + w > t.w) {
+      c.x = 0;
+      c.y++;
+    }
+    if (c.y > 7) return;
+    S.laughs.push({
+      x: t.x + c.x + w / 2,
+      y: t.y + 13 + c.y * 18.4,
+      z: z / 24,
+      r: (dice() - 0.5) * 0.16,
+      at: S.t,
+      hue: [HUE.deep, HUE.red, HUE.blue, HUE.aqua][((S.laughs.length * 7) % 11) % 4],
+    });
+    c.x += w;
+  }
+
+  function step(dt) {
+    S.t += dt;
+    const t = S.t;
+    run();
+    if (S.shot === 'press') {
+      const k = 1 - Math.exp(-dt * 7);
+      for (const side of ['top', 'bottom']) free[side] += (asked[side] - free[side]) * k;
+      Object.assign(S, frame(SHOTS.press));
+    }
+    settleGround();
+    if (S.lands && t >= S.lands) land();
+    if (S.stamped >= 0 && t >= S.stamped + 0.17 && S.thump < S.stamped) {
+      S.thump = t;
+      S.wave = 0.55;
+      glide('wave', 0, 0.9, out);
+    }
+    S.strain = S.burst >= 0 ? Math.max(0, S.strain - dt * 9) : S.strain + (S.want - S.strain) * (1 - Math.exp(-dt * 2.4));
+    const since = t - S.kick;
+    S.now = clamp(S.strain + (since < 0.7 ? Math.exp(-since * 6) * 0.7 : 0), 0, 1.2);
+    S.talk += (S.voice - S.talk) * (1 - Math.exp(-dt * 26));
+    for (const i of [0, 1]) S.eyes[i] += (S.lookTo[i] - S.eyes[i]) * (1 - Math.exp(-dt * 11));
+    if (t > S.blinkAt + 0.16) S.blinkAt = t + 1.6 + dice() * 3.4;
+    if (S.burst >= 0) {
+      const a = t - S.burst;
+      S.wet = a > 2.1 ? 2000 : 1700 * (a / 1.9) ** 1.35;
+      const m = mood(-1);
+      if (m.beat > 0.85 && !S.high && quiet() > 0.25) {
+        ring((S.phase ? 0.5 : 0.35) + 0.5 * quiet());
+        shout(-1);
+      }
+      S.high = m.beat > 0.85;
+    } else S.wet = S.leak;
+    for (let i = 0; i < 60; i++) S.rays[i] += (S.raysTo[i] - S.rays[i]) * (1 - Math.exp(-dt * 9));
+    if (S.burst >= 0)
+      CLUB.forEach((_, i) => {
+        const up = mood(i).beat > 0.8;
+        if (up && !S.mood[i] && (i * 7 + Math.floor(t * 3)) % 5 === 0) shout(i);
+        S.mood[i] = up;
+      });
+    for (const w of words) {
+      if (t >= w.show && t < w.go) w.a += (w.dim - w.a) * (1 - Math.exp(-dt * 14));
+      if (t >= w.go && w.a > 0) w.up += (26 - w.up) * (1 - Math.exp(-dt * 3));
+    }
+    fall(dt);
+    for (const p of pops) {
+      p.a += dt;
+      if (p.a < 0) continue;
+      p.vy += (p.g || 0) * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.r += p.vr * dt;
+    }
+    pops = pops.filter(p => p.a < p.life);
+    const e = 1 - Math.exp(-dt * 4);
+    tilt.x += (tilt.tx - tilt.x) * e;
+    tilt.y += (tilt.ty - tilt.y) * e;
+  }
+  function land() {
+    // the paper hits the table: it buckles, the cup jumps, and a little dust comes out from under it
+    S.lands = 0;
+    S.landed = S.thump = S.t;
+    S.wave = 1.15;
+    glide('wave', 0, 1.25, out);
+    for (let i = 0; i < 34; i++) {
+      const along = dice(),
+        side = (dice() * 4) | 0,
+        [x, y] = [
+          [along * PAGE.w, -8],
+          [PAGE.w + 8, along * PAGE.crease],
+          [along * PAGE.w, PAGE.crease + 10],
+          [-8, along * PAGE.crease],
+        ][side],
+        v = 60 + dice() * 190,
+        a = Math.atan2(y - PAGE.crease / 2, x - PAGE.w / 2) + (dice() - 0.5) * 0.7;
+      pops.push({
+        x,
+        y,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v,
+        r: 0,
+        vr: 0,
+        z: 0.07 + dice() * dice() * 0.22,
+        a: 0,
+        life: 0.35 + dice() * 0.55,
+        card: laid.card.drops[i & 3],
+        up: 6 + dice() * 20,
+        hue: [0.72, 0.71, 0.7],
+      });
+    }
+  }
+  const pile = new Float32Array(72),
+    tilt = { x: 0, y: 0, tx: 0, ty: 0 };
+  function fall(dt) {
+    // words have weight. The big ones land on the edge of the screen and pile up
+    const loose = words.filter(w => S.t >= w.go && w.a > 0).sort((a, b) => b.Y - a.Y);
+    if (!loose.length) return;
+    const floor = PAGE.h / 2 + (H - free.bottom * D - S.y) / S.s - 2,
+      x0 = PAGE.w / 2 - Math.min(S.x, 330 * S.s) / S.s,
+      x1 = PAGE.w / 2 + Math.min(W - S.x, 330 * S.s) / S.s,
+      wide = x1 - x0,
+      jump = mood(-1).beat;
+    pile.fill(0);
+    for (const w of loose) {
+      w.vy += 1050 * dt;
+      w.X += w.vx * dt;
+      w.Y += w.vy * dt;
+      w.r += w.vr * dt;
+      const half = w.w / 2;
+      if (w.X < x0 + half) {
+        w.X = x0 + half;
+        w.vx = Math.abs(w.vx) * 0.5;
+      }
+      if (w.X > x1 - half) {
+        w.X = x1 - half;
+        w.vx = -Math.abs(w.vx) * 0.5;
+      }
+      if (!w.big || S.sweep) {
+        if (w.Y > floor + 200) {
+          w.a = 0;
+          w.show = 1e9;
+        }
+        continue;
+      }
+      const a = clamp(Math.floor(((w.X - half * 0.9 - x0) / wide) * 72), 0, 71),
+        b = clamp(Math.floor(((w.X + half * 0.9 - x0) / wide) * 72), 0, 71);
+      let top = 0;
+      for (let i = a; i <= b; i++) top = Math.max(top, pile[i]);
+      const rest = floor - top * 0.66 - w.z * 0.42;
+      if (w.Y > rest) {
+        w.Y = rest;
+        w.vx *= 0.7;
+        w.vr *= 0.45;
+        w.r *= 0.84;
+        w.vy = jump > 0.5 && Math.abs(w.vy) < 70 ? -(90 + ((w.w * 7919) % 150)) * jump : -Math.abs(w.vy) * 0.24;
+      }
+      if (w.Y > rest - w.z * 0.5) for (let i = a; i <= b; i++) pile[i] = top + w.z * 0.95;
+    }
+  }
+
+  // While somebody tells him their news, his photograph lies above the press. The page pushes it away as it comes out.
+  function photograph(cam) {
+    if (S.card < 0.01 || S.shot !== 'press') return null;
+    const top = free.top * D,
+      edge = cam.y + turned([0, PAGE.h / 2, 0], cam.rx, cam.ry, cam.rz)[1] * cam.s,
+      room = edge + (S.feed - 0.09) * PAGE.h * cam.s * 0.995 - top,
+      tall = Math.min(room * 0.84, 340 * D);
+    if (tall < 90 * D) return null;
+    const rest = top + room * 0.49,
+      y = Math.min(rest, edge - tall * 0.55),
+      pushed = (rest - y) / tall,
+      air = 1 - S.card;
+    return [cam.x - 6 * D + pushed * 14 * D + air * tall * 0.5, y - air * tall * 0.7, tall * (1 + air * 0.8), -0.055 + pushed * 0.1 + air * 0.9];
+  }
+
+  // ---------- one frame
+  let turnClub = 0,
+    stale = true; // the photos on the lower half have not been drawn for this edition yet
+  const lean = matchMedia('(pointer: coarse)').matches;
+  const beatOf = () => (S.phase?.kind === 'answer' ? 0.5 + 0.5 * Math.cos(((S.t - S.phase.at) / 0.34 - 0.25) * 2 * Math.PI) : 0); // palms meet on every "ha"
+  function drawFlat() {
+    // no 3D here: the same page, faces and words, on a plain canvas
+    const g = flat,
+      t = S.t,
+      s = S.now || 0,
+      me = mood(-1),
+      it = mood(-2),
+      gone = S.wet > 260,
+      folded = S.fold > 1.6 && !gone,
+      cream = HUE.cream,
+      W2 = PAGE.w,
+      H2 = folded ? PAGE.crease : PAGE.h;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = gone ? HUE.sun : '#24262c';
+    g.fillRect(0, 0, W, H);
+    if (gone) {
+      g.fillStyle = '#f7a51c';
+      for (let i = 0; i < 16; i++) {
+        g.beginPath();
+        g.moveTo(S.x, S.y);
+        g.arc(S.x, S.y, W + H, ((i + t * 0.05) * Math.PI) / 8, ((i + 0.5 + t * 0.05) * Math.PI) / 8);
+        g.fill();
+      }
+    }
+    g.translate(S.x + S.toss * W * 0.6, S.y + (S.hidden - S.toss * 0.8) * H);
+    g.rotate(-S.rz);
+    g.scale(S.s, S.s);
+    g.translate(-W2 / 2, -PAGE.h / 2);
+    g.save();
+    g.beginPath();
+    g.rect(-20, -20, W2 + 40, (S.shot === 'press' ? S.feed * PAGE.h : H2) + 20);
+    g.clip();
+    g.fillStyle = 'rgba(0,0,0,.35)';
+    g.fillRect(6, 9, W2, H2);
+    g.drawImage(gone ? laid.tint : laid.grey, 0, 0, W2, PAGE.h);
+    const look = { t, strain: s, open: me.open, beat: me.beat, talk: S.talk, round: S.phase?.kind === 'call' ? 1 : 0, look: S.eyes, soft: S.soft };
+    editor(pen[0], faceC.width, faceC.height, look);
+    if (news.drawing) thing(pen[1], thingC.width, thingC.height, news.drawing, { t, strain: s, open: it.open, beat: it.beat });
+    club(pen[2], clubC.width, clubC.height, { t, strain: s * 0.7, move: S.phase?.move || 'up', clap: 0.5, of: mood });
+    for (const [b, c] of [[AT.editor, faceC], ...(news.drawing ? [[AT.thing, thingC]] : []), [AT.club, clubC]]) {
+      g.filter = gone ? 'none' : 'grayscale(1) contrast(1.15)';
+      g.drawImage(c, b.x, b.y, b.w, b.h);
+      g.filter = 'none';
+      g.strokeStyle = gone ? HUE.deep : HUE.ink;
+      g.strokeRect(b.x, b.y, b.w, b.h);
+    }
+    g.textBaseline = 'alphabetic';
+    g.textAlign = 'left';
+    if (!gone)
+      for (const w of words)
+        if (w.a > 0.02) {
+          g.globalAlpha = clamp(w.a);
+          g.fillStyle = HUE.ink;
+          g.save();
+          g.translate(w.x, w.y);
+          g.scale(1 / laid.k, 1 / laid.k);
+          g.font = w.font;
+          g.fillText(w.q, 0, 0);
+          g.restore();
+        }
+    g.globalAlpha = 1;
+    if (S.timer != null) {
+      g.fillStyle = gone ? cream : HUE.ink;
+      g.font = '700 18px Head';
+      g.fillText(minutes(S.timer), 16, 42);
+    }
+    g.fillStyle = HUE.deep;
+    g.font = '400 17px Text';
+    if (gone) for (const h of S.laughs) g.fillText(WORDS[lang].ha, h.x - 6, h.y);
+    if (gone && S.score != null) {
+      g.fillStyle = HUE.red;
+      g.textAlign = 'center';
+      g.font = '700 150px Head';
+      g.fillText(S.score, AT.head.x + AT.head.w / 2, 250);
+    }
+    if (gone && S.left != null) {
+      g.fillStyle = cream;
+      g.textAlign = 'center';
+      g.font = '700 38px Head';
+      g.fillText(minutes(S.left), 292, AT.correction.y + 39);
+      g.font = '700 30px Head';
+      g.fillText(
+        Array(S.phase?.kind === 'call' ? 2 : 3)
+          .fill(S.phase?.kind === 'call' ? WORDS[lang].ho : WORDS[lang].ha)
+          .join(' '),
+        98,
+        AT.weather.y + 37,
+      );
+    }
+    g.restore();
+    if (S.press > 0.01) {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.fillStyle = '#5b5d66';
+      g.fillRect(0, S.y + (S.feed - 0.5) * PAGE.h * S.s, W, 26 * D);
+      g.fillStyle = '#1c1d22';
+      g.fillRect(0, S.y + (S.feed - 0.5) * PAGE.h * S.s + 26 * D, W, H);
+    }
+  }
+  function draw() {
+    if (lost || !laid) return;
+    if (flat) return drawFlat();
+    const t = S.t,
+      s = S.now || 0,
+      me = mood(-1),
+      it = mood(-2),
+      open = S.fold < 1.6 || S.burst >= 0;
+    const blink = t > S.blinkAt ? Math.sin(clamp((t - S.blinkAt) / 0.16) * Math.PI) : 0;
+    // The three drawings take turns, like animation made on twos, so a small phone never draws more than one of them in a frame.
+    const busy = S.burst >= 0 || s > 0.2,
+      n1 = turnClub++,
+      all = (!lean && busy) || n1 < 3,
+      first = stale && open,
+      mine = k => all || first || (busy ? n1 % 4 === k : n1 % 8 === k);
+    if (first) stale = false;
+    if (all || n1 % 2 === 0) {
+      editor(pen[0], faceC.width, faceC.height, {
+        t,
+        strain: s,
+        open: me.open,
+        beat: me.beat,
+        talk: S.talk,
+        round: S.phase?.kind === 'call' ? clamp((t - S.phase.at) * 8) * (0.35 + 0.65 * S.talk) : S.round,
+        look: S.eyes,
+        blink,
+        soft: S.soft,
+        move: S.hark > 0.01 ? 'ear' : S.phase?.move,
+        lead: S.hark > 0.01 ? S.hark : S.lead,
+        clap: beatOf(),
+      });
+      upload(gl, pics.face, faceC);
+    }
+    if (open && news.drawing && mine(1)) {
+      thing(pen[1], thingC.width, thingC.height, news.drawing, { t, strain: s * 0.9, open: it.open, beat: it.beat });
+      upload(gl, pics.thing, thingC);
+    }
+    if (open && mine(3)) {
+      club(pen[2], clubC.width, clubC.height, { t, strain: s * 0.7, move: S.phase?.move || 'up', clap: beatOf(), of: mood });
+      upload(gl, pics.club, clubC);
+    }
+    if (!ground) settleGround();
+    const cam = camera(),
+      floor = ground.now;
+    const live = calm ? 0 : 1,
+      air = S.toss,
+      since = t - S.landed,
+      squash = since < 0.5 ? Math.exp(-since * 9) * Math.cos(since * 21) * 0.035 : 0,
+      shake = (s * 1.1 + me.beat * 2.6) * live,
+      px = cam.x + Math.sin(t * 71) * shake * D * 0.8 + air * W * 0.62,
+      py = cam.y + (Math.sin(t * 57 + 2) * shake * 0.7 + Math.sin(t * 0.9) * 1.4 * live) * D - S.lift * 10 * D + S.hidden * H * 1.05 - air * H * 0.62;
+    const rot = [
+      cam.rx + (tilt.y * 0.1 + Math.sin(t * 0.7) * 0.008) * live + s * 0.012 * Math.sin(t * 41) * live - air * 0.55,
+      cam.ry + (tilt.x * 0.16 + Math.sin(t * 0.53 + 1) * 0.012) * live + me.beat * 0.03 * Math.sin(t * 9) * live + air * 0.5,
+      cam.rz + s * 0.008 * Math.sin(t * 43) * live + me.beat * 0.02 * Math.sin(t * 17) * live + air * 2.1,
+    ];
+    const scale = cam.s * (1 + S.lift * 0.03 + air * 0.75 - squash),
+      rings = new Float32Array(16).fill(-1);
+    S.rings.forEach((h, i) => {
+      rings[i * 2] = t - h.t;
+      rings[i * 2 + 1] = h.v;
+    });
+    const puff = S.burst >= 0 ? me.beat * 0.22 : s * 0.85;
+    const use = (q, fold = S.fold) => {
+      gl.useProgram(q.p);
+      const u = q.u;
+      gl.uniform2f(u.uPage, PAGE.w, PAGE.h);
+      gl.uniform2f(u.uMouth, MOUTH.x, MOUTH.y);
+      gl.uniform1f(u.uT, calm ? 3 : t);
+      gl.uniform1f(u.uWet, S.wet);
+      gl.uniform1f(u.uSunny, S.sun);
+      if (u.uView) {
+        gl.uniform4f(u.uView, (2 * scale) / W, (2 * scale) / H, (px / W) * 2 - 1, 1 - (py / H) * 2);
+        gl.uniform3f(u.uRot, ...rot);
+        gl.uniform1f(u.uPuff, puff);
+        gl.uniform1f(u.uShake, (s + me.beat * 0.3) * live);
+        gl.uniform1f(u.uFold, fold);
+        gl.uniform1f(u.uWave, S.wave * live);
+        gl.uniform2fv(u.uHa, rings);
+      }
+      if (u.uInk) gl.uniform1f(u.uInk, S.ink);
+      return u;
+    };
+    const mesh1 = (m, n) => {
+      gl.bindVertexArray(m.vao);
+      if (n == null) gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0);
+      else gl.drawElementsInstanced(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0, n);
+    };
+
+    gl.viewport(0, 0, W, H);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    let u = use(P.room);
+    const hub = [mix(MOUTH.x, PAGE.w / 2, S.clock), mix(MOUTH.y, PAGE.h / 2, S.clock)];
+    const at = turned([MOUTH.x - PAGE.w / 2, PAGE.h / 2 - MOUTH.y, 0], ...rot),
+      wood = turned([MOUTH.x - PAGE.w / 2, PAGE.h / 2 - MOUTH.y, 0], floor.rx, floor.ry, floor.rz),
+      shock = t - S.thump,
+      jolted = shock < 0.4 ? Math.exp(-shock * 11) * Math.sin(shock * 62) * 3.2 * D * live : 0;
+    gl.uniform2f(u.uRes, W, H);
+    gl.uniform2f(u.uAt, px + at[0] * scale, H - py - at[1] * scale);
+    gl.uniform1f(u.uS, scale);
+    const board = [floor.x + wood[0] * floor.s, H - floor.y - wood[1] * floor.s + jolted, floor.s];
+    gl.uniform3f(u.uWood, ...board);
+    gl.uniform2f(u.uHub, ...hub);
+    gl.uniform1f(u.uClock, S.clock);
+    gl.uniform1f(u.uHand, S.hand);
+    gl.uniform4fv(u.uRays, S.rays);
+    gl.uniform3f(u.uTable, 0.165, 0.17, 0.195);
+    gl.uniform3f(u.uSunA, ...rgb('#fbbd23'));
+    gl.uniform3f(u.uSunB, ...rgb('#f59a12'));
+    gl.uniform3f(u.uLit, ...rgb('#ffe04a'));
+    gl.bindVertexArray(mesh.one.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    const table = W > H ? WIDE : NARROW,
+      still = q => {
+        gl.uniform4f(q.uView, (2 * floor.s) / W, (2 * floor.s) / H, (floor.x / W) * 2 - 1, 1 - ((floor.y - jolted) / H) * 2);
+        gl.uniform3f(q.uRot, floor.rx + tilt.y * 0.04 * live, floor.ry + tilt.x * 0.06 * live, floor.rz);
+      },
+      hop = i => {
+        const u = shock - 0.02 - i * 0.025;
+        if (u > 0 && u < 0.62) return Math.abs(Math.sin((u / 0.31) * Math.PI)) * Math.exp(-u * 4.2) * 1.5 * live;
+        return S.burst < 0 ? 0 : Math.max(0, Math.sin((t - S.burst) * 2 * Math.PI * (S.phase ? 2.94 : 4.1) + i * 1.3)) * me.beat * live;
+      };
+    if (S.served > 0 && S.away < 1) {
+      const v = use(P.prop, 0);
+      still(v);
+      gl.uniform1i(v.uPic, 0);
+      gl.uniform1f(v.uShow, S.served);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, pics.table);
+      table.forEach(([name, x, y, size, turn = 0, when], i) => {
+        const c = CUTS[name],
+          shut = smooth(clamp(S.fold / 1.2)),
+          crowded =
+            when == null && S.shot === 'cover' && table === NARROW
+              ? clamp(((cam.y + (y - size * 0.5 - PAGE.h / 2) * cam.s) / D - free.top + 34) / 16)
+              : 1,
+          here = (when > 0 ? 1 - shut : when < 0 ? shut : 1) * crowded;
+        if (!c || here <= 0) return;
+        gl.uniform1f(v.uShow, S.served * here);
+        const h = hop(i),
+          w = size * c.w,
+          far = S.away * S.away * (x < PAGE.w / 2 ? -420 : 420);
+        gl.uniform4f(v.uBox, x - w / 2 + far, y - (size * c.h) / 2, w, size * c.h);
+        gl.uniform4f(v.uCut, ...c.cut);
+        gl.uniform2f(v.uHop, turn + h * 0.1 * (i % 2 ? 1 : -1), h);
+        mesh1(mesh.one);
+      });
+    }
+    const card = photograph(cam);
+    if (card) {
+      const v = use(P.snap);
+      gl.uniform2f(v.uRes, W, H);
+      gl.uniform3f(v.uWood, ...board);
+      gl.uniform4f(v.uCard, ...card);
+      gl.uniform1f(v.uShow, S.card);
+      gl.uniform1i(v.uPic, 0);
+      gl.uniform1i(v.uTag, 1);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, pics.tag);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, pics.face);
+      mesh1(mesh.one);
+    }
+    u = use(P.shadow, 0);
+    const high = S.lift + puff * 0.4 + air * 2.4;
+    gl.uniform1f(u.uDust, since / 0.85);
+    gl.uniform1f(u.uSoft, 20 + high * 46);
+    gl.uniform1f(u.uDark, Math.max(0.14, 0.58 - high * 0.14));
+    gl.uniform2f(u.uDrop, 7 + high * 16, 11 + high * 30);
+    gl.uniform1f(u.uTall, mix(PAGE.h, PAGE.crease, smooth(clamp((S.fold - 0.6) / 1.2))));
+    mesh1(mesh.one);
+
+    // words in three piles: on the lower half, on the upper half, and loose in the air
+    let n = 0;
+    const group = [],
+      add = (x, y, r, z, card, w, h, up, a, c, m) => {
+        if (n < MOST) cards.set([x, y, r, z, w, h, up, a, ...card.uv, c[0], c[1], c[2], m], n++ * 16);
+      },
+      wob = s * 0.5 * live;
+    const put = w => {
+      const j = t - w.hop,
+        hop = j > 0 && j < 0.5 ? Math.sin(j * 6.283) * Math.exp(-j * 5) * live : 0,
+        f = w.fell == null || calm ? 0 : 1 - out(clamp((t - w.fell) / 0.2));
+      add(
+        w.X + Math.sin(t * 50 + w.x0) * wob,
+        w.Y + Math.cos(t * 44 + w.x0 * 1.7) * wob,
+        w.r,
+        1 + hop * 0.12 + f * 0.9,
+        w.card,
+        w.card.pw,
+        w.card.ph,
+        w.up + hop * 14 + f * 60,
+        clamp(w.a),
+        w.c,
+        0,
+      );
+    };
+    const number = (text, set, cx, cy, z, hue, gap = 1) => {
+      const cs = [...String(text)].map(q => set[q]),
+        edge = 6 / laid.k,
+        total = cs.reduce((a, c) => a + c.pw - edge + gap, 0) * z;
+      let x = cx - total / 2;
+      for (const c of cs) {
+        const w = (c.pw - edge + gap) * z;
+        add(x + w / 2, cy + c.dy * z, 0, z, c, c.pw, c.ph, 4, 1, hue, 1);
+        x += w;
+      }
+    };
+    const cream = rgb(HUE.cream),
+      wetAt = b => S.wet > Math.hypot(b.x + b.w / 2 - MOUTH.x, b.y + b.h / 2 - MOUTH.y) + 60;
+    group[0] = n;
+    if (open) {
+      for (const w of words) if (w.a > 0.004 && t < w.go && w.y0 > PAGE.crease) put(w);
+      for (const h of S.laughs) {
+        if (S.burst < 0 && S.wet < Math.hypot(h.x - MOUTH.x, h.y - MOUTH.y)) continue; // the colour has gone back past it
+        const j = clamp((t - h.at) / 0.22),
+          z = h.z * (1 + (1 - out(j)) * 1.3);
+        add(h.x, h.y - 24 * h.z * 0.1, h.r, z, laid.card.laugh, laid.card.laugh.pw, laid.card.laugh.ph, (1 - j) * 40, j, rgb(h.hue), 1);
+      }
+      if (S.stamped >= 0 && (S.burst >= 0 || S.wet > 300)) {
+        const c = laid.card.stamp,
+          u = calm ? 1 : clamp((t - S.stamped) / 0.17);
+        add(288, 431, -0.17, mix(2.7, 1, u * u), c, c.pw, c.ph, (1 - u) * 120 + 1, Math.min(1, u * 1.6), [1, 1, 1], 3);
+      }
+      if (S.burst >= 0 && wetAt(AT.weather)) {
+        // when to laugh: he calls ho ho, then each ha jumps on its beat
+        const calling = S.phase?.kind === 'call',
+          c = calling ? laid.card.ho : laid.card.ha,
+          many = calling ? 2 : 3,
+          apart = c.pw + 1,
+          z = Math.min(1, 158 / (many * apart));
+        for (let i = 0; i < many; i++) {
+          const beat = S.phase ? (t - S.phase.at) / (calling ? 0.42 : 0.34) - i : 9,
+            turn = calling ? beat : ((beat % many) + many) % many,
+            up = S.phase && beat >= 0 && turn < 1 ? Math.sin(turn * Math.PI) * live : 0;
+          add(
+            98 + (i - (many - 1) / 2) * apart * z,
+            AT.weather.y + 26 - up * 5,
+            0,
+            z * (1 + up * 0.24),
+            c,
+            c.pw,
+            c.ph,
+            3 + up * 16,
+            beat < 0 ? 0.45 : 1,
+            mix3(cream, [1, 0.93, 0.32], up),
+            1,
+          );
+        }
+        if (S.left != null) number(minutes(S.left), laid.card.mid, 292, AT.correction.y + 39, 1, cream);
+      }
+    }
+    group[1] = n;
+    for (const w of words) if (w.a > 0.004 && t < w.go && w.y0 <= PAGE.crease) put(w);
+    if (S.timer != null) {
+      number(minutes(S.timer), laid.card.small, 32, 36, 1, S.wet > 160 ? cream : [0.11, 0.1, 0.09]);
+    }
+    if (S.score != null && wetAt(AT.head))
+      number(S.score, laid.card.big, AT.head.x + AT.head.w / 2, 250, 1 + 0.1 * Math.exp(-(t - S.bump) * 9), rgb(HUE.red), 3);
+    group[2] = n;
+    for (const w of words) if (w.a > 0.004 && t >= w.go) put(w);
+    for (const p of pops)
+      if (p.a >= 0)
+        add(
+          p.x,
+          p.y,
+          p.r,
+          p.z * Math.min(1, p.a * 9),
+          p.card,
+          p.card.pw,
+          p.card.ph,
+          p.up,
+          clamp((p.life - p.a) * 4),
+          p.hue || [1, 1, 1],
+          p.hue ? 1 : 2,
+        );
+    group[3] = n;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, cards.subarray(0, n * 16));
+    const type = i => {
+      const from = group[i],
+        count = group[i + 1] - from;
+      if (!count) return;
+      const v = use(P.word);
+      gl.uniform1i(v.uAtlas, 0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, pics.atlas);
+      gl.bindVertexArray(mesh.card.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      for (let a = 0; a < 4; a++) gl.vertexAttribPointer(a + 1, 4, gl.FLOAT, false, 64, from * 64 + a * 16);
+      mesh1(mesh.card, count);
+    };
+    const half = lower => {
+      const v = use(P.sheet);
+      gl.uniform4f(v.uBox, 0, lower ? PAGE.crease : 0, PAGE.w, PAGE.crease);
+      gl.uniform1i(v.uGrey, 0);
+      gl.uniform1i(v.uTint, 1);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, pics.tint);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, pics.grey);
+      mesh1(mesh.half);
+    };
+    const print = (b, pic, dot, edge, ink) => {
+      const v = use(P.photo);
+      if (ink != null) gl.uniform1f(v.uInk, Math.min(ink, S.ink));
+      gl.uniform1i(v.uPic, 0);
+      gl.uniform4f(v.uBox, b.x, b.y, b.w, b.h);
+      gl.uniform1f(v.uCell, dot);
+      gl.uniform3f(v.uFrame, ...edge);
+      gl.bindTexture(gl.TEXTURE_2D, pic);
+      mesh1(mesh.pic);
+    };
+    const deep = rgb(HUE.deep);
+    const lower = () => {
+      if (open) {
+        if (news.drawing) print(AT.thing, pics.thing, 2, deep, AT.thing.y + (AT.thing.h + 6) * S.seen);
+        print(AT.club, pics.club, 1.9, deep);
+        type(0);
+      }
+    };
+    half(true);
+    if (S.fold > 0) lower();
+    half(false);
+    if (S.fold <= 0) lower();
+    print(AT.editor, pics.face, 2.15, cream);
+    type(1);
+    type(2);
+    const cup = table.find(q => q[0] === 'chai'),
+      clear = S.shot !== 'cover' || table === WIDE || (cam.y + (cup[2] - cup[3] * 0.5 - PAGE.h / 2) * cam.s) / D - free.top + 34 > 8;
+    if (clear && S.served > 0 && S.away < 1 && live) {
+      const v = use(P.steam, 0),
+        z = cup[3];
+      still(v);
+      gl.uniform1f(v.uShow, S.served * (1 - S.away) * (S.wet > 300 ? 0.55 : 1));
+      gl.uniform4f(v.uBox, cup[1] - z * 0.42, cup[2] - z * 1.52, z * 0.8, z * 1.45);
+      mesh1(mesh.one);
+    }
+    if (S.press > 0.001) {
+      const f = frame(SHOTS.press),
+        r = ROLL * f.s,
+        sink = (1 - S.press) * r * 2.6,
+        y = H - (H - free.bottom * D - r * 0.02) + r * 0.02 - sink,
+        v = use(P.press, 0);
+      gl.uniform2f(v.uRes, W, H);
+      gl.uniform2f(v.uRoll, y, r);
+      gl.uniform2f(v.uInker, y - r * 0.02, r * 0.3);
+      gl.uniform1f(v.uTurn, -(S.feed * PAGE.h * f.s) / r);
+      gl.uniform1f(v.uPx, f.s);
+      gl.uniform2f(v.uBand, -1, ((y + r * 1.9) / H) * 2 - 1);
+      gl.uniform1i(v.uType, 0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, pics.type);
+      mesh1(mesh.one);
+    }
+  }
+
+  reset();
+  Object.assign(S, START);
+  if (gl) boot();
+  return {
+    S,
+    PAGE,
+    AT,
+    MOUTH,
+    step,
+    draw,
+    size,
+    reset,
+    aim,
+    glide,
+    burst,
+    laugh,
+    ring,
+    shout,
+    mood: () => mood(-1),
+    get words() {
+      return words;
+    },
+    get news() {
+      return news;
+    },
+    get lang() {
+      return lang;
+    },
+    set,
+    quality(q) {
+      quality = q;
+      size();
+    },
+    // today's paper is thrown in through the door, and lands on the table
+    toss(secs) {
+      S.hidden = 0;
+      moving.delete('hidden');
+      if (calm) return;
+      S.toss = 1;
+      S.wave = 0.4;
+      S.lands = S.t + secs;
+      glide('toss', 0, secs, u => u ** 1.45);
+    },
+    // tomorrow is another day: the colour runs back into his mouth
+    drain(secs) {
+      if (S.burst < 0 || calm) return false;
+      Object.assign(S, { burst: -1, settled: -1, phase: null, lead: 0, left: null, timer: null, leak: 900, wet: 900 });
+      pops = [];
+      moving.delete('clock');
+      S.clock = 0;
+      glide('leak', 0, secs, u => 1 - (1 - u) ** 1.7);
+      return true;
+    },
+    // in the press, the rollers slide to their new height
+    space(room, secs = 0) {
+      if (Object.keys(room).every(k => Math.abs(room[k] - asked[k]) < 1)) return;
+      asked = { ...free, ...room };
+      free = S.shot === 'press' && S.press > 0.5 ? { ...asked, top: free.top, bottom: free.bottom } : { ...asked };
+      aim(S.shot, secs);
+    },
+    relay() {
+      const old = words;
+      size();
+      lay();
+      words.forEach((w, i) => {
+        if (old[i]?.part === w.part) Object.assign(w, { a: old[i].a, show: old[i].show, dim: old[i].dim, n: old[i].n });
+      });
+    },
+    say(part, secs) {
+      // the words of one line appear as he reads them
+      const mine = words.filter(w => w.part === part),
+        total = mine.reduce((a, w) => a + w.q.length + 1, 0) || 1;
+      let n = 0;
+      for (const w of words) if (w.show < S.t && !['mast', 'headline', 'deck'].includes(w.part)) w.dim = 0.62;
+      for (const w of mine) {
+        const at = S.t + (secs * n) / total;
+        w.show = Math.min(w.show, at);
+        w.hop = at;
+        w.dim = 1;
+        n += w.q.length + 1;
+      }
+      if (S.shot === 'read') aim('read', 0.9, part);
+    },
+    drop(part) {
+      // a line stamped on whole, word by word
+      const mine = words.filter(w => w.part === part && w.show > S.t);
+      mine.forEach((w, i) => {
+        w.show = w.fell = S.t + i * 0.075;
+      });
+      return mine.length * 0.075;
+    },
+    voice(v) {
+      S.voice = v;
+    },
+    hold(v) {
+      S.want = v;
+    },
+    slip() {
+      S.kick = S.t;
+      ring(0.5);
+    },
+    look(x, y) {
+      S.lookTo = [x, y];
+    },
+    watch(clientX, clientY) {
+      // his eyes follow a finger or a mouse, wherever his picture is
+      const b = canvas.getBoundingClientRect(),
+        c = photograph(camera()),
+        [x, y, z] = c
+          ? [c[0] / D, c[1] / D - (c[2] / D) * 0.06, (c[2] / D) * 0.8]
+          : [(S.x + (MOUTH.x - PAGE.w / 2) * S.s) / D, (S.y + (MOUTH.y - 40 - PAGE.h / 2) * S.s) / D, (170 * S.s) / D];
+      S.lookTo = [clamp((clientX - b.left - x) / z, -1, 1), clamp((clientY - b.top - y) / z, -1, 1)];
+    },
+    listen(on) {
+      // a hand behind his ear
+      if (on && calm) S.hark = 1;
+      else glide('hark', on ? 1 : 0, on ? 0.5 : 0.25, on ? spring : smooth);
+    },
+    show(secs) {
+      if (calm) S.card = 1;
+      else glide('card', 1, secs, u => u ** 1.4);
+    },
+    phase(kind, move) {
+      if (kind && move !== S.phase?.move) {
+        S.lead = 0;
+        glide('lead', 1, 0.45, spring);
+      }
+      S.phase = kind && { kind, move, at: S.t };
+      if (kind === 'call') {
+        shout(-1, 'hos');
+        shout(-1, 'hos', 0.44); // as he says it
+      }
+    },
+    settle() {
+      S.settled = S.t;
+      if (S.phase) S.phase = null;
+      S.lead = 0;
+    },
+    sweep() {
+      S.sweep = true;
+    },
+    stamp() {
+      // today's workout, done
+      S.stamped = S.t;
+    },
+    tick(second, laughing) {
+      S.hand = second;
+      if (laughing) S.raysTo[clamp(Math.floor(second), 0, 59)] = 1;
+    },
+    score(n) {
+      if (n !== S.score) S.bump = S.t;
+      S.score = n;
+    },
+    left(n) {
+      S.left = n;
+    },
+    tilt(x, y) {
+      tilt.tx = x;
+      tilt.ty = y;
+    },
+    at(clientX, clientY) {
+      const b = canvas.getBoundingClientRect();
+      return { x: ((clientX - b.left) * D - S.x) / S.s + PAGE.w / 2, y: ((clientY - b.top) * D - S.y) / S.s + PAGE.h / 2 };
+    },
+  };
+}

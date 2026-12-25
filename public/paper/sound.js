@@ -1,0 +1,320 @@
+// Every sound the paper makes. The voice is Sarvam's Bulbul: recorded for the ready-made papers, live for yours.
+// Paper, press, flaps and practice coughs are made here from noise, so there is nothing to download for them.
+//
+//   const sound = openSound();                       // inside a tap: phones allow sound only then
+//   sound.hum('rustle' | 'thud' | 'flap' | 'stamp' | 'pop')
+//   const line = await sound.fetch(url or Request)   // the whole line, ready to play at once. null if there is none
+//   await sound.play(line)                           // resolves when it has been heard;  line.duration is known at once
+//   sound.level()                                    // how loud the voice is right now, 0 to 1
+import { loudness } from '../shared/mic.js';
+
+export function openSound() {
+  if (!(window.AudioContext || window.webkitAudioContext))
+    return { silent: true, ctx: {}, hum: () => 0, press() {}, fetch: async () => null, play: async () => true, level: () => 0, hush() {} };
+  const ctx = new (window.AudioContext || window.webkitAudioContext)(),
+    out = ctx.createGain();
+  out.connect(ctx.destination);
+  ctx.resume?.();
+  const made = new Map();
+  let env = [],
+    src = null,
+    from = 0,
+    turn = 0;
+  const render = (secs, fn) => {
+    const n = Math.ceil(secs * ctx.sampleRate),
+      b = ctx.createBuffer(1, n, ctx.sampleRate),
+      x = b.getChannelData(0);
+    fn(x, ctx.sampleRate);
+    return b;
+  };
+  const noise = () => Math.random() * 2 - 1;
+
+  // A resonance: what a throat, a sheet of paper or a wooden type case does to a rough noise.
+  const tuned = (rate, hz, width) => {
+    const r = Math.exp((-Math.PI * width) / rate),
+      c = 2 * r * Math.cos((2 * Math.PI * hz) / rate),
+      g = (1 - r * r) * 0.9;
+    let a = 0,
+      b = 0;
+    return v => {
+      const y = g * v + c * a - r * r * b;
+      b = a;
+      a = y;
+      return y;
+    };
+  };
+  const MAKE = {
+    rustle: () =>
+      render(0.55, (x, r) => {
+        const f = tuned(r, 3400, 2600),
+          h = tuned(r, 6200, 3000);
+        let e = 0;
+        for (let i = 0; i < x.length; i++) {
+          if (Math.random() < 90 / r) e = 0.4 + Math.random() * 0.6;
+          e *= 1 - 22 / r;
+          const v = noise() * e,
+            u = i / x.length;
+          x[i] = (f(v) + h(v) * 0.7) * Math.sin(Math.PI * u) * 0.9;
+        }
+      }),
+    thud: () =>
+      render(0.35, (x, r) => {
+        const f = tuned(r, 420, 380);
+        let p = 0;
+        for (let i = 0; i < x.length; i++) {
+          const t = i / r;
+          p += (2 * Math.PI * (52 + 95 * Math.exp(-t * 34))) / r;
+          x[i] = Math.sin(p) * Math.exp(-t * 15) * 0.75 + f(noise()) * Math.exp(-t * 46) * 0.8;
+        }
+      }),
+    flap: () =>
+      render(0.05, (x, r) => {
+        const f = tuned(r, 1900, 900);
+        for (let i = 0; i < x.length; i++) x[i] = f(noise()) * Math.exp((-i / r) * 150) * 0.8;
+      }),
+    stamp: () =>
+      render(0.22, (x, r) => {
+        const f = tuned(r, 900, 700);
+        let p = 0;
+        for (let i = 0; i < x.length; i++) {
+          const t = i / r;
+          p += (2 * Math.PI * (70 + 120 * Math.exp(-t * 60))) / r;
+          x[i] = (Math.sin(p) * Math.exp(-t * 26) + f(noise()) * Math.exp(-t * 90)) * 0.7;
+        }
+      }),
+    pop: () =>
+      render(0.9, (x, r) => {
+        const f = tuned(r, 2400, 2400);
+        let p = 0;
+        for (let i = 0; i < x.length; i++) {
+          const t = i / r;
+          p += (2 * Math.PI * (60 + 210 * Math.exp(-t * 24))) / r;
+          x[i] =
+            Math.sin(p) * Math.exp(-t * 9) * 0.85 +
+            f(noise()) * (Math.exp(-t * 30) + 0.1 * Math.exp(-t * 5) * (Math.random() < 0.02 ? 6 : 0.4)) * 0.8;
+        }
+      }),
+    press: () =>
+      render(1, (x, r) => {
+        const f = tuned(r, 760, 500),
+          g = tuned(r, 190, 120);
+        for (let i = 0; i < x.length; i++) {
+          const t = i / r,
+            hit = Math.exp(-((t * 4) % 1) * 16) * (Math.floor(t * 4) % 2 ? 0.55 : 1);
+          x[i] = (f(noise()) * hit * 0.8 + g(noise()) * 0.3) * 0.55;
+        }
+      }),
+    cough: () =>
+      render(0.62, (x, r) => {
+        const a = tuned(r, 780, 420),
+          b = tuned(r, 1500, 700),
+          c = tuned(r, 3100, 1400);
+        for (let i = 0; i < x.length; i++) {
+          const t = i / r,
+            e = Math.min(1, t * 160) * Math.exp(-t * 17) + (t > 0.27 ? Math.min(1, (t - 0.27) * 130) * Math.exp(-(t - 0.27) * 13) * 0.75 : 0),
+            v = noise() * e;
+          x[i] = (a(v) * 1.1 + b(v) * 0.8 + c(v) * 0.35) * 1.1;
+        }
+      }),
+    hoho: () =>
+      render(0.95, (x, r) =>
+        sing(
+          x,
+          r,
+          [
+            [0.02, 0.3, 118, 'o'],
+            [0.46, 0.36, 108, 'o'],
+          ],
+          0.8,
+        ),
+      ),
+    haha: () =>
+      render(1.7, (x, r) => {
+        for (const [f0, late, loud] of [
+          [122, 0, 0.42],
+          [228, 0.05, 0.3],
+          [176, 0.11, 0.3],
+          [262, 0.02, 0.22],
+          [104, 0.08, 0.32],
+        ])
+          sing(
+            x,
+            r,
+            [0, 1, 2, 3, 4, 5].map(i => [late + i * 0.235 * (1 + (f0 % 7) * 0.012), 0.19, f0 * (1.14 - i * 0.035), 'a']),
+            loud,
+          );
+      }),
+  };
+  function sing(x, r, notes, loud) {
+    // a simple throat: a buzz, a little breath, three resonances
+    const VOWEL = {
+      o: [
+        [480, 90],
+        [840, 110],
+        [2500, 200],
+      ],
+      a: [
+        [760, 110],
+        [1240, 130],
+        [2600, 220],
+      ],
+    };
+    for (const [at, secs, f0, vowel] of notes) {
+      const fs = VOWEL[vowel].map(([hz, w], i) => [tuned(r, hz * (f0 > 200 ? 1.14 : 1), w), [1, 0.7, 0.35][i]]);
+      let p = 0;
+      const n = Math.floor(secs * r),
+        a = Math.floor(at * r);
+      for (let i = 0; i < n + r * 0.05 && a + i < x.length; i++) {
+        const t = i / r,
+          e = i < n ? Math.min(1, t * 26) * Math.min(1, ((n - i) / r) * 14) : 0,
+          h = Math.exp(-t * 30) * 0.5;
+        p = (p + (f0 * (1 - (0.16 * t) / secs)) / r) % 1;
+        const buzz = (p < 0.55 ? Math.sin((Math.PI * p) / 0.55) ** 2 : 0) - 0.27,
+          v = buzz * e + noise() * (h + 0.03) * (i < n ? 0.5 : 0);
+        let y = 0;
+        for (const [f, g] of fs) y += f(v) * g;
+        x[a + i] += y * loud * 1.5;
+      }
+    }
+  }
+  const get = name => {
+    if (!made.has(name)) made.set(name, MAKE[name]());
+    return made.get(name);
+  };
+
+  let loop = null;
+  const sound = {
+    ctx,
+    hum(name, { gain = 0.5, rate = 1, late = 0 } = {}) {
+      try {
+        const s = ctx.createBufferSource(),
+          g = ctx.createGain();
+        s.buffer = get(name);
+        s.playbackRate.value = rate;
+        g.gain.value = gain;
+        s.connect(g).connect(out);
+        s.start(ctx.currentTime + late);
+        return s.buffer.duration / rate;
+      } catch {
+        return 0;
+      }
+    },
+    made: name => get(name),
+    press(speed) {
+      // 0 stops it; otherwise how fast the rollers turn
+      if (!speed) {
+        if (loop) {
+          loop.g.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
+          const s = loop.s;
+          setTimeout(() => {
+            try {
+              s.stop();
+            } catch {
+              /* already */
+            }
+          }, 700);
+          loop = null;
+        }
+        return;
+      }
+      if (!loop) {
+        const s = ctx.createBufferSource(),
+          g = ctx.createGain();
+        s.buffer = get('press');
+        s.loop = true;
+        g.gain.value = 0;
+        s.connect(g).connect(out);
+        s.start();
+        loop = { s, g };
+      }
+      loop.s.playbackRate.setTargetAtTime(0.35 + speed * 0.95, ctx.currentTime, 0.12);
+      loop.g.gain.setTargetAtTime(0.06 + speed * 0.2, ctx.currentTime, 0.12);
+    },
+    async fetch(what) {
+      const r = await fetch(what).catch(() => null);
+      if (!r?.ok) return null;
+      const type = r.headers.get('content-type') || '',
+        bytes = await r.arrayBuffer().catch(() => null);
+      if (!bytes || bytes.byteLength < 400 || /html|json/.test(type)) return null;
+      return /octet|l16|pcm/.test(type) ? raw(bytes) : ctx.decodeAudioData(bytes).catch(() => null);
+    },
+    async play(buffer, { gain = 1, late = 0.02 } = {}) {
+      sound.hush();
+      const mine = turn,
+        x = buffer.getChannelData(0),
+        hop = Math.round(buffer.sampleRate / 50);
+      env = [];
+      for (let i = 0; i < x.length; i += hop) {
+        let e = 0;
+        const end = Math.min(i + hop, x.length);
+        for (let j = i; j < end; j++) e += x[j] * x[j];
+        env.push(loudness(Math.sqrt(e / (end - i))));
+      }
+      src = ctx.createBufferSource();
+      const g = ctx.createGain();
+      g.gain.value = gain;
+      src.buffer = buffer;
+      src.connect(g).connect(out);
+      from = ctx.currentTime + late;
+      src.start(from);
+      await new Promise(r => setTimeout(r, (late + buffer.duration) * 1000));
+      while (mine === turn && ctx.state === 'running' && ctx.currentTime < from + buffer.duration) await new Promise(r => setTimeout(r, 30));
+      return mine === turn;
+    },
+    level() {
+      const t = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) - from;
+      return src && t >= 0 ? env[Math.floor(t * 50)] || 0 : 0;
+    },
+    hush() {
+      turn++;
+      try {
+        src?.stop();
+      } catch {
+        /* it had not begun */
+      }
+      src = null;
+      env = [];
+    },
+  };
+  function raw(bytes) {
+    const v = new DataView(bytes),
+      head = bytes.byteLength > 44 && v.getUint32(0) === 0x52494646 ? 44 : 0,
+      n = (bytes.byteLength - head) >> 1,
+      b = ctx.createBuffer(1, Math.max(1, n), 24000),
+      x = b.getChannelData(0);
+    for (let i = 0; i < n; i++) x[i] = v.getInt16(head + i * 2, true) / 32768;
+    return b;
+  }
+  return sound;
+}
+
+// The device's own voice, used only while there is no recording: gives { seconds, done } or null.
+export function deviceVoice(text, lang, { rate = 0.9, pitch = 0.75 } = {}) {
+  const v = window.speechSynthesis,
+    all = v?.getVoices().filter(q => q.lang.toLowerCase().startsWith(lang)) || [];
+  if (!all.length) return null;
+  const u = new SpeechSynthesisUtterance(text);
+  u.voice =
+    all.find(
+      q =>
+        /IN/.test(q.lang) &&
+        /male|rishi|prabhat|madhur|hemant|kumar|pradeep|mohan|manohar|valluvar|midhun|niranjan|bashkar/i.test(q.name) &&
+        !/female/i.test(q.name),
+    ) ||
+    all.find(q => /IN/.test(q.lang)) ||
+    all[0];
+  u.lang = u.voice.lang;
+  u.rate = rate;
+  u.pitch = pitch;
+  const seconds = text.length / 12.5 / rate + 0.35;
+  const done = new Promise(r => {
+    const t = setTimeout(r, seconds * 2300 + 2500);
+    u.onend = u.onerror = () => {
+      clearTimeout(t);
+      r();
+    };
+  });
+  v.cancel();
+  v.speak(u);
+  return { seconds, done };
+}

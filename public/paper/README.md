@@ -1,0 +1,55 @@
+# Hasna Mana Hai (हँसना मना है)
+
+A morning newspaper about your own house, read out by an Editor who has not laughed since 1998. The first to laugh loses, and laughing is the workout.
+
+Somebody says one small thing that went wrong at home. Five seconds later it is front-page news. The Editor reads it with a straight face and nobody at the table may laugh. The moment somebody does, the page hears it and gives in: colour runs out of his mouth, the words fall off, and everyone laughs for one counted minute.
+
+## What Sarvam does
+
+| Step | Product | Where |
+| --- | --- | --- |
+| Hears the story, in any of 11 languages | Saaras v4 | `api/paper-print.js` |
+| Decides whether it is kind to joke about it | Sarvam Prism | `api/paper-print.js`, `verdict()` |
+| Writes three drafts of the paper at once | Sarvam 105B Conversations | `api/paper-print.js` |
+| Marks every joke, so the best draft is printed with the best lines of the others | Sarvam Prism | `api/paper-print.js`, `mark()` |
+| Writes new versions of the jokes that are still flat, and the English subtitles | Sarvam 105B Conversations | `api/paper-print.js` |
+| Reads every line in the Editor's voice | Bulbul v4 Flash | `api/paper-say.js` |
+
+Hearing the laugh is not Sarvam's. It is YAMNet, an open sound model by Google, and it runs inside the visitor's browser. The sound of the room never leaves the device. Only the story you choose to tell is sent.
+
+## Run it
+
+```sh
+npm run dev      # http://localhost:3000/paper/
+npm test
+```
+
+Without a Sarvam key the page uses practice answers, and says so. Put `SARVAM_API_KEY` in `.env` for the real thing. The tests never need a key: `tests/paper-live.test.mjs` brings a small stand-in for Sarvam with it.
+
+`node tools/paper/record.mjs` tells what it would cost to record the ready-made papers in his voice, and `node tools/paper/record.mjs go hi en` does it. Hindi and English are recorded already.
+
+To see how a real phone is doing, tap "Days since anyone laughed" three times, quickly.
+
+## How it holds together
+
+| File | What it does |
+| --- | --- |
+| `round.js` | The round, almost as a script: he reads, somebody laughs, one minute of laughing club |
+| `tell.js` | Listening to a story, the five-second press, and what happens when a story is sad |
+| `stage.js` | What they share: scenes, his voice, the microphone, and what this device remembers |
+| `app.js` | The cover, the buttons and the frames |
+| `paper.js`, `shaders.js` | The newspaper in 3D (WebGL2, no library). It folds, swells, trembles, bursts, and lets your laughing write the article |
+| `sheet.js`, `words.js` | Typesetting in ten scripts, each in its own newspaper face |
+| `cast.js`, `things.js` | The Editor, the laughing club, and 22 pictures of things that also try to stay serious |
+| `laugh.js`, `ear.js` | Hearing a laugh through a voice that is talking |
+| `news.js` | Eleven ready-made papers, for when Sarvam cannot answer |
+| `share.js` | The front page as a picture, made on the device |
+
+- **Sad news is not printed.** Prism checks each story, and 105B is told to refuse as well, so a story has to pass twice. If Prism does not answer, the page asks the person first. If somebody may be in danger, it shows Tele-MANAS, 14416. Of 77 stories we tried, 23 were sad or dangerous, and none of those was printed.
+- **Nobody sees an error.** If Sarvam is slow or busy, the Editor reads a ready-made paper he has recorded. The page also works without a microphone, without sound, and without 3D graphics.
+- **It never pretends to listen.** "Listening for a laugh" shows only while the sound model is running. Until then there are buttons.
+- **A story costs money, so they are counted.** There are 30 new stories a day and 250 in all, for all visitors together: `PAPER_STORIES_A_DAY` and `PAPER_STORIES_IN_ALL` change that. When they are used up, the page says it is sold out and he reads a ready-made paper. His voice is most of the cost, so each line is asked for just before he needs it.
+- **The voice cannot be borrowed.** `paper-print` signs every line it writes, and `paper-say` speaks only signed lines, for twenty minutes.
+- **It hears laughing, not talking.** On recordings, the detector caught 38 of 40 laughs in a quiet room and 37 of 40 under equally loud speech, with 2 false alarms in an hour of talk in five Indian languages. Crying babies still fool it, and so does a laugh held in, which is why there is a button.
+
+Typefaces are under the SIL Open Font License: `fonts/OFL.txt`. MediaPipe and YAMNet are under the Apache License 2.0. The breakfast on the table was modelled for this page: `tools/paper/table.py`.
