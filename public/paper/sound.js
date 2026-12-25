@@ -20,6 +20,7 @@ import { openClips, desk } from '../shared/clips.js';
 // room, the clock and the band. The rest is what this page makes itself, and it stays under his voice.
 export const LOUD = {
   ...LEVELS,
+  hoho: LEVELS.hoho * 0.87, // a little over one decibel less: over the band it touched the ceiling
   rustle: 0.42,
   unfold: 0.25, // the lower half drops open
   land: 0.28, // the paper hits the table
@@ -301,7 +302,7 @@ export function openSound({ off = false } = {}) {
     const parts = two
       ? [
           { from: from / 100, secs: (low - from) / 100, gain: 1 },
-          { from: second / 100, secs: (to - second) / 100 + 0.06, gain: Math.min(2.2, top / next) },
+          { from: second / 100, secs: (to - second) / 100 + 0.06, gain: Math.min(1.7, top / next) },
         ]
       : [{ from: from / 100, secs: (to - from) / 100 + 0.06, gain: 1 }];
     halves.set(buffer, parts);
