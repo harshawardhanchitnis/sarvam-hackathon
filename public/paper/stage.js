@@ -134,14 +134,15 @@ export function lineUrl(news, part) {
 }
 // His voice for one paper: ask(part) fetches a line. Recordings are all fetched at once. A line that Sarvam has to speak costs
 // something, and most rounds end in the middle, so it is asked for one line ahead, and a punch together with its setup.
-export function voice(ask, all) {
+// none(part) is true for a line this paper does without.
+export function voice(ask, all, none = () => false) {
   const got = {},
     want = part => (part ? (got[part] ??= Promise.resolve(ask(part))) : null);
   if (all) LINES.forEach(want);
   return {
     want,
     after(part) {
-      const to = LINES[LINES.indexOf(part) + 1];
+      const to = LINES.slice(LINES.indexOf(part) + 1).find(l => !none(l));
       want(to);
       if (to?.endsWith('_setup')) want(to.replace('_setup', '_punch'));
     },

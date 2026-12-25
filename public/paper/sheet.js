@@ -370,10 +370,14 @@ function page(news, L, lang, k, date, bright, FONT) {
   type(bright ? L.clubAfter : L.club, FONT.slant, 11, AT.club.x, 658, { hue: soft, w: AT.club.w });
   const o = AT.workout;
   if (!bright) {
+    const small = (text, box, top, most) => {
+      const say = fit(split(text), FONT.text, { w: box.w - 16, h: box.h - top - 2, most, least: 8, air: 0.16 });
+      say.rows.forEach((row, i) => row.forEach(q => type(q.q, FONT.text, say.z, box.x + 8 + q.x, box.y + top + say.up + i * say.lead)));
+    };
     type(L.workout[0], FONT.label, 11.5, o.x + 8, o.y + 15, { w: o.w - 16 });
-    const say = fit(split(L.workout[1]), FONT.text, { w: o.w - 16, h: o.h - 21, most: 11, least: 8, air: 0.16 });
-    say.rows.forEach((row, i) => row.forEach(q => type(q.q, FONT.text, say.z, o.x + 8 + q.x, o.y + 19 + say.up + i * say.lead)));
+    small(L.workout[1], o, 19, 11);
     type(L.weather, FONT.label, 11, AT.weather.x + 8, AT.weather.y + 12.6);
+    if (news.weather === null) small(L.forecast, AT.weather, 16, 12.5); // null: this paper has none, so the box says what it always says
     type(L.correction, FONT.label, 11, AT.correction.x + 8, AT.correction.y + 12.6);
   } else {
     type(L.workout[0], FONT.label, 13, o.x, 96, { w: o.w });

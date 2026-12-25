@@ -8,6 +8,7 @@
 //   { tongue: 'sat-IN' }                          a language Bulbul cannot read aloud, so the page offers Hindi or English
 //   { verdict: 'print' | 'ask' | 'gentle' | 'help' }    Prism: may we joke about it?
 //   { line: ['headline', '...'], pass: '...' }    105B wrote this. The pass lets paper-say read this line, and nothing else
+//   { without: ['weather'] }                      jokes this paper does without
 //   { english: { headline: '...', ... } }         subtitles, for everyone at the table who does not know the language
 //   { done: true }   or   { sorry: 'why' }        sorry: the page reads a ready-made paper instead, and nobody sees an error
 //                                                 ('full' when today's stories are used up, 'busy' when Sarvam has too much to do)

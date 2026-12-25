@@ -175,7 +175,11 @@ function paperInProgress(story) {
     news,
     box,
     why: '', // why there will be no paper, when there will be none
-    voice: voice(part => job.get(part).then(() => spoken[part]?.())),
+    voice: voice(
+      part => job.get(part).then(() => spoken[part]?.()),
+      false,
+      part => news[part] === null,
+    ),
     get credit() {
       return practising ? '' : `${story.text ? '' : 'Heard by Saaras. '}Cleared by Prism, written by Sarvam 105B, read by Bulbul.`;
     },
@@ -227,6 +231,12 @@ function paperInProgress(story) {
           if (part === 'headline') job.voice.want(part).then(v => v && desk('voiced'));
           if (part === 'lead') job.voice.want(part);
         }
+        for (const joke of e.without || [])
+          for (const part of LINES.filter(l => l.startsWith(joke))) {
+            // it was not good enough to print
+            news[part] = null;
+            put(part, null);
+          }
         if (e.english) news.english = e.english;
         if (e.done) {
           desk('written');

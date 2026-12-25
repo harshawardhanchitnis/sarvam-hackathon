@@ -129,31 +129,12 @@ async function duel() {
   paper.look(0, 0);
   paper.hold(0.3);
   await rest(850);
-  await read('statement_setup');
-  paper.hold(0.42);
-  await rest(260);
-  aside('He coughs.');
-  cough();
-  await rest(900);
-  await stock('sorry');
-  await read('statement_punch');
-  paper.hold(0.5);
-  await rest(700);
-  await read('expert_setup');
-  paper.hold(0.95);
-  paper.look(-0.5, 0.6);
-  aside('A long silence. The page is swelling.');
-  closer(1.9);
-  await rest(1300);
-  paper.slip();
-  paper.look(0, 0);
-  await rest(1500);
-  closer(0);
-  paper.hold(0.5);
-  await read('expert_punch');
-  paper.hold(0.72);
+  const jokes = [];
+  for (const joke of ['statement', 'expert']) if (await has(joke)) jokes.push(joke);
+  if (jokes.length > 1) await coughing(jokes.shift());
+  if (jokes.length) await swelling(jokes[0]);
   await rest(600);
-  await read('weather', { fast: true });
+  if (await has('weather')) await read('weather', { fast: true });
   await rest(250);
   await read('correction_setup');
   paper.hold(0.98);
@@ -170,6 +151,39 @@ async function duel() {
   await stock('breaks'); // "Excuse me. I cannot read this." Then he goes
   paper.slip();
   await rest(450);
+}
+// A paper from Sarvam leaves out a joke that was not good enough
+async function has(joke) {
+  const part = joke === 'weather' ? joke : joke + '_setup';
+  if (now.live && now.news[part] === undefined) await within(now.live.get(part), 5000);
+  return !!now.news[part];
+}
+async function coughing(joke) {
+  await read(joke + '_setup');
+  paper.hold(0.42);
+  await rest(260);
+  aside('He coughs.');
+  cough();
+  await rest(900);
+  await stock('sorry');
+  await read(joke + '_punch');
+  paper.hold(0.5);
+  await rest(700);
+}
+async function swelling(joke) {
+  await read(joke + '_setup');
+  paper.hold(0.95);
+  paper.look(-0.5, 0.6);
+  aside('A long silence. The page is swelling.');
+  closer(1.9);
+  await rest(1300);
+  paper.slip();
+  paper.look(0, 0);
+  await rest(1500);
+  closer(0);
+  paper.hold(0.5);
+  await read(joke + '_punch');
+  paper.hold(0.72);
 }
 const closer = secs => {
   if (!calm) paper.glide('push', secs ? 1 : 0, secs || 0.8);

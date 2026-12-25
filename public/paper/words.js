@@ -1,6 +1,6 @@
 // Everything the newspaper prints or says that is not news, in the 11 languages Bulbul speaks.
 // checked: true means a person who speaks the language has read it. The others were written with care and still need one.
-//   printed: strap, must, price, workout, started, seconds, weather, correction, editor, editorAfter, club, clubAfter, file
+//   printed: strap, must, price, workout, started, seconds, weather, forecast (in the box when a paper has no weather of its own), correction, editor, editorAfter, club, clubAfter, file
 //   spoken:  greeting, sorry, recovery, breaks, nowYou, youWin, youLaughed, sad
 export const WORDS = {
   hi: {
@@ -17,6 +17,7 @@ export const WORDS = {
     started: 'शुरू हो चुकी है।',
     seconds: 'सेकंड हँसे',
     weather: 'मौसम',
+    forecast: 'सुबह गंभीरता छाई रहेगी। शाम तक हँसी के आसार।',
     correction: 'भूल सुधार',
     editor: 'संपादक। 1998 से नहीं हँसे।',
     editorAfter: 'संपादक। आज हँसे।',
@@ -46,6 +47,7 @@ export const WORDS = {
     started: 'It has begun.',
     seconds: 'seconds laughed',
     weather: 'Weather',
+    forecast: 'Serious in the morning. Laughter possible by evening.',
     correction: 'Correction',
     editor: 'The Editor. Has not laughed since 1998.',
     editorAfter: 'The Editor. Laughed today.',
@@ -75,6 +77,7 @@ export const WORDS = {
     started: 'सुरू झाला आहे.',
     seconds: 'सेकंद हसू',
     weather: 'हवामान',
+    forecast: 'सकाळी गंभीर वातावरण. संध्याकाळपर्यंत हसण्याची शक्यता.',
     correction: 'चूक दुरुस्ती',
     editor: 'संपादक. 1998 पासून हसलेले नाहीत.',
     editorAfter: 'संपादक. आज हसले.',
@@ -104,6 +107,7 @@ export const WORDS = {
     started: 'শুরু হয়ে গেছে।',
     seconds: 'সেকেন্ড হাসি',
     weather: 'আবহাওয়া',
+    forecast: 'সকালে গম্ভীর ভাব। সন্ধ্যার মধ্যে হাসির সম্ভাবনা।',
     correction: 'ভ্রম সংশোধন',
     editor: 'সম্পাদক। ১৯৯৮ থেকে হাসেননি।',
     editorAfter: 'সম্পাদক। আজ হাসলেন।',
@@ -133,6 +137,7 @@ export const WORDS = {
     started: 'தொடங்கிவிட்டது.',
     seconds: 'விநாடிகள் சிரிப்பு',
     weather: 'வானிலை',
+    forecast: 'காலையில் கடுமையான முகம். மாலைக்குள் சிரிப்புக்கு வாய்ப்பு.',
     correction: 'திருத்தம்',
     editor: 'ஆசிரியர். 1998 முதல் சிரிக்கவில்லை.',
     editorAfter: 'ஆசிரியர். இன்று சிரித்தார்.',
@@ -162,6 +167,7 @@ export const WORDS = {
     started: 'మొదలైంది.',
     seconds: 'సెకన్ల నవ్వు',
     weather: 'వాతావరణం',
+    forecast: 'ఉదయం గంభీరంగా ఉంటుంది. సాయంత్రానికి నవ్వులు కురిసే అవకాశం.',
     correction: 'సవరణ',
     editor: 'సంపాదకుడు. 1998 నుంచి నవ్వలేదు.',
     editorAfter: 'సంపాదకుడు. ఈ రోజు నవ్వారు.',
@@ -191,6 +197,7 @@ export const WORDS = {
     started: 'ಶುರುವಾಗಿದೆ.',
     seconds: 'ಸೆಕೆಂಡು ನಗು',
     weather: 'ಹವಾಮಾನ',
+    forecast: 'ಬೆಳಿಗ್ಗೆ ಗಂಭೀರ ವಾತಾವರಣ. ಸಂಜೆಯೊಳಗೆ ನಗುವಿನ ಸಾಧ್ಯತೆ.',
     correction: 'ತಿದ್ದುಪಡಿ',
     editor: 'ಸಂಪಾದಕರು. 1998ರಿಂದ ನಕ್ಕಿಲ್ಲ.',
     editorAfter: 'ಸಂಪಾದಕರು. ಇಂದು ನಕ್ಕರು.',
@@ -220,6 +227,7 @@ export const WORDS = {
     started: 'തുടങ്ങിക്കഴിഞ്ഞു.',
     seconds: 'സെക്കൻഡ് ചിരി',
     weather: 'കാലാവസ്ഥ',
+    forecast: 'രാവിലെ ഗൗരവം. വൈകുന്നേരത്തോടെ ചിരിക്ക് സാധ്യത.',
     correction: 'തിരുത്ത്',
     editor: 'പത്രാധിപർ. 1998 മുതൽ ചിരിച്ചിട്ടില്ല.',
     editorAfter: 'പത്രാധിപർ. ഇന്ന് ചിരിച്ചു.',
@@ -249,6 +257,7 @@ export const WORDS = {
     started: 'શરૂ થઈ ગઈ છે.',
     seconds: 'સેકન્ડ હાસ્ય',
     weather: 'હવામાન',
+    forecast: 'સવારે ગંભીર વાતાવરણ. સાંજ સુધીમાં હાસ્યની શક્યતા.',
     correction: 'ભૂલ સુધારો',
     editor: 'તંત્રી. 1998 થી હસ્યા નથી.',
     editorAfter: 'તંત્રી. આજે હસ્યા.',
@@ -278,6 +287,7 @@ export const WORDS = {
     started: 'ਸ਼ੁਰੂ ਹੋ ਗਈ ਹੈ।',
     seconds: 'ਸਕਿੰਟ ਹਾਸਾ',
     weather: 'ਮੌਸਮ',
+    forecast: 'ਸਵੇਰੇ ਗੰਭੀਰ ਮਾਹੌਲ। ਸ਼ਾਮ ਤੱਕ ਹਾਸੇ ਦੀ ਸੰਭਾਵਨਾ।',
     correction: 'ਭੁੱਲ ਸੁਧਾਰ',
     editor: 'ਸੰਪਾਦਕ। 1998 ਤੋਂ ਨਹੀਂ ਹੱਸੇ।',
     editorAfter: 'ਸੰਪਾਦਕ। ਅੱਜ ਹੱਸੇ।',
@@ -307,6 +317,7 @@ export const WORDS = {
     started: 'ଆରମ୍ଭ ହୋଇସାରିଛି।',
     seconds: 'ସେକେଣ୍ଡ ହସ',
     weather: 'ପାଣିପାଗ',
+    forecast: 'ସକାଳେ ଗମ୍ଭୀର ପରିବେଶ। ସନ୍ଧ୍ୟା ସୁଦ୍ଧା ହସର ସମ୍ଭାବନା।',
     correction: 'ଭୁଲ ସଂଶୋଧନ',
     editor: 'ସମ୍ପାଦକ। 1998ରୁ ହସି ନାହାନ୍ତି।',
     editorAfter: 'ସମ୍ପାଦକ। ଆଜି ହସିଲେ।',
