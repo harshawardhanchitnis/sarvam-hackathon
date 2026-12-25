@@ -44,6 +44,8 @@ It runs on Node 22 to 24, and the pages need nothing installed. Without a key it
 
 `npx vercel build --prod`, then `node tools/bench/built.mjs`, runs the site from what the host would really serve, with each function alone in an empty folder. `node tools/bench/heavy.mjs /paper/` measures how much work one frame is.
 
+`node tools/bench/webkit.mjs line voice.wav` plays a whole visit in WebKit, the engine inside Safari, with the sound file as the microphone.
+
 ## People's voices
 
 **The secret.** A guess is kept only if the person says they're 18 or older and that their voice can be public. The builder listens first, and nothing shows until then. Anyone can take their own guess down from the phone they used, which deletes the sound and the words. A voice note sent to the builder goes in only with a written yes, and comes out again when they ask.
