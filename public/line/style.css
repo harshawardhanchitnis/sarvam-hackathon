@@ -49,6 +49,8 @@ h1 span { transition: opacity .7s .8s }
 .show #bowl, .show #how { opacity: 0; pointer-events: none }
 #bowl, #how { transition: opacity .4s }
 .closed #bowl, .closed #how { visibility: hidden }
+.closed #ask { color: var(--flour); text-shadow: 0 1px 3px #1a0c04, 0 0 9px #1a0c04, 0 0 22px #1a0c04 } .closed #ask p { color: inherit }          /* the ground is in the sun by then */
+.closed #sound { filter: drop-shadow(0 1px 3px #1a0c04) }
 dialog :focus-visible { outline-color: var(--brick) }
 
 dialog { border: 0; padding: 0; color: var(--ink); background: var(--paper); width: min(100vw, 520px); max-width: none; max-height: 88vh; max-height: min(88dvh, 760px); margin: auto auto 0; border-radius: 22px 22px 0 0; overflow: hidden auto; overscroll-behavior: contain; color-scheme: light; box-shadow: 0 -10px 60px #000a }

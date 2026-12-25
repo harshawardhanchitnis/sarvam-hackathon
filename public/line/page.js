@@ -102,7 +102,10 @@ function around(on, length, roll, tilt, words = []) {
   const [a, b, e, f] = [Math.min(...u), Math.max(...u), Math.min(...v), Math.max(...v)], x = (a + b) / 2, y = (e + f) / 2, span = Math.max((b - a + 1.3) / (room * .95), (f - e + 2.4) * innerWidth / innerHeight / (low - .05));
   return { x: x * c - y * s, y: x * s + y * c, span: clamp(span, wide() ? 10 : 5.4, home.span * .96), tilt, roll, px: wide() ? rest / innerWidth : 0, py: 1 - low };
 }
-function move(dt) { const [to, k] = aim(), q = calm ? 1 : 1 - Math.exp(-dt * k * 2); for (const p of ['x', 'y', 'tilt', 'roll', 'px', 'py']) cam[p] += ((to[p] || 0) - cam[p]) * q; cam.span *= (to.span / cam.span) ** q; }
+// A spring that never swings past its goal: every move starts as gently as it ends, also when it is sent somewhere else on the way.
+const drift = {};
+function spring(name, at, goal, k, dt) { if (calm) return goal; const fade = Math.exp(-k * dt), off = at - goal, was = drift[name] || 0, push = was + k * off; drift[name] = (was - k * push * dt) * fade; return goal + (off + push * dt) * fade; }
+function move(dt) { const [to, k] = aim(); for (const p of ['x', 'y', 'tilt', 'roll', 'px', 'py']) cam[p] = spring(p, cam[p], to[p] || 0, 3.7 * k, dt); cam.span = Math.exp(spring('span', Math.log(cam.span), Math.log(to.span), 3.7 * k, dt)); }
 
 // ---------- one picture ----------
 const near = (dt, k) => 1 - Math.exp(-dt * k), lamp = { x: 0, y: 0 };
@@ -119,7 +122,7 @@ function step(dt) {
   if (slave) clock = Math.max(clock, slave()); else clock += dt;
   const heard = mic ? ear(mic.level(), dt) : 0;          // listens even at rest, to know how noisy the room is
   if (mode === 'speak' && live) { loud += ((source === mic ? heard : source ? source.level() : 0) - loud) * .8; live.hear(loud, clock); full = clamp(1 - (clock - began) / BREATH); if (clock - began >= BREATH) finish(); } else { loud *= .8; if (mode !== 'wait') full += (1 - full) * near(dt, 2.2); }
-  press += ((mode === 'speak' ? 1 : 0) - press) * near(dt, 12); light += (1 - light) * near(dt, 1.6); day += ((sunrise ? 1 : .05 + (closed ? .8 : .62) * grown() ** 1.25) - day) * near(dt, sunrise ? .5 : 1.4); ledge += (edge() - ledge) * near(dt, 5); diya.on = calm ? 1 : ease((clock - .15) / .7); idle(); move(dt); ring();
+  press += ((mode === 'speak' ? 1 : 0) - press) * near(dt, 12); light += (1 - light) * near(dt, 1.6); day += ((sunrise ? 1 : .05 + (closed ? .8 : .62) * grown() ** 1.25) - day) * near(dt, sunrise ? .5 : 1.4); ledge = spring('ledge', ledge, edge(), 9, dt); diya.on = calm ? 1 : ease((clock - .15) / .7); idle(); move(dt); ring();
   if (current?.step) current.step(); if (pulse?.step) pulse.step(dt);
   body.classList.toggle('show', mode === 'listen'); { const h = whole(); away(!wide() && (mode === 'speak' || mode === 'listen' || Math.abs(Math.log(cam.span / h.span)) + Math.hypot(cam.x - h.x, cam.y - h.y) / h.span > (gone ? .05 : .16))); }
   Object.assign(flour, { full, press, loud: loud * (1 + .1 * Math.sin(clock * 30)), shown: flour.shown + ((mode === 'listen' || closed || flour.gone ? 0 : light) - flour.shown) * near(dt, 7), ready: mode === 'home' || mode === 'open' || mode === 'ready' ? 1 : 0 });
