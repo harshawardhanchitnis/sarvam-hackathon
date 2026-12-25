@@ -401,6 +401,8 @@ function finish(m) {
     hadMic = !!now.mic,
     silent = count.silent;
   count = null;
+  paper.score(n || theirs); // the same number everywhere: on the paper, on the board and in the sentence
+  paper.left(0);
   // the last picture: a flash, everybody holds still, and then they dance for as long as the band plays (11 bars, with two hits at the end)
   keeping = m;
   if (m.playing) paper.portrait(46, [44, 45.5]);
