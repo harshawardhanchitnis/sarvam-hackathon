@@ -10,7 +10,7 @@ import { openWords } from './words.js';
 import { clamp, climbs, closings, COLOURS, DEEP, ease } from './plan.js';
 
 const mix = (a, b, u) => Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * u) : a + (b - a) * u;
-const FLOOR = { floorA: linear('#1b120d'), floorB: linear('#4d392b'), gold: linear('#ffb516') };
+const FLOOR = { floorA: linear('#1b120d'), floorB: linear('#4d392b'), gold: linear('#ffb516'), stoneA: linear('#2b2724'), stoneB: linear('#6b625a') };
 const LIGHT = [                                                        // lamp only, first light, morning
   { floor: .95, sky: [.030, .034, .062], lampCol: [2.75, 1.86, 1.10], sun: [.80, -.52, .20], sunCol: [0, 0, 0], dapple: 0, shadow: .82, vignette: .95, sheen: .45 },
   { floor: 1.12, sky: [.105, .102, .165], lampCol: [1.75, 1.13, .64], sun: [.80, -.50, .19], sunCol: [.92, .43, .23], dapple: .35, shadow: .74, vignette: .8, sheen: .6 },
@@ -24,7 +24,7 @@ export function lightAt(dawn, x, y, span, { swing = 0 } = {}) {
 
 export function openStage(canvas, { tile, px, glyphs, grain, slots, small = false } = {}) {
   const paint = openPowder(canvas, { tile: tile || (small ? 1024 : 2048), glyphs: glyphs || 2048, grain }); if (!paint) return null; const stage = makeStage(paint, { px: px || (small ? 54 : 80), slots });
-  stage.ground = new Promise(ok => { const i = new Image(); i.onload = () => { paint.setGround(i); ok(true); }; i.onerror = () => ok(false); i.src = new URL('ground.webp', import.meta.url).href; }); return stage;
+  stage.ground = new Promise(ok => { const i = new Image(); i.onload = () => { paint.setGround(i); ok(true); }; i.onerror = () => ok(false); i.src = new URL('ground.webp', import.meta.url).href; }); { const i = new Image(); i.onload = () => paint.setLamp(i); i.src = new URL('lamp.webp', import.meta.url).href; } return stage;
 }
 export function makeStage(paint, { px, slots }) {
   const words = openWords(paint, null, { px, slots });
@@ -50,6 +50,8 @@ export function makeStage(paint, { px, slots }) {
       const half = shape.half + .35, span = Math.max(2 * half / (right - left), 2 * half / ((bottom - top) * paint.height / paint.width));
       return { x: 0, y: 0, span, tilt, roll: 0, px: left + right - 1, py: 1 - (top + bottom) };
     },
+    // Beside the figure, up and to the left, as near as the lamp can stand without touching the line.
+    beside(shape, { x = -1, y = -1, room = 1.5 } = {}) { const l = Math.hypot(x, y); for (let r = shape.radius * .5; ; r += .1) { const p = { x: x / l * r, y: y / l * r }; if (shape.nearest(p.x, p.y).away > room && Math.hypot(p.x, p.y) > shape.radius * .62) return p; } },
     // The flour jumps as something runs along the line: from `at`, starting at time `from`, once round in `seconds`.
     hop(at, from, seconds, { grains = 5000, high = .7, voice = null } = {}) {
       const { shape } = plan, put = new Float32Array(grains * 12); let seed = 41; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, start = Math.round(at / shape.step);
@@ -63,16 +65,16 @@ export function makeStage(paint, { px, slots }) {
       words.loose(new Float32Array(put));
       return t => t < from ? null : [dir[0], dir[1], -half - .8 + clamp((t - from) / seconds, 0, 1.2) * (2 * half + 1.6), 1.1];
     },
-    draw(t, { cam, dawn = 0, look = null, lampAt = null, pulse = null, white = 1, chalk, sweep = null, motes = 70, live = null, stream = true, bowl = null, foot = null, into = null } = {}) {
+    draw(t, { cam, dawn = 0, look = null, lampAt = null, pulse = null, white = 1, chalk, step = null, diya = null, sweep = null, motes = 70, live = null, stream = true, bowl = null, foot = null, into = null } = {}) {
       if (t < last - .001) for (const w of queue) w.put = false; last = t;
       for (const w of queue) if (!w.put && t > w.come - .7 && t < w.go + 1.4) { w.put = true; words.put({ ...w, right: [Math.cos(cam.roll || 0), Math.sin(cam.roll || 0)] }); } else if (t >= w.go + 1.4) w.put = true;
-      const { step } = plan.shape, strands = [], going = live && !live.ended ? live : null, falling = [];
+      const { step: every } = plan.shape, strands = [], going = live && !live.ended ? live : null, falling = [];
       for (const p of plan.parts) if (p.start <= t + .4) strands.push({ first: p.first, dir: p.dir, count: p.count, voice: p.i }); for (const l of live ? [...(live.before || []), live] : []) if (l.drawn) strands.push({ first: l.first, dir: l.dir, count: l.drawn, voice: l.voice });
       const air = { each: 26, fall: .34, high: .85 };
       if (stream && going) falling.push({ ...air, first: going.first + going.dir * Math.max(0, going.drawn - 44), dir: going.dir, count: Math.min(44, going.drawn) });
-      else if (stream) for (const p of plan.parts) if (p.start <= t + .45 && t < p.end + .4) { const k = Math.max(0, Math.floor(p.far(t) / step) - 3); falling.push({ ...air, first: p.first + p.dir * k, dir: p.dir, count: Math.min(p.count - k, 50) }); }
+      else if (stream) for (const p of plan.parts) if (p.start <= t + .45 && t < p.end + .4) { const k = Math.max(0, Math.floor(p.far(t) / every) - 3); falling.push({ ...air, first: p.first + p.dir * k, dir: p.dir, count: Math.min(p.count - k, 50) }); }
       const spot = plan.shape.at(going ? going.hand : plan.hand(t)), L = look || lightAt(dawn, ...(lampAt || [spot.x, spot.y]), cam.span);
-      paint.draw({ time: t, cam, look: L, strands, dots, pulse: pulse && [(pulse[0] / step % plan.shape.n + plan.shape.n) % plan.shape.n, pulse[1] / step, pulse[2], 0], white, chalk, sweep, motes, pour: falling, bowl, foot, into, flying: t < words.until });
+      paint.draw({ time: t, cam, look: L, strands, dots, pulse: pulse && [(pulse[0] / every % plan.shape.n + plan.shape.n) % plan.shape.n, pulse[1] / every, pulse[2], 0], white, chalk, step, diya, sweep, motes, pour: falling, bowl, foot, into, flying: t < words.until });
     },
   };
   return stage;

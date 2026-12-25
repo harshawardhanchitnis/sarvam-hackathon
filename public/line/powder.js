@@ -33,14 +33,15 @@ int round_(int i){ i %= uN; return i < 0 ? i+uN : i; }
 ivec2 cell(int i){ i = round_(i); return ivec2(i%${WIDE}, i/${WIDE}); }
 `;
 const LIGHT = `
-uniform sampler2D uGrain, uLeaves, uFloor; uniform vec3 uSun, uSunCol, uSky, uLamp, uLampCol, uPool; uniform float uDapple, uGrainPx, uVignette; uniform vec2 uPix, uFoot; uniform float uG;                                                      // the width of one grain
+uniform sampler2D uGrain, uLeaves, uFloor; uniform vec3 uSun, uSunCol, uSky, uLamp, uLampCol, uPool; uniform float uDapple, uGrainPx, uVignette; uniform vec2 uPix, uFoot; uniform float uG; uniform vec4 uDiya; uniform vec3 uDiyaCol;                                                      // the width of one grain
 vec4 grainAt(vec2 p){ vec4 g = texture(uGrain, p/(uG*${GRAINS}.)); g.xy = g.xy*2.-1.; return g; }
 float leaves(vec2 p){ if(uDapple <= 0.) return 1.; vec2 s = vec2(sin(uT*.61)+.6*sin(uT*.93+1.), cos(uT*.47)+.5*sin(uT*1.21))*.012;
   float a = textureLod(uLeaves, p*.027+s+.3, 1.1).r, b = textureLod(uLeaves, p.yx*vec2(-.021,.021)+s*1.7+.71, 2.6).r; float m = dot(p-uPool.xy, vec2(.50, .866))/(uPool.z*1.05); return (1.-uDapple*clamp(a*.85+b*.5, 0., 1.))*(.55+.70*exp(-m*m)); }                // palm shadows, and a broad band of sun
 float pool(vec2 p){ vec2 d = p-uPool.xy; float r = dot(d, d)/(uPool.z*uPool.z); return 1./(1.+r*(.55+r*.75)); }                       // the lamp lights the work, and little else
+vec3 diya(vec3 N, vec3 P, float soft){ if(uDiya.w <= 0.) return vec3(0.); vec3 l = uDiya.xyz-P; float d = dot(l, l); return uDiyaCol*(uDiya.w*max(0., (dot(N, l*inversesqrt(d))+soft)/(1.+soft))/(.8+d*.42)); }
 vec3 lit(vec3 tint, vec3 N, vec3 P, float open, float soft){           // soft: how much light goes round a corner
   vec3 l = uLamp-P; float d = dot(l, l), nl = max(0., (dot(N, l*inversesqrt(d))+soft)/(1.+soft)), ns = max(0., (dot(N, uSun)+soft)/(1.+soft));
-  return tint*(uSky*open+uSunCol*ns*leaves(P.xy)+uLampCol*nl*pool(P.xy)); }
+  return tint*(uSky*open+uSunCol*ns*leaves(P.xy)+uLampCol*nl*pool(P.xy)+diya(N, P, soft)); }
 vec4 finish(vec3 c, float a){ vec2 q = gl_FragCoord.xy*uPix-.5; c *= (1.-uVignette*dot(q, q)*1.7)*(1.-uFoot.y*smoothstep(abs(uFoot.x), abs(uFoot.x)*.35, (uFoot.x < 0. ? q.x : q.y)+.5)); c = 1.-exp(-c*1.35); c = pow(c, vec3(.4545)); return vec4(c+(hash2(gl_FragCoord.xy+fract(uT)*61.)-.5)*.014, a); }
 // One look for everything made of powder. h: how high it is heaped here, 0 to 1. slope: which way it falls away.
 vec4 powder(vec3 P, float h, vec2 slope, float loose, vec3 dye, float dyed, float glow, vec4 g){
@@ -90,15 +91,26 @@ void main(){ int i = gl_InstanceID*3; vA = texelFetch(uPath, cell(i), 0).xy; vB 
 precision highp float; in vec2 vP; flat in vec2 vA, vB; out vec4 o; void main(){ vec2 p = vP-vA, d = vB-vA; o = vec4(min(1., length(p-d*clamp(dot(p, d)/dot(d, d), 0., 1.)))); }`],
 
   floor: [HEAD + `out vec2 vN; void main(){ vec2 p = vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2)); vN = p*2.-1.; gl_Position = vec4(vN, 1., 1.); }`, HEAD + LIGHT + `
-in vec2 vN; out vec4 o; uniform vec3 uFloorA, uFloorB; uniform float uSheen, uReach, uChalk; uniform sampler2D uNear, uLoops, uFills;
-void main(){ vec2 n = (vN-uShift)/uLens.xy; float ry = -n.y/(uTurn.w-n.y*uTurn.z/uCam.z), w = 1.-ry*uTurn.z/uCam.z, rx = n.x*w;
-  vec3 P = vec3(uCam.xy+vec2(rx*uTurn.x-ry*uTurn.y, rx*uTurn.y+ry*uTurn.x), 0.);
+in vec2 vN; out vec4 o; uniform vec3 uFloorA, uFloorB, uStoneA, uStoneB; uniform float uSheen, uReach, uChalk; uniform sampler2D uNear, uLoops, uFills;
+uniform vec3 uFootOf; uniform vec4 uStep;                              // where the lamp stands; the stone step: which way it lies, how far off its edge is, and its height
+vec3 at(vec2 a, float z){ float ry = (z*(uTurn.z+a.y*uTurn.w/uCam.z)-a.y)/(uTurn.w-a.y*uTurn.z/uCam.z), rx = a.x*(1.-(ry*uTurn.z+z*uTurn.w)/uCam.z); return vec3(uCam.xy+vec2(rx*uTurn.x-ry*uTurn.y, rx*uTurn.y+ry*uTurn.x), z); }
+float edge(vec2 p){ float e = dot(p, vec2(-uStep.y, uStep.x)); return uStep.z+(noise(vec2(e*.55, 3.))-.5)*.16+(noise(vec2(e*2.9, 7.))-.5)*.07; }          // cut by hand, so never quite straight
+vec3 stone(vec3 P, float t, bool face){
+  vec2 q = face ? vec2(dot(P.xy, vec2(-uStep.y, uStep.x)), P.z*1.3) : P.xy; vec4 f = texture(uFloor, q/8.1+.23), d = texture(uFloor, q.yx/2.3+.61), g = grainAt(q*.8); float near = smoothstep(.7, 2.2, uGrainPx);
+  float tone = clamp(.5+(f.r-.5)*.55+(d.r-.5)*.35, 0., 1.); vec3 tint = mix(uStoneA, uStoneB, tone)*(1.+(fract(g.a*37.7)-.5)*.42*near+(noise(q*7.)-.5)*.16); vec3 N = normalize(vec3((f.ba-.5)*.55+(d.ba-.5)*.75+g.xy*.12*near, 1.)); vec3 c;
+  if(face){ vec3 M = normalize(vec3(-uStep.xy*1.1+vec2(-uStep.y, uStep.x)*N.x*.9, .25+N.y*.5)); float up = P.z/uStep.w; c = lit(tint, M, P, mix(.30, .85, up), .10)*mix(.55, 1.08, smoothstep(.0, .55, up)); }
+  else { float lip = 1.-smoothstep(0., .30, t); c = lit(tint*(1.+.30*lip), normalize(mix(N, vec3(-uStep.xy*.85+N.xy, .62), lip*.8)), P, 1., .10); }
+  return c; }
+void main(){ vec2 n = (vN-uShift)/uLens.xy; vec3 P = at(n, 0.); float before = 1e3; int on = 0;
+  if(uStep.w > 0.){ vec3 T = at(n, uStep.w); float t = dot(T.xy, uStep.xy)-edge(T.xy), b = dot(P.xy, uStep.xy)-edge(P.xy); if(t > 0.){ o = finish(stone(T, t, false), 1.); return; } if(b > 0.){ o = finish(stone(mix(P, T, b/(b-t)), 0., true), 1.); return; } before = -b; }
   vec4 f = texture(uFloor, P.xy/13.), d = texture(uFloor, P.yx/4.3+.37), gr = grainAt(P.xy*.61); vec3 g = gr.xyz; float near = smoothstep(1.2, 4., uGrainPx);
   float tone = clamp(.5+(f.r-.5)*.72+(d.r-.5)*.30, 0., 1.), damp = smoothstep(.25, .85, f.g*.8+d.g*.2); vec3 tint = mix(uFloorA, uFloorB, tone)*(1.-.30*damp)*(1.+(g.z-.4)*.16*near);
-  vec3 N = normalize(vec3((f.ba-.5)*.95+(d.ba-.5)*.38+g.xy*.05*near, 1.)); vec3 c = lit(tint, N, P, 1., .05);
+  vec3 N = normalize(vec3((f.ba-.5)*.95+(d.ba-.5)*.38+g.xy*.05*near, 1.)); vec3 c = lit(tint, N, P, mix(.35, 1., smoothstep(0., 1.6, before)), .05)*mix(.55, 1., smoothstep(-.1, .55, before));
   // freshly washed: a broad, broken reflection of the lamp and of the sky
   vec3 eye = normalize(vec3(uTurn.y*uTurn.z, uTurn.x*uTurn.z, uTurn.w)+vec3(uCam.xy-P.xy, 0.)/uCam.z*.9), H = normalize(normalize(uLamp-P)+eye), Hs = normalize(uSun+eye); float gloss = (.18+.82*damp)*uSheen;
   c += uLampCol*gloss*(.034*pow(max(0., dot(N, H)), 14.)+.060*pow(max(0., dot(N, H)), 70.))*pool(P.xy)+uSunCol*leaves(P.xy)*gloss*.06*pow(max(0., dot(N, Hs)), 24.)+uSky*gloss*.30*pow(1.-max(0., dot(N, eye)), 3.);
+  if(uDiya.w > 0.){ vec3 l = uDiya.xyz-P; float r2 = dot(l, l); c += uDiyaCol*uDiya.w*gloss*(.05*pow(max(0., dot(N, normalize(normalize(l)+eye))), 24.)+.10*pow(max(0., dot(N, normalize(normalize(l)+eye))), 110.))/(.8+r2*.42); }
+  if(uFootOf.z > 0.) c *= 1.-.80*smoothstep(1.15, .30, length(P.xy-uFootOf.xy)/uFootOf.z);          // the shadow the lamp stands in
   // the figure, chalked in advance, and the loops that are already closed
   vec2 m = P.xy/(2.*uReach)+.5; if(uReach > 0. && all(greaterThan(m, vec2(0.))) && all(lessThan(m, vec2(1.)))){
     float away = texture(uNear, m).r; vec4 k = grainAt(P.xy); float fine = smoothstep(.9, 2.6, uGrainPx), rub = noise(P.xy*2.3)*.55+noise(P.xy*9.1)*.45;
@@ -130,7 +142,17 @@ void main(){ float q = abs(vQ); if(vShade > .5){ if(uT < vInk.x) discard; o = ve
   float dyed = smoothstep(0., .7, uT-vInk.w-fract(g.a*5.3)*.35)*(1.-uWhite), light = vVoice.a;
   vec4 c = powder(vPos, h, vSide*sign(vQ)*pow(min(q, 1.05), 2.)*.95-vAlong*vClimb*.8*smoothstep(1.1, .7, q), loose, vVoice.rgb, dyed, max(0., light-1.)*.55+vGlow, g); c.rgb *= min(1., light); o = c; }`],
 
-  dots: [HEAD + `uniform vec4 uDots[64]; uniform vec3 uCast; uniform float uUnder; out vec2 vC; out vec3 vPos; flat out vec4 vDot;
+  // The lamp: one picture of it by its own light, one by the sky's. lamp.webp has both, coded as square roots.
+  lamp: [HEAD + `uniform vec4 uAt; uniform vec2 uWay; out vec2 vUv; out vec3 vPos; void main(){ vUv = vec2(float(gl_VertexID&1), float(gl_VertexID>>1)); vec2 q = (vUv-vec2(.487, .427))*uAt.z; vPos = vec3(uAt.xy+vec2(q.x*uWay.x-q.y*uWay.y, q.x*uWay.y+q.y*uWay.x), 0.); gl_Position = project(vPos); }`, HEAD + LIGHT + `
+in vec2 vUv; in vec3 vPos; out vec4 o; uniform sampler2D uPicture; void main(){ vec4 a = texture(uPicture, vec2(clamp(vUv.x, .002, .998)*.5, vUv.y)), b = texture(uPicture, vec2(clamp(vUv.x, .002, .998)*.5+.5, vUv.y)); if(a.a < .01) discard;
+  vec3 own = a.rgb*a.rgb*7., sky = b.rgb*b.rgb*1.4; o = finish((own*uDiya.w*.16+sky*(uSky*3.2+uSunCol*.55*leaves(vPos.xy)+uLampCol*.10))/a.a, a.a); }`],
+  flame: [HEAD + `uniform vec4 uAt; uniform vec2 uWay; uniform float uHalo; out vec2 vC; void main(){ vC = vec2(float(gl_VertexID&1)*2.-1., float(gl_VertexID>>1)); vec2 q = vec2(.045, .245)*uAt.z, p = uAt.xy+vec2(q.x*uWay.x-q.y*uWay.y, q.x*uWay.y+q.y*uWay.x); vec4 c = project(vec3(p, 0.)); float k = uAt.z*uLens.x, tall = uLens.y*uAt.z;
+  vec2 off = uHalo > .5 ? vec2(vC.x*1.25*k, (vC.y*2.-1.)*1.25*tall) : vec2(vC.x*.105*k, (vC.y*.40-.018)*tall); gl_Position = vec4(c.xy+off, 0., c.w); }`, HEAD + `
+in vec2 vC; out vec4 o; uniform float uHalo; uniform vec4 uDiya; void main(){ if(uHalo > .5){ vec2 q = vec2(vC.x, vC.y*2.-1.); float r = dot(q, q); o = vec4(vec3(1., .46, .14)*uDiya.w*(.16*exp(-r*9.)+.055*exp(-r*2.6))*smoothstep(1., .5, r), 1.); return; }
+  float y = vC.y, sway = (noise(vec2(uT*1.3, 2.))-.5)*.55+(noise(vec2(y*2.6-uT*3.1, uT*.7))-.5)*.75, x = vC.x*1.25-sway*y*y*1.1, w = .95*pow(max(0., y+.03), .40)*pow(max(0., 1.-y/(.86+.14*noise(vec2(uT*4.1, 9.)))), .85), d = abs(x)/max(.02, w);
+  float body = smoothstep(1., .30, d)*smoothstep(0., .05, y), core = smoothstep(.80, .05, d)*smoothstep(.02, .20, y)*smoothstep(1., .30, y), blue = smoothstep(.20, .02, y)*smoothstep(1., .3, d); vec3 c = vec3(1., .40, .07)*body*1.1+vec3(1., .82, .46)*core*2.3+vec3(.10, .22, .9)*blue*.55; o = vec4(pow(1.-exp(-c*1.5), vec3(.75))*min(1., uDiya.w), 1.); }`],
+
+  dots: [HEAD + `uniform vec4 uDots[96]; uniform vec3 uCast; uniform float uUnder; out vec2 vC; out vec3 vPos; flat out vec4 vDot;
 void main(){ vDot = uDots[gl_InstanceID]; vC = (vec2(float(gl_VertexID&1), float(gl_VertexID>>1))*2.-1.)*2.4; float R = abs(vDot.w); vec2 c = vDot.xy+vC*R; if(uUnder > .5) c += uCast.xy*uCast.z*R*.42; vPos = vec3(c, uUnder > .5 ? .0005 : .002); gl_Position = project(vPos); }`, HEAD + LIGHT + `
 in vec2 vC; in vec3 vPos; flat in vec4 vDot; out vec4 o; uniform float uUnder, uDark; uniform vec3 uGold;
 void main(){ float q = length(vC), age = uT-vDot.z; if(age < 0.) discard; float grow = smoothstep(0., .5, age), R = abs(vDot.w); if(uUnder > .5){ o = vec4(.045, .008, .012, uDark*grow*(1.-smoothstep(.35, 1.25, q))*left(vPos.xy, .5)); return; }
@@ -225,6 +247,7 @@ export function openPowder(canvas, { tile = 1024, glyphs = 2048, grain = .021 } 
     for (const l of s.faces || []) { g.fillStyle = `rgb(${l.id},${l.id},${l.id})`; g.beginPath(); l.points.forEach((i, k) => { if (k % 2 === 0) g.lineTo(at(s.points[i * 4]), at(s.points[i * 4 + 1])); }); g.fill(); }
     tex.loops = gl.createTexture(); bind(UNIT.uLoops, tex.loops); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, c); wrap(gl.CLAMP_TO_EDGE, gl.NEAREST, gl.NEAREST);
   }
+  let lampPic = null; function bakeLamp() { if (!lampPic || lost) return; const t = tex.lamp = gl.createTexture(); bind(UNIT.uPicture, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, lampPic); gl.generateMipmap(gl.TEXTURE_2D); wrap(gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR); }
   // The scanned ground takes the place of the drawn one when it is here. Until then nothing is missing.
   function bakeGround() {
     if (!ground || lost) return; const t = gl.createTexture(); bind(UNIT.uPicture, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, ground); wrap(gl.REPEAT, gl.LINEAR);
@@ -240,7 +263,7 @@ export function openPowder(canvas, { tile = 1024, glyphs = 2048, grain = .021 } 
     const pack = (n) => { const v = gl.createVertexArray(), b = gl.createBuffer(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, b); for (let i = 0; i < n; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, n * 16, i * 16); } return [v, b]; };
     [wordVao, wordBuf] = pack(3); [flightVao, flightBuf] = pack(3); gl.bindVertexArray(empty);
     for (const q of Object.values(P)) { gl.useProgram(q.p); for (const [k, u] of Object.entries(UNIT)) if (q.u[k]) gl.uniform1i(q.u[k], u); }
-    bakeGround();
+    bakeGround(); bakeLamp();
   }
   const self = {
     gl, glyphSize: glyphs, ink: new Float32Array(4), get width() { return W; }, get height() { return H; },
@@ -253,7 +276,8 @@ export function openPowder(canvas, { tile = 1024, glyphs = 2048, grain = .021 } 
     },
     fill(id, t, hex) { fills[id * 4] = t; if (hex) fills.set(linear(hex), id * 4 + 1); fillsNew = true; },
     filled: id => fills[id * 4],
-    setGround(picture) { ground = picture; bakeGround(); },
+    setGround(picture) { ground = picture; bakeGround(); if (tex.lamp) bind(UNIT.uPicture, tex.lamp); },
+    setLamp(picture) { lampPic = picture; bakeLamp(); },
     climb(up) { if (up) for (let i = 0; i < shape.n; i++) course[i * 4 + 3] = up[i]; bind(UNIT.uPath, tex.path); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDE, wide, gl.RGBA, gl.FLOAT, course); },              // how far each point is lifted by what lies under it
     inked(from, to) { if (lost || !shape) return; const a = Math.floor(Math.max(0, from) / WIDE), b = Math.min(wide, Math.floor(Math.max(0, to - 1) / WIDE) + 1); bind(UNIT.uInk, tex.ink); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, a, WIDE, b - a, gl.RGBA, gl.FLOAT, self.ink, a * WIDE * 4); },
     setVoice(i, hex, light = 1) { voices.set(linear(hex), i * 4); voices[i * 4 + 3] = light; voicesNew = true; },
@@ -269,7 +293,8 @@ export function openPowder(canvas, { tile = 1024, glyphs = 2048, grain = .021 } 
     toFloor(cam, X, Y) { const l = self.lens(cam), nx = (X / W * 2 - 1 - l.px) / l.sx, ny = (1 - Y / H * 2 - l.py) / l.sy, ry = -ny / (l.ct - ny * l.st / l.D), rx = nx * (1 - ry * l.st / l.D); return [cam.x + rx * l.cr - ry * l.sr, cam.y + rx * l.sr + ry * l.cr]; },
 
     // strands: [{ first, dir, count, voice }], the earliest first, so that later ones lie on top
-    draw({ time, cam, look, strands = [], dots, pulse = null, white = 1, chalk = .42, sweep = null, motes = 60, pour = null, bowl = null, foot = null, into = null, flying = true }) {
+    draw({ time, cam, look, strands = [], dots, pulse = null, white = 1, chalk = .42, sweep = null, motes = 60, pour = null, bowl = null, foot = null, into = null, flying = true, step = null, diya = null }) {
+      const lit = diya && diya.on > 0 && tex.lamp ? diya.on * (1 + .05 * Math.sin(time * 11.3) + .04 * Math.sin(time * 7.1 + 1) + .03 * Math.sin(time * 23.9)) : 0, way = diya ? [Math.cos(diya.turn || 0), Math.sin(diya.turn || 0)] : [1, 0], tip = diya ? [diya.x + (.05 * way[0] - .26 * way[1]) * diya.size, diya.y + (.05 * way[1] + .26 * way[0]) * diya.size] : [0, 0];
       if (lost) return;
       const l = self.lens(cam), px = W * l.sx / 2, lamp = look.lamp, grainPx = px * grain;
       if (fillsNew) { bind(UNIT.uFills, tex.fills); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 1, gl.RGBA, gl.FLOAT, fills); fillsNew = false; }
@@ -282,12 +307,13 @@ export function openPowder(canvas, { tile = 1024, glyphs = 2048, grain = .021 } 
         gl.useProgram(q.p); const u = q.u, f1 = (n, a) => u[n] !== undefined && gl.uniform1f(u[n], a), f2 = (n, a, b) => u[n] !== undefined && gl.uniform2f(u[n], a, b), f3 = (n, v) => u[n] !== undefined && gl.uniform3f(u[n], v[0], v[1], v[2]), f4 = (n, a, b, c, d) => u[n] !== undefined && gl.uniform4f(u[n], a, b, c, d), i1 = (n, a) => u[n] !== undefined && gl.uniform1i(u[n], a);
         f4('uCam', cam.x, cam.y, l.D, 0); f4('uTurn', l.cr, l.sr, l.st, l.ct); f4('uLens', l.sx, l.sy, 0, 0); f2('uShift', l.px, l.py); f1('uT', time); f4('uSweep', ...(sweep || [1, 0, 0, 0]));
         i1('uN', shape?.n || 1); f3('uSun', look.sun); f3('uSunCol', look.sunCol); f3('uSky', look.sky); f3('uLamp', lamp); f3('uLampCol', look.lampCol); f3('uPool', look.pool); f1('uDapple', look.dapple || 0); f1('uGrainPx', grainPx); f1('uG', grain); f1('uVignette', look.vignette ?? .8); f2('uPix', 1 / W, 1 / H); f2('uFoot', ...(foot || [.1, 0]));
-        f3('uCast', [cx / cl, cy / cl, .62 * low]); f1('uDark', look.shadow ?? .8); f1('uPx', px); f1('uSpan', cam.span); return { f1, f2, f3, f4, i1 };
+        f3('uCast', [cx / cl, cy / cl, .62 * low]); f1('uDark', look.shadow ?? .8); f4('uDiya', tip[0], tip[1], diya ? diya.size * .42 : 1, lit); f3('uDiyaCol', look.diya || [5.2, 2.6, .95]); f1('uPx', px); f1('uSpan', cam.span); return { f1, f2, f3, f4, i1 };
       };
       gl.bindVertexArray(empty); gl.disable(gl.BLEND);
-      let s = use(P.floor); s.f3('uFloorA', look.floorA); s.f3('uFloorB', look.floorB); s.f1('uSheen', look.sheen ?? 1); s.f1('uReach', shape ? reach : 0); s.f1('uChalk', chalk); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      let s = use(P.floor); s.f3('uFloorA', look.floorA); s.f3('uFloorB', look.floorB); s.f1('uSheen', look.sheen ?? 1); s.f1('uReach', shape ? reach : 0); s.f1('uChalk', chalk); s.f3('uStoneA', look.stoneA || [.05, .045, .04]); s.f3('uStoneB', look.stoneB || [.18, .16, .14]); s.f4('uStep', ...(step || [0, 0, 0, 0])); s.f3('uFootOf', diya && tex.lamp ? [diya.x - way[0] * .02, diya.y, diya.size * .40] : [0, 0, 0]); gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      const spots = dots ? Math.min(64, dots.length / 4) : 0;
+      if (diya && tex.lamp) { bind(UNIT.uPicture, tex.lamp); s = use(P.lamp); s.f4('uAt', diya.x, diya.y, diya.size, 0); s.f2('uWay', ...way); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+      const spots = dots ? Math.min(96, dots.length / 4) : 0;
       if (spots) { s = use(P.dots); s.f1('uUnder', 1); gl.uniform4fv(P.dots.u.uDots, dots); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, spots); }
       if (spots) { s = use(P.dots); s.f1('uUnder', 0); s.f3('uGold', look.gold); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, spots); }
       if (strands.length) { s = use(P.strand); s.f1('uWhite', white); s.f4('uPulse', ...(pulse || [0, 1, 0, 0]));
@@ -296,6 +322,7 @@ export function openPowder(canvas, { tile = 1024, glyphs = 2048, grain = .021 } 
       if (wordCount) { gl.bindVertexArray(wordVao); s = use(P.words); s.f1('uUnder', 0); gl.drawArrays(gl.TRIANGLES, 0, wordCount); gl.bindVertexArray(empty); }
       if (flightCount && flying) { gl.bindVertexArray(flightVao); use(P.flight); gl.drawArrays(gl.POINTS, 0, flightCount); gl.bindVertexArray(empty); }
       if (pour?.length) { s = use(P.pour); for (const q of pour) { if (q.count < 1) continue; s.i1('uFrom', q.first); s.i1('uDir', q.dir); s.i1('uEach', q.each); s.f1('uFall', q.fall); s.f1('uHigh', q.high); gl.drawArrays(gl.POINTS, 0, q.count * q.each); } }
+      if (lit > 0) { gl.blendFunc(gl.ONE, gl.ONE); s = use(P.flame); s.f4('uAt', diya.x, diya.y, diya.size, 0); s.f2('uWay', ...way); for (const halo of [1, 0]) { s.f1('uHalo', halo); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
       if (bowl && bowl.shown > .01) { s = use(P.bowl); s.f4('uBowl', bowl.x, bowl.y, bowl.r, bowl.full); s.f4('uFeel', bowl.loud || 0, bowl.press || 0, bowl.shown, bowl.ready || 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
       if (motes) { gl.blendFunc(gl.ONE, gl.ONE); use(P.motes); gl.drawArrays(gl.POINTS, 0, motes); }
     },
