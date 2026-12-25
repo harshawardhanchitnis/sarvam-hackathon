@@ -3,8 +3,8 @@
 //   await hand(file, words)                                    shares it, or saves it where sharing is not possible
 import { WORDS } from './words.js';
 import { HUE, dateIn, rubber } from './sheet.js';
-import { editor, club, CLUB } from './cast.js';
-import { thing } from './things.js';
+import { proofs } from './engrave.js';
+import { thing, WARM } from './things.js';
 
 const canvas = (w, h) => {
   const c = document.createElement('canvas');
@@ -96,15 +96,21 @@ export async function frontPage({ paper, news, result }) {
     half = 392;
   area(x, top, half, tall, HUE.deep);
   area(x + half, top, w, tall, HUE.sun);
-  const photo = (draw, px, py, pw, ph) => {
-    const p = canvas(pw, ph);
-    draw(p.getContext('2d'), pw, ph);
-    g.drawImage(p, px, py);
+  const pull = proofs(),
+    plain = pull ? null : await import('./cast.js'), // the old drawings, for a browser without 3D
+    picture = (name, look, w, h) => {
+      const c = canvas(w, h);
+      if (name === 'thing') thing(c.getContext('2d'), w, h, news.drawing || 'other', look);
+      else if (!pull) plain[name === 'face' ? 'editor' : name](c.getContext('2d'), w, h, look);
+      return pull ? pull(name, name === 'thing' ? { canvas: c, warm: WARM(news.drawing) } : look, w, h) : c;
+    };
+  const photo = (name, look, px, py, pw, ph) => {
+    g.drawImage(picture(name, look, pw * 2, ph * 2), px, py, pw, ph);
     g.lineWidth = 4;
     g.strokeStyle = HUE.cream;
     g.strokeRect(px, py, pw, ph);
   };
-  photo((q, a, b) => editor(q, a, b, { t: 0.33, open: 1, beat: 0.8 }), x + 34, top + 24, 306, 350);
+  photo('face', { t: 0.33, open: 1, beat: 0.8 }, x + 34, top + 24, 306, 350);
   const right = x + half,
     rw = w - half,
     n = result.mine ? result.seconds : result.held;
@@ -112,7 +118,7 @@ export async function frontPage({ paper, news, result }) {
   put(result.mine ? L.seconds : 'seconds, straight face', right + rw / 2, top + 360, head(48), HUE.deep, 'center', rw - 40); // only seconds somebody really laughed are called that
   // the story, small, and the article their laughing wrote
   const low = top + tall;
-  photo((q, a, b) => thing(q, a, b, news.drawing || 'other', { t: 0.3, open: 1, beat: 0.6 }), x + 34, low + 26, 168, 168);
+  photo('thing', { t: 0.3, open: 1, beat: 0.6 }, x + 34, low + 26, 168, 168);
   const title = fitted(g, news.headline, head, { w: w - 34 * 2 - 168 - 28, h: 168, most: 58, lead: 1.1 });
   title.rows.forEach((r, i) => put(r, x + 34 + 168 + 28, low + 26 + title.z * 0.92 + i * title.z * 1.1, head(title.z), HUE.deep));
   const ph = 210,
@@ -131,6 +137,17 @@ export async function frontPage({ paper, news, result }) {
     put(L.ha, cx, cy, text(z), q.hue);
     cx += ww;
   }
+  // solid ink never covers old paper completely
+  let seed = 5;
+  const any = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = HUE.cream;
+  for (let i = 0; i < 5200; i++) {
+    g.globalAlpha = 0.12 + any() * 0.5;
+    g.beginPath();
+    g.arc(x + any() * w, y + any() * h, 0.4 + any() ** 7 * 2.6, 0, 7);
+    g.fill();
+  }
+  g.globalAlpha = 1;
   g.restore();
   if (result.mine) {
     const seal = rubber(lang, { head, label }, 2.3);
@@ -140,13 +157,12 @@ export async function frontPage({ paper, news, result }) {
     g.drawImage(seal, -seal.width / 2, -seal.height / 2);
     g.restore();
   }
-  const cp = canvas(w, ph);
-  club(cp.getContext('2d'), w, ph * 1.22, { t: 0.4, strain: 0, move: 'up', clap: 0, of: i => ({ open: 1, beat: ((i * 7) % 5) / 5 }) });
+  const cp = picture('club', { t: 0.4, strain: 0, move: 'up', clap: 0, of: i => ({ open: 1, beat: ((i * 7) % 5) / 5 }) }, w * 2, w * 2 * (104 / 362));
   g.save();
   g.beginPath();
   g.rect(x, y + h - ph - 6, w, ph - 4);
   g.clip();
-  g.drawImage(cp, x, y + h - ph - 6);
+  g.drawImage(cp, x, y + h - ph - 46, w, w * (104 / 362));
   g.restore();
   put(
     result.by === 'editor' ? `We held out ${result.held} seconds. He laughed first.` : `We held out ${result.held} seconds. Then we laughed.`,

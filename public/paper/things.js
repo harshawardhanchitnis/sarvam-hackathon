@@ -1,5 +1,6 @@
 // The object the story is about, as a news photo. It has a face, and it is trying to stay serious too.
-//   thing(g, w, h, name, { t, strain, open, beat })
+//   thing(g, w, h, name, { t, strain, open, beat })      drawn on nothing: engrave.js puts the ground behind it
+//   WARM(name)                                           true for things that need a cool ground to stand out
 import { clamp, oval, shape, line, box } from './draw.js';
 
 const INK = '#1d1716',
@@ -28,19 +29,10 @@ function face(g, x, y, z, { t = 0, strain: s = 0, open: o = 0, beat: b = 0 }, in
   }
   g.restore();
 }
-const back = (g, a, floor) => {
-  g.fillStyle = a;
-  g.fillRect(-2, -2, 104, 104);
-  if (floor) {
-    g.fillStyle = floor;
-    g.fillRect(-2, 74, 104, 30);
-  }
-};
 
 // Each is drawn in a 100 by 100 frame. f is how the object feels.
 const DRAW = {
   lift(g, f) {
-    back(g, '#f2d9a6', '#c98d54');
     box(g, 18, 10, 64, 74, 3, '#7c8b99');
     box(g, 23, 20, 54, 64, 1, '#2f3a45');
     const w = 25 - f.open * 9 * (0.6 + f.beat * 0.4);
@@ -55,7 +47,6 @@ const DRAW = {
     face(g, 50, 44, 1.15, f);
   },
   food(g, f) {
-    back(g, '#ffd98c', '#e2724f');
     shape(g, 'M22 20 L70 14 L78 18 L78 84 L30 88 L22 84 Z', '#e8a62c');
     shape(g, 'M70 14 L78 18 L78 84 L70 82 Z', '#b97a14');
     box(g, 26, 26, 40, 12, 2, '#d8361f');
@@ -73,7 +64,6 @@ const DRAW = {
   },
   drink(g, f) {
     // cutting chai, in the glass it comes in
-    back(g, '#7fb9b6', '#a4552f');
     const sip = Math.sin(f.t * 9) * (f.strain * 0.8 + f.beat * 2.4);
     for (const x of [38, 50, 62]) line(g, `M${x + Math.sin(f.t * 1.7 + x) * 1.5} 22 q-5 -5 0 -9 t0 -9`, 2.2, 'rgba(255,255,255,.8)');
     oval(g, 53, 87, 27, 4.6, 'rgba(60,24,12,.45)');
@@ -87,7 +77,6 @@ const DRAW = {
     face(g, 50, 53, 1.18, f);
   },
   cooker(g, f) {
-    back(g, '#d9643f', '#6e3524');
     box(g, 18, 42, 62, 42, 8, '#dfe5ea');
     box(g, 14, 36, 70, 9, 4, '#8d99a2');
     box(g, 78, 50, 20, 8, 3, '#2a2526');
@@ -102,7 +91,6 @@ const DRAW = {
     face(g, 49, 60, 1.2, f);
   },
   fridge(g, f) {
-    back(g, '#f7e08d', '#d99334');
     box(g, 26, 6, 48, 82, 5, '#e9f0f3');
     g.fillStyle = '#9fb0ba';
     g.fillRect(26, 34, 48, 2);
@@ -113,7 +101,6 @@ const DRAW = {
     face(g, 47, 54, 1.15, f);
   },
   footwear(g, f) {
-    back(g, '#cfe6b8', '#7a9a55');
     g.save();
     g.translate(50, 54);
     g.rotate(-0.12);
@@ -125,7 +112,6 @@ const DRAW = {
     face(g, 42, 52, 0.95, f);
   },
   clothes(g, f) {
-    back(g, '#ffd3e4', '#d9578f');
     line(g, 'M0 14 H100', 1.6, '#6b5a55');
     for (const x of [32, 68]) box(g, x - 1.6, 9, 3.2, 11, 1, '#b9853f');
     shape(g, 'M30 16 L42 16 Q50 24 58 16 L70 16 L92 32 L82 46 L73 40 L73 86 L27 86 L27 40 L18 46 L8 32 Z', '#1f9e93');
@@ -133,7 +119,6 @@ const DRAW = {
     face(g, 50, 44, 1.1, f, PALE);
   },
   phone(g, f) {
-    back(g, '#c9d4ff', '#5566b8');
     g.save();
     g.translate(50, 50);
     g.rotate(0.07 + Math.sin(f.t * 46) * 0.03 * (f.strain + f.open));
@@ -145,7 +130,6 @@ const DRAW = {
     g.restore();
   },
   charger(g, f) {
-    back(g, '#ffe39a', '#e0a32c');
     line(g, 'M62 58 C96 70 84 96 56 90 C30 85 22 98 8 92', 4, '#f7f4ec');
     box(g, 24, 18, 42, 46, 8, '#fbf8f0');
     box(g, 62, 24, 8, 34, 2, '#dcd5c6');
@@ -153,7 +137,6 @@ const DRAW = {
     face(g, 44, 38, 1.05, f);
   },
   keys(g, f) {
-    back(g, '#d9c8f0', '#7d5fae');
     oval(g, 50, 32, 25, 25, '#f0b429');
     oval(g, 50, 14.5, 5, 5, '#d9c8f0');
     box(g, 44, 54, 12, 38, 2, '#f0b429');
@@ -162,7 +145,6 @@ const DRAW = {
     face(g, 50, 32, 1.1, f);
   },
   bag(g, f) {
-    back(g, '#bfe0c0', '#4f8a5c');
     line(g, 'M34 32 C34 4 66 4 66 32', 5, '#8a3d1c');
     shape(g, 'M16 32 H84 L90 88 H10 Z', '#d9692b');
     shape(g, 'M16 32 H84 L85.5 45 H14.5 Z', '#b34e17');
@@ -170,7 +152,6 @@ const DRAW = {
     face(g, 50, 62, 1.25, f, PALE);
   },
   umbrella(g, f) {
-    back(g, '#b9d3e8', '#5b86ab');
     for (const [x, y] of [
       [8, 14],
       [22, 4],
@@ -188,7 +169,6 @@ const DRAW = {
     face(g, 50, 36, 0.95, f);
   },
   clock(g, f) {
-    back(g, '#ffd1a1', '#cf7a3a');
     for (const m of [-1, 1]) {
       oval(g, 50 + m * 22, 20, 11, 9, '#1f9e93', m * 0.6);
       line(g, `M${50 + m * 20} 78 l${m * 8} 12`, 5, '#17625c');
@@ -204,7 +184,6 @@ const DRAW = {
     face(g, 50 + j, 58, 0.95, f);
   },
   door(g, f) {
-    back(g, '#f4e0c0', '#a86f43');
     box(g, 22, 6, 56, 82, 2, '#6d3216');
     box(g, 27, 11, 46, 77, 1, '#c8602a');
     for (const y of [16, 60]) box(g, 33, y, 34, y === 16 ? 14 : 22, 1, '#a84b1c');
@@ -214,7 +193,6 @@ const DRAW = {
     face(g, 49, 42, 1.05, f, PALE);
   },
   vehicle(g, f) {
-    back(g, '#bfe6ee', '#8a8f98');
     shape(g, 'M12 48 C14 22 30 16 52 16 C74 16 84 28 88 48 Z', '#231f20');
     shape(g, 'M10 48 H90 L92 74 Q92 78 86 78 H14 Q8 78 8 72 Z', '#f6c21b');
     shape(g, 'M22 46 C24 28 34 22 50 22 C64 22 74 30 78 46 Z', '#cdeef2');
@@ -229,7 +207,6 @@ const DRAW = {
     face(g, 50, 54, 1.05, f);
   },
   bathroom(g, f) {
-    back(g, '#c6ecf4', '#e7eef0');
     for (let i = 0; i < 6; i++) line(g, `M${i * 20} 0 V74 M0 ${i * 15} H100`, 0.8, '#a4d4de');
     box(g, 38, 2, 7, 16, 2, '#8b98a0');
     box(g, 34, 14, 26, 8, 3, '#a9b6bd');
@@ -241,7 +218,6 @@ const DRAW = {
     face(g, 50, 62, 1.2, f, PALE);
   },
   paper(g, f) {
-    back(g, '#ffc9bd', '#c95b48');
     g.save();
     g.translate(50, 50);
     g.rotate(-0.06);
@@ -261,7 +237,6 @@ const DRAW = {
     g.restore();
   },
   glasses(g, f) {
-    back(g, '#c8e8d8', '#3f8f7c');
     const y = 50 - f.beat * 4;
     for (const m of [-1, 1]) {
       g.fillStyle = 'rgba(255,255,255,.62)';
@@ -285,7 +260,6 @@ const DRAW = {
     } else line(g, `M42 ${y + 24} q4 ${f.strain * 4} 8 0 t8 0`, 3, INK);
   },
   remote(g, f) {
-    back(g, '#ffe0a8', '#b86a3c');
     g.save();
     g.translate(50, 50);
     g.rotate(0.28);
@@ -298,7 +272,6 @@ const DRAW = {
     g.restore();
   },
   laptop(g, f) {
-    back(g, '#d6d2f5', '#6f62b5');
     box(g, 16, 14, 68, 50, 4, '#3b3942');
     box(g, 20, 18, 60, 42, 2, '#ffe9b0');
     for (let i = 0; i < 9; i++) box(g, 21 + i * 6.4, 19, 5.6, 3.6, 1, ['#e23a26', '#12a39b', '#f06aa6'][i % 3]);
@@ -307,7 +280,6 @@ const DRAW = {
     face(g, 50, 38, 1.15, f);
   },
   other(g, f) {
-    back(g, '#f3d3f0', '#a154a0');
     shape(g, 'M14 38 L50 26 L86 38 L50 52 Z', '#e9b97a');
     shape(g, 'M14 38 L50 52 V92 L14 76 Z', '#c98d4c');
     shape(g, 'M86 38 L50 52 V92 L86 76 Z', '#dba463');
@@ -320,7 +292,9 @@ const DRAW = {
 };
 DRAW.kitchen = DRAW.cooker;
 export const THINGS = Object.keys(DRAW);
+export const WARM = name => /^(food|keys|bag|umbrella|door|vehicle|other|drink)$/.test(name);
 export function thing(g, W, H, name, feels) {
   g.setTransform(W / 100, 0, 0, H / 100, 0, 0);
+  g.clearRect(0, 0, 100, 100);
   (DRAW[name] || DRAW.other)(g, { t: 0, strain: 0, open: 0, beat: 0, ...feels, strain: clamp(feels?.strain || 0) });
 }

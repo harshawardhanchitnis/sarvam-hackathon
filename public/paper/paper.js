@@ -13,8 +13,9 @@
 import { program, grid, texture, upload, rgb } from './gl.js';
 import * as GLSL from './shaders.js';
 import { PAGE, AT, HUE, typeset, fonts } from './sheet.js';
-import { editor, club, CLUB } from './cast.js';
-import { thing } from './things.js';
+import { Engraver } from './engrave.js';
+import { CLUB } from './crowd.js';
+import { thing, WARM } from './things.js';
 import { CUTS, WIDE, NARROW } from './table.js';
 import { WORDS } from './words.js';
 import { clamp, mix } from './draw.js';
@@ -71,7 +72,11 @@ export function Paper(canvas, { calm = false } = {}) {
     mesh,
     pics,
     buffer,
+    engraver = null,
+    cutAt = {}, // when each picture was cut last, and what it showed
     lost = false; // things on the graphics card
+  let plain = null; // the old drawings, for a browser without 3D
+  if (flat) import('./cast.js').then(m => (plain = m));
   let W = 1,
     H = 1,
     D = 1,
@@ -84,11 +89,9 @@ export function Paper(canvas, { calm = false } = {}) {
     words = [],
     pops = [],
     dice = random(7);
-  const faceC = small(280, 320),
-    thingC = small(160, 160),
-    clubC = small(579, 166),
+  const thingC = small(320, 320),
     tagC = small(448, 65),
-    pen = [faceC, thingC, clubC].map(c => c.getContext('2d', { willReadFrequently: true }));
+    pen = thingC.getContext('2d', { willReadFrequently: true });
   const S = {};
   const START = {
     press: 0,
@@ -173,11 +176,10 @@ export function Paper(canvas, { calm = false } = {}) {
       grey: texture(gl, { smooth: true }),
       tint: texture(gl, { smooth: true }),
       atlas: texture(gl, { smooth: true }),
-      face: texture(gl),
-      thing: texture(gl),
-      club: texture(gl),
       tag: texture(gl),
     };
+    engraver = Engraver(gl, { face: D > 2.5 ? 640 : 512, club: D > 2.5 ? 1280 : 1024 });
+    cutAt = {};
     if (laid) send();
     cast();
     serve();
@@ -337,7 +339,7 @@ export function Paper(canvas, { calm = false } = {}) {
   async function set(paper, language = lang, { printed = [], keep = false } = {}) {
     news = paper;
     lang = language;
-    stale = true;
+    cutAt = {};
     const old = keep ? new Map(words.map((w, i) => [w.part + w.n, w])) : new Map();
     await fonts(
       lang,
@@ -667,10 +669,17 @@ export function Paper(canvas, { calm = false } = {}) {
   }
 
   // ---------- one frame
-  let turnClub = 0,
-    stale = true; // the photos on the lower half have not been drawn for this edition yet
-  const lean = matchMedia('(pointer: coarse)').matches;
+  // The pictures are cut twelve times a second, like animation drawn by hand, each in a frame of its own, and only when something moved.
+  const due = (name, k, look) => {
+    const beat = Math.floor(S.t * 12 + k / 3),
+      was = cutAt[name];
+    if (was?.beat === beat) return false;
+    const key = JSON.stringify(look, (_, v) => (typeof v === 'number' ? Math.round(v * 60) / 60 : v));
+    cutAt[name] = { beat, key };
+    return was?.key !== key;
+  };
   const beatOf = () => (S.phase?.kind === 'answer' ? 0.5 + 0.5 * Math.cos(((S.t - S.phase.at) / 0.34 - 0.25) * 2 * Math.PI) : 0); // palms meet on every "ha"
+  const sketches = {};
   function drawFlat() {
     // no 3D here: the same page, faces and words, on a plain canvas
     const g = flat,
@@ -707,10 +716,16 @@ export function Paper(canvas, { calm = false } = {}) {
     g.fillRect(6, 9, W2, H2);
     g.drawImage(gone ? laid.tint : laid.grey, 0, 0, W2, PAGE.h);
     const look = { t, strain: s, open: me.open, beat: me.beat, talk: S.talk, round: S.phase?.kind === 'call' ? 1 : 0, look: S.eyes, soft: S.soft };
-    editor(pen[0], faceC.width, faceC.height, look);
-    if (news.drawing) thing(pen[1], thingC.width, thingC.height, news.drawing, { t, strain: s, open: it.open, beat: it.beat });
-    club(pen[2], clubC.width, clubC.height, { t, strain: s * 0.7, move: S.phase?.move || 'up', clap: 0.5, of: mood });
-    for (const [b, c] of [[AT.editor, faceC], ...(news.drawing ? [[AT.thing, thingC]] : []), [AT.club, clubC]]) {
+    const at = (b, draw) => {
+      const c = (sketches[b.y] ||= small(b.w * 1.6, b.h * 1.6));
+      draw?.(c.getContext('2d'), c.width, c.height);
+      return [b, c];
+    };
+    for (const [b, c] of [
+      at(AT.editor, plain && ((g, w, h) => plain.editor(g, w, h, look))),
+      ...(news.drawing ? [at(AT.thing, (g, w, h) => thing(g, w, h, news.drawing, { t, strain: s, open: it.open, beat: it.beat }))] : []),
+      at(AT.club, plain && ((g, w, h) => plain.club(g, w, h, { t, strain: s * 0.7, move: S.phase?.move || 'up', clap: 0.5, of: mood }))),
+    ]) {
       g.filter = gone ? 'none' : 'grayscale(1) contrast(1.15)';
       g.drawImage(c, b.x, b.y, b.w, b.h);
       g.filter = 'none';
@@ -778,16 +793,10 @@ export function Paper(canvas, { calm = false } = {}) {
       it = mood(-2),
       open = S.fold < 1.6 || S.burst >= 0;
     const blink = t > S.blinkAt ? Math.sin(clamp((t - S.blinkAt) / 0.16) * Math.PI) : 0;
-    // The three drawings take turns, like animation made on twos, so a small phone never draws more than one of them in a frame.
-    const busy = S.burst >= 0 || s > 0.2,
-      n1 = turnClub++,
-      all = (!lean && busy) || n1 < 3,
-      first = stale && open,
-      mine = k => all || first || (busy ? n1 % 4 === k : n1 % 8 === k);
-    if (first) stale = false;
-    if (all || n1 % 2 === 0) {
-      editor(pen[0], faceC.width, faceC.height, {
-        t,
+    const bright = clamp((S.wet - 60) / 240),
+      shiver = s > 0.12 || me.open > 0.05 ? t : 0, // the clock only matters to him when he trembles
+      face = {
+        t: shiver,
         strain: s,
         open: me.open,
         beat: me.beat,
@@ -799,16 +808,20 @@ export function Paper(canvas, { calm = false } = {}) {
         move: S.hark > 0.01 ? 'ear' : S.phase?.move,
         lead: S.hark > 0.01 ? S.hark : S.lead,
         clap: beatOf(),
-      });
-      upload(gl, pics.face, faceC);
+        bright,
+      };
+    if (due('face', 0, face)) engraver.face(face, bright);
+    if (open && news.drawing) {
+      const feels = { t: shiver, strain: s * 0.9, open: it.open, beat: it.beat, name: news.drawing, bright };
+      if (due('thing', 1, feels)) {
+        thing(pen, thingC.width, thingC.height, news.drawing, feels);
+        engraver.thing(thingC, bright, WARM(news.drawing));
+      }
     }
-    if (open && news.drawing && mine(1)) {
-      thing(pen[1], thingC.width, thingC.height, news.drawing, { t, strain: s * 0.9, open: it.open, beat: it.beat });
-      upload(gl, pics.thing, thingC);
-    }
-    if (open && mine(3)) {
-      club(pen[2], clubC.width, clubC.height, { t, strain: s * 0.7, move: S.phase?.move || 'up', clap: beatOf(), of: mood });
-      upload(gl, pics.club, clubC);
+    if (open) {
+      const all = CLUB.map((_, i) => mood(i)),
+        look = { t: shiver, strain: s * 0.7, move: S.phase?.move || 'up', clap: beatOf(), all, bright };
+      if (due('club', 2, look)) engraver.club({ ...look, of: i => all[i] }, bright);
     }
     if (!ground) settleGround();
     const cam = camera(),
@@ -932,7 +945,7 @@ export function Paper(canvas, { calm = false } = {}) {
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, pics.tag);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, pics.face);
+      gl.bindTexture(gl.TEXTURE_2D, engraver.pictures.face);
       mesh1(mesh.one);
     }
     u = use(P.shadow, 0);
@@ -1075,21 +1088,21 @@ export function Paper(canvas, { calm = false } = {}) {
       gl.bindTexture(gl.TEXTURE_2D, pics.grey);
       mesh1(mesh.half);
     };
-    const print = (b, pic, dot, edge, ink) => {
-      const v = use(P.photo);
+    const print = (b, name, edge, ink) => {
+      const v = use(P.print);
       if (ink != null) gl.uniform1f(v.uInk, Math.min(ink, S.ink));
       gl.uniform1i(v.uPic, 0);
       gl.uniform4f(v.uBox, b.x, b.y, b.w, b.h);
-      gl.uniform1f(v.uCell, dot);
       gl.uniform3f(v.uFrame, ...edge);
-      gl.bindTexture(gl.TEXTURE_2D, pic);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, engraver.pictures[name]);
       mesh1(mesh.pic);
     };
     const deep = rgb(HUE.deep);
     const lower = () => {
       if (open) {
-        if (news.drawing) print(AT.thing, pics.thing, 2, deep, AT.thing.y + (AT.thing.h + 6) * S.seen);
-        print(AT.club, pics.club, 1.9, deep);
+        if (news.drawing) print(AT.thing, 'thing', deep, AT.thing.y + (AT.thing.h + 6) * S.seen);
+        print(AT.club, 'club', deep);
         type(0);
       }
     };
@@ -1097,7 +1110,7 @@ export function Paper(canvas, { calm = false } = {}) {
     if (S.fold > 0) lower();
     half(false);
     if (S.fold <= 0) lower();
-    print(AT.editor, pics.face, 2.15, cream);
+    print(AT.editor, 'face', cream);
     type(1);
     type(2);
     const cup = table.find(q => q[0] === 'chai'),

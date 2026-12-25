@@ -13,30 +13,40 @@ const { chromium } = require('playwright'),
   await p.goto(at + 'fonts/OFL.txt');
   const icon = size =>
     p.evaluate(async size => {
-      const { editor } = await import('/paper/cast.js'),
+      const pull = (await import('/paper/engrave.js')).proofs(),
         c = document.createElement('canvas'),
         g = c.getContext('2d'),
-        face = look => {
+        near = 1.22, // closer to his face than on the page
+        face = (look, colour) => {
           const f = document.createElement('canvas');
-          f.width = size;
-          f.height = Math.round((size * 96) / 84);
-          editor(f.getContext('2d'), f.width, f.height, look);
+          f.width = f.height = size;
+          f.getContext('2d').drawImage(
+            pull('face', look, size * near * 2, (size * near * 2 * 96) / 84, colour),
+            size * (0.5 - near / 2),
+            -size * 0.17,
+            size * near,
+            (size * near * 96) / 84,
+          );
           return f;
         };
       c.width = c.height = size;
-      g.filter = 'grayscale(1) contrast(1.1)';
-      g.drawImage(face({}), 0, -size * 0.05);
-      g.filter = 'none';
+      g.drawImage(face({}, false), 0, 0);
       g.beginPath();
       g.moveTo(size * 0.56, 0);
       g.lineTo(size, 0);
       g.lineTo(size, size);
       g.lineTo(size * 0.44, size);
       g.clip();
-      g.drawImage(face({ open: 0.9, beat: 0.4, t: 0.4 }), 0, -size * 0.05);
+      g.drawImage(face({ open: 0.9, beat: 0.4, t: 0.4 }, true), 0, 0);
       return c.toDataURL('image/png');
     }, size);
-  for (const [name, size] of [['icon-512', 512], ['icon-192', 192], ['icon-180', 180], ['icon-48', 48]]) fs.writeFileSync(`${to}${name}.png`, Buffer.from((await icon(size)).split(',')[1], 'base64'));
+  for (const [name, size] of [
+    ['icon-512', 512],
+    ['icon-192', 192],
+    ['icon-180', 180],
+    ['icon-48', 48],
+  ])
+    fs.writeFileSync(`${to}${name}.png`, Buffer.from((await icon(size)).split(',')[1], 'base64'));
 
   // the card: the opening screen at the moment he nearly laughs
   const q = await b.newPage({ viewport: { width: 1200, height: 630 } });

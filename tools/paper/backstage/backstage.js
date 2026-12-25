@@ -28,6 +28,10 @@ const css = `
 #backstage .shut { width: auto; justify-self: start; }
 #backstage .pair { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); align-items: start; }
 #backstage.wide > div { max-width: 1040px; }
+#backstage .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#backstage figure { margin: 0; }
+#backstage img { width: 100%; display: block; }
+#backstage figcaption { font: 600 15px/1.6 Label, sans-serif; }
 #backstage article { background: #fffdf6; border: 2px solid #201a5e; padding: 16px 16px 18px; display: grid; gap: 10px; }
 #backstage article h3 { margin: 0; font-size: 27px; line-height: 1.12; }
 #backstage article p + p { margin-top: 2px; }
@@ -62,6 +66,12 @@ let pairs = null;
 fetch('pairs.json')
   .then(r => (r.ok ? r.json() : null))
   .then(p => (pairs = p))
+  .catch(() => {});
+// Pictures of an older version beside the present one
+let stills = null;
+fetch('backstage/stills.json')
+  .then(r => (r.ok ? r.json() : null))
+  .then(p => (stills = p))
   .catch(() => {});
 function compare() {
   const box = document.createElement('div'),
@@ -110,6 +120,7 @@ link.onclick = () => {
   const box = document.createElement('div');
   box.id = 'backstage';
   box.innerHTML = `<div><h2>Backstage</h2><p>Only this private preview has this page.</p>
+${stills ? `<h3>Old and new</h3>${stills.map(([name, a, b]) => `<p>${name}</p><div class="two"><figure><img src="backstage/${a}" alt=""><figcaption>Old</figcaption></figure><figure><img src="backstage/${b}" alt=""><figcaption>New</figcaption></figure></div>`).join('')}` : ''}
 <h3>Choose the Editor’s voice</h3><p>All of them read the same two jokes, with his pauses. Tell me in the chat, for example: Hindi 2, English 1.</p>
 ${pairs ? '<h3>Which paper is funnier?</h3><p>Six short pairs, about three minutes.</p><button type="button" data-pairs>Start reading</button>' : ''}
 ${Object.entries(VOICES)

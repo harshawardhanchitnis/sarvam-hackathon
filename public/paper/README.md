@@ -40,7 +40,10 @@ To see how a real phone is doing, tap "Days since anyone laughed" three times, q
 | `app.js` | The cover, the buttons and the frames |
 | `paper.js`, `shaders.js` | The newspaper in 3D (WebGL2, no library). It folds, swells, trembles, bursts, and lets your laughing write the article |
 | `sheet.js`, `words.js` | Typesetting in ten scripts, each in its own newspaper face |
-| `cast.js`, `things.js` | The Editor, the laughing club, and 22 pictures of things that also try to stay serious |
+| `engrave.js` | Cuts every picture like an old engraver: lines that bend over a form and swell in its shadow. In colour the same picture becomes a matchbox label, three flat inks slightly out of place |
+| `head.js`, `crowd.js` | The Editor and the thirteen members of the laughing club, as reliefs made of soft domes |
+| `things.js` | 22 pictures of things that also try to stay serious |
+| `cast.js` | Plainer drawings of the same people, only for a browser without 3D graphics |
 | `laugh.js`, `ear.js` | Hearing a laugh through a voice that is talking |
 | `news.js` | Eleven ready-made papers, for when Sarvam cannot answer |
 | `share.js` | The front page as a picture, made on the device |

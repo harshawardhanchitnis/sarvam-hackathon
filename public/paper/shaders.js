@@ -1,4 +1,5 @@
 // What the graphics card runs. Points are in page units: the page is 390 across and 664 down.
+import { PRINTING } from './engrave.js';
 const TOP = `#version 300 es
 precision highp float; precision highp int;
 uniform vec2 uPage,uMouth; uniform float uT,uWet,uSunny;`;
@@ -146,12 +147,14 @@ export const sheet = [
   ONPAGE,
   TOP +
     INKS +
+    PRINTING +
     `
 in vec2 p; in vec3 n; out vec4 o; uniform sampler2D uGrey,uTint; uniform float uInk;
 void main(){
   float zig=abs(fract(p.x/4.4)-.5)*3.6; if(p.y<zig||p.y>uPage.y-zig) discard;
   vec2 t=p/uPage; vec3 g=mix(vec3(.866,.847,.8),texture(uGrey,t,-.6).rgb,smoothstep(uInk+3.,uInk-3.,p.y)); float k=wet(p), e=k*(1.-k)*4.;
-  o=vec4(mix(g*morning(p),texture(uTint,t,-.6).rgb,k)*(1.-.35*e)*gently(lit(n),k),1);
+  vec3 c=texture(uTint,t,-.6).rgb; c=mix(mix(c,vec3(1.,.965,.88),.42),c,smoothstep(.16,.30,paperGrain(p)));     // solid ink never covers old paper completely
+  o=vec4(mix(g*morning(p),c,k)*(1.-.35*e)*gently(lit(n),k),1);
 }`,
 ];
 
@@ -173,37 +176,24 @@ bool within(vec2 q){ return min(q.x,q.y)>0.&&max(q.x,q.y)<1.; }
 void main(){
   const vec2 H=vec2(.41,.5); float px=1./uCard.z, high=1.+(1.-uShow)*5., on=smoothstep(px,-px,edge(t,H)-.004), dark=(1.-smoothstep(-.03,.06*high,edge(t-vec2(.016,.028)*high,H)))*.62/high;
   vec2 f=(t-vec2(0.,-.037))/vec2(.74,.8457)+.5, g=(t-vec2(0.,.441))/vec2(.74,.1069)+.5; vec3 c=vec3(.925,.91,.87);
-  if(within(f)){ float l=dot(texture(uPic,f).rgb,vec3(.34,.5,.16)); c=vec3(1.,.985,.95)*(.02+.95*smoothstep(.03,.97,l)); }
+  if(within(f)){ c=mix(vec3(.97,.955,.915),vec3(.085,.078,.075),texture(uPic,f,-.4).r); }
   else if(within(g)) c=mix(c,vec3(.12,.11,.15),texture(uTag,g).a*.88);
   c*=mix(1.,morning(p),.85)*(1.03-.10*(t.x+t.y)); c+=.085*smoothstep(.13,.0,abs(t.x*.86+t.y*.5+.06))*step(.0,on);                // glossy paper
   o=(vec4(c,1.)*on+vec4(0,0,0,dark)*(1.-on))*min(1.,uShow*4.);
 }`,
 ];
 
-// A picture made of printer's dots: one black screen before, four coloured ones after.
-export const photo = [
+// A picture from engrave.js, printed: one plate of lines before, and three flat inks under it after, none of them quite in place.
+export const print = [
   ONPAGE,
   TOP +
     INKS +
+    PRINTING +
     `
-in vec2 p; in vec3 n; out vec4 o; uniform sampler2D uPic; uniform vec4 uBox; uniform float uCell,uInk; uniform vec3 uFrame;
-vec3 pic(vec2 c){ return texture(uPic,(c-uBox.xy)/uBox.zw).rgb; }
-vec2 cell(float a,out mat2 R){ R=mat2(cos(a),sin(a),-sin(a),cos(a)); return R*p/uCell; }
-float spot(vec2 r,float v){                                            // on a small or slow screen a dot is smaller than a pixel: show the plain grey instead
-  float d=length(fract(r)-.5), q=sqrt(clamp(v,0.,1.))*.74, a=length(vec2(dFdx(r.x),dFdy(r.x))), w=a*.8+.02;
-  return mix(smoothstep(q+w,q-w,d)*step(.02,v),1.-pow(1.-clamp(v,0.,1.),1.75),smoothstep(.27,.44,a));
-}
-float black(vec3 s){ return min(min(1.-s.r,1.-s.g),1.-s.b)*.75; }
+in vec2 p; in vec3 n; out vec4 o; uniform sampler2D uPic; uniform vec4 uBox; uniform float uInk; uniform vec3 uFrame;
 void main(){
   float pr=smoothstep(uInk+3.,uInk-3.,p.y), k=wet(p); if(pr<.01&&k<.01) discard;
-  mat2 R; vec2 r=cell(.785,R); vec3 s=pic(transpose(R)*(floor(r)+.5)*uCell); float l=clamp((dot(s,vec3(.34,.5,.16))-.1)*1.2,0.,1.);
-  vec3 g=mix(vec3(.93,.915,.87),vec3(.105,.095,.085),spot(r,pow(1.-l,1.12)*1.06)), c=vec3(1.,.985,.94);
-  if(k>0.){
-    r=cell(.262,R); s=pic(transpose(R)*(floor(r)+.5)*uCell); c*=mix(vec3(1),vec3(.02,.66,.9),spot(r,1.-s.r-black(s)));
-    r=cell(1.309,R); s=pic(transpose(R)*(floor(r)+.5)*uCell); c*=mix(vec3(1),vec3(.93,.1,.5),spot(r,1.-s.g-black(s)));
-    r=cell(0.,R); s=pic((floor(r)+.5)*uCell); c*=mix(vec3(1),vec3(1.,.86,.06),spot(r,1.-s.b-black(s)));
-    r=cell(.785,R); s=pic(transpose(R)*(floor(r)+.5)*uCell); c*=mix(vec3(1),vec3(.12,.09,.1),spot(r,black(s))); c=mix(c,pic(p),.5);
-  }
+  vec2 t=(p-uBox.xy)/uBox.zw; float grain=paperGrain(p); vec3 g=inBlack(uPic,t,grain), c=k>0.?inColour(uPic,t,1./uBox.zw,grain):g;
   vec2 b=min(p-uBox.xy,uBox.xy+uBox.zw-p); float rim=1.-smoothstep(.9,1.5,min(b.x,b.y)); g=mix(g,vec3(.11,.1,.09),rim); c=mix(c,uFrame,rim);
   o=vec4(mix(mix(vec3(.866,.847,.8),g,pr)*morning(p),c,k)*gently(lit(n),k),1);
 }`,
