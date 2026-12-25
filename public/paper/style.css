@@ -879,18 +879,18 @@ body.bright .pick select {
   main > section .big,
   main > #end .big,
   main > section:is(#tell, #ask, #sorry) .big {
-    font-size: clamp(26px, 8.4vh, 44px);
+    font-size: clamp(26px, 8.4vh, 54px);
   }
   .say {
-    font-size: 15.5px;
+    font-size: clamp(15.5px, calc(1.8vh + 8.5px), 20px);
     line-height: 1.3;
   }
   .line {
-    font-size: 19px;
+    font-size: clamp(19px, calc(6vh - 4.4px), 32px); /* a phone on its side has little room, a low window has more */
     min-height: 2.6em;
   }
   .english {
-    font-size: 15px;
+    font-size: clamp(15px, calc(1.7vh + 8.4px), 19px);
     min-height: 0;
   }
   #press {
@@ -902,12 +902,12 @@ body.bright .pick select {
     min-height: 44px;
     height: auto;
     padding-block: 10px 8px;
-    font-size: 17px;
+    font-size: clamp(17px, calc(1.4vh + 11.5px), 20px);
   }
   .main,
   .red {
     min-height: 48px;
-    font-size: 20px;
+    font-size: clamp(20px, calc(2vh + 12.2px), 25px);
     padding: 12px 18px 9px;
   }
   .warn {
