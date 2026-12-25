@@ -38,9 +38,11 @@ npm run dev     # http://localhost:3000/line/ and http://localhost:3000/paper/
 npm test
 ```
 
-It needs Node 22 or newer, and nothing to install for the pages. Without a key it answers with samples, and says so on the page. For real answers, copy `.env.example` to `.env` and add a Sarvam key.
+It runs on Node 22 to 24, and the pages need nothing installed. Without a key it answers with samples, and says so on the page. For real answers, copy `.env.example` to `.env` and add a Sarvam key.
 
 `node tools/bench/bad-luck.mjs paper` (or `line`) opens a page under 21 kinds of bad luck, such as no 3D, blocked storage or a silent server, and says whether a visitor could still use it.
+
+`npx vercel build --prod`, then `node tools/bench/built.mjs`, runs the site from what the host would really serve, with each function alone in an empty folder. `node tools/bench/heavy.mjs /paper/` measures how much work one frame is.
 
 ## People's voices
 
