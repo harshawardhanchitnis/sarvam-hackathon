@@ -53,6 +53,7 @@ Write the way people talk at home, not the way they write, in that language’s 
     shots: SHOTS.map(([k, g, h, e, w, we]) => [put(k, g, h), { english: e, reply: w, replyEnglish: we, fit: true }]), user: put(l, guess, hint || ''),
     sample: () => ({ english: '', ...stock(l), fit: true }) });
 }
+export const KIND = { mp3: 'audio/mpeg', ogg: 'audio/ogg', m4a: 'audio/mp4', wav: 'audio/wav' }, kindOf = type => type === 'audio/mpeg' ? 'mp3' : /ogg|opus/.test(type) ? 'ogg' : /mp4|m4a|aac/.test(type) ? 'm4a' : 'wav';
 const hints = () => (process.env.LINE_HINTS || '').split('|').map(h => h.trim()).filter(Boolean);
 
 // Without the answer nobody can be right, and without the owner's password nobody could ever approve a guess.
@@ -66,11 +67,11 @@ export const POST = guard(async request => {
   if (!open() || (await state().catch(() => ({}))).closed) throw new Refusal(503, 'not open');          // if the store is down, people can still guess
   // Many phones in India share one address, so the limit for one address is wide and the limit for everyone is the real one.
   limit(request, 'line-guess', { times: 20, minutes: 10 }); limit(request, 'line-guess-day', { times: 120, minutes: 1440 });
-  const clip = await sound(request), bytes = Buffer.from(await clip.arrayBuffer()), wav = readWav(bytes), kind = clip.type === 'audio/mpeg' ? 'mp3' : /ogg|opus/.test(clip.type) ? 'ogg' : /mp4|m4a|aac/.test(clip.type) ? 'm4a' : 'wav';
+  const clip = await sound(request), bytes = Buffer.from(await clip.arrayBuffer()), wav = readWav(bytes), kind = kindOf(clip.type);
   if (wav && wav.pcm.length / wav.rate > 30.5) throw new Refusal(413, 'too long');
   const paid = await oneMore('guess', DAY); if (!paid && !(wanted && await oneMore('later', 300))) return new Response('{"later":true}\n', { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8' } });
   const out = new TransformStream(), pen = out.writable.getWriter(), ink = new TextEncoder(), send = o => pen.write(ink.encode(JSON.stringify(MOCK ? { ...o, sample: true } : o) + '\n'));
-  const seconds = wav ? +(wav.pcm.length / wav.rate).toFixed(2) : 0, store = guess => keep({ sound: bytes, type: { mp3: 'audio/mpeg', ogg: 'audio/ogg', m4a: 'audio/mp4', wav: 'audio/wav' }[kind], loud: wav ? pack(hush(loudness(wav.pcm, wav.rate))) : '', how: 'page', practice: MOCK || undefined, agreed: { public: true, adult: true, at: new Date().toISOString(), how: 'ticked the box on the page' }, ...guess });
+  const seconds = wav ? +(wav.pcm.length / wav.rate).toFixed(2) : 0, store = guess => keep({ sound: bytes, type: KIND[kind], loud: wav ? pack(hush(loudness(wav.pcm, wav.rate))) : '', how: 'page', practice: MOCK || undefined, agreed: { public: true, adult: true, at: new Date().toISOString(), how: 'ticked the box on the page' }, ...guess });
   const work = async () => {
     if (!paid) { await send({ later: true }); return send({ kept: await store({ lang: '', text: '', english: '', words: [], seconds: seconds || 5, right: null, fit: null }) }); }
     const h = await hear(clip, { name: 'guess.' + kind, mode: 'transcribe' }), guess = h.text.slice(0, 400); await send({ heard: { text: guess, lang: h.lang, words: h.words } }); if (!guess) return;

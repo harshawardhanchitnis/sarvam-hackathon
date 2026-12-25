@@ -38,7 +38,7 @@ It needs Node 22 or newer, and nothing to install for the pages. Without a key i
 
 ## People's voices
 
-**The secret.** A guess is kept only if the person says they're 18 or older and that their voice can be public. The builder listens first, and nothing shows until then. Anyone can take their own guess down from the phone they used, which deletes the sound and the words.
+**The secret.** A guess is kept only if the person says they're 18 or older and that their voice can be public. The builder listens first, and nothing shows until then. Anyone can take their own guess down from the phone they used, which deletes the sound and the words. A voice note sent to the builder goes in only with a written yes, and comes out again when they ask.
 
 **The newspaper.** Nothing is kept. Your story goes to Sarvam to be written down and printed, and we store none of it. Laughs are heard on your own phone, and that sound is never sent anywhere.
 

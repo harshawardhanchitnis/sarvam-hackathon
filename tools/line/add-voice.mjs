@@ -7,7 +7,7 @@
 //
 // It cuts the silence off both ends, evens out the volume, asks Saaras for the words and their times, asks 105B for an
 // English subtitle, and prints everything for a person to check. Nothing is shown to visitors until --show, or the
-// owner's page. The note as it was sent stays in kit/notes/, which git ignores.
+// owner's page, which can also add one from a phone. The note as it was sent stays in kit/notes/, which git ignores.
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -15,17 +15,14 @@ import { parseArgs } from 'node:util';
 import { hear, MOCK } from '../../api/_sarvam.js';
 import { answerBack, judge } from '../../api/line-guess.js';
 import { fit } from '../../api/line-owner.js';
+import { speaking } from '../../public/line/note.js';
 import { all, along, change, dropNote, hush, keep, loudness, pack, read, takeDown } from './book.mjs';
 
+export { speaking };
 const { values: o, positionals: files } = parseArgs({ allowPositionals: true, options: { adult: { type: 'boolean' }, practice: { type: 'boolean' }, shown: { type: 'boolean' }, list: { type: 'boolean' }, quiet: { type: 'boolean' }, ...Object.fromEntries(['agreed', 'name', 'lang', 'words', 'english', 'fix', 'show', 'hide', 'remove', 'order'].map(k => [k, { type: 'string' }])) } });
 const stop = why => { console.error(why); process.exit(1); };
 const ff = (...a) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', ...a], { maxBuffer: 1 << 28 });
 
-// Where someone is really speaking: louder than a fifth of the loud part, with a little room on each side.
-export function speaking(loud) {
-  const top = [...loud].sort((a, b) => a - b)[Math.floor(loud.length * .95)] || 0, on = loud.map(v => v > Math.max(.10, top * .30)); let a = on.findIndex((v, i) => v && on[i + 1] && on[i + 2]), b = on.findLastIndex((v, i) => v && on[i - 1]);
-  if (a < 0 || b <= a) return null; return [Math.max(0, a * .02 - .14), Math.min(loud.length * .02, b * .02 + .24)];
-}
 const table = g => { console.log(`\n${g.id}   ${g.state}${g.practice ? '   PRACTICE, never shown on the live site' : ''}${g.right ? '   RIGHT GUESS: keep it hidden until Tuesday' : ''}${g.fit === false ? '   LISTEN CAREFULLY: may not be fit to show' : ''}\n  ${g.text}\n  ${g.english || '(no English yet)'}\n  ${g.lang}   ${g.seconds} s   ${g.name || 'no name'}   agreed: ${g.agreed?.how}`); if (!o.quiet) console.log('  ' + g.words.map(([w, a, b]) => `${w} ${a.toFixed(2)}-${b.toFixed(2)}`).join('   ')); };
 
 async function add(file) {

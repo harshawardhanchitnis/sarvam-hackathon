@@ -1,4 +1,5 @@
-// The owner's page: listen to each guess, fix its words, show it or hide it.
+// The owner's page: listen to each guess, fix its words, show it or hide it, and add the voice notes that people sent.
+import { openNote } from './note.js';
 const $ = id => document.getElementById(id), NAMES = { hi: 'Hindi', en: 'English', bn: 'Bangla', gu: 'Gujarati', kn: 'Kannada', ml: 'Malayalam', mr: 'Marathi', od: 'Odia', pa: 'Punjabi', ta: 'Tamil', te: 'Telugu', ur: 'Urdu' };
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const tell = text => { $('word').textContent = text; };
@@ -57,5 +58,16 @@ async function load() {
   for (const id of guesses.keys()) if (!j.ids.includes(id)) drop(id); j.guesses.forEach(put); $('door').hidden = true; $('lists').hidden = false; count();
 }
 $('door').onsubmit = e => { e.preventDefault(); key = $('pass').value; stamp = ''; load(); }; if (key) load();
+// A voice note from WhatsApp. It's cut here, written down by Saaras, and then waits like any other guess.
+const base64 = blob => new Promise((yes, no) => { const r = new FileReader(); r.onload = () => yes(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
+$('note').onsubmit = async e => {
+  e.preventDefault(); const b = $('note').querySelector('button'); b.disabled = true; b.textContent = 'Listening to it…'; tell('');
+  try {
+    const { sound, type } = await openNote($('noteFile').files[0]), r = await ask('', { method: 'POST', body: JSON.stringify({ do: 'note', sound: await base64(sound), type, name: $('noteName').value, agreed: $('noteYes').value, adult: $('noteAdult').checked }) });
+    if (r.ok) { const { guess } = await r.json(); put(guess); $('note').reset(); count(); tell(guess.text ? 'Added. Listen to it below, and check the words.' : 'Added, but without words. Please listen and write them down.'); cards.get(guess.id).scrollIntoView({ block: 'center' }); }
+    else tell({ 413: 'That file is too big. Up to 30 seconds works best.', 429: 'There’s no room for more voices on the free plan.' }[r.status] || 'That didn’t work. Please try again.');
+  } catch (x) { tell(x.message === 'silent' ? 'I can’t hear anyone in that file.' : 'That file didn’t open. Please try again.'); }
+  b.disabled = false; b.textContent = 'Add it';
+};
 $('lineDo').onclick = e => { const b = e.currentTarget; if (closed || b.dataset.sure) return send('', closed ? 'open' : 'close'); b.dataset.sure = 1; b.textContent = 'Close it for everyone?'; };
 const look = () => { if (stamp && !document.hidden) load(); }; setInterval(look, 60000); document.addEventListener('visibilitychange', look);
