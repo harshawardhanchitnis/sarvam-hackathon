@@ -1,6 +1,6 @@
 // The page: a doorstep before sunrise, a line that draws itself, and a bowl to hold while you guess.
 import { fitShape, makeShape } from './shape.js';
-import { COLOURS, clamp, ease, follow, makePlan, needs } from './plan.js';
+import { clamp, ease, follow, makePlan, needs } from './plan.js';
 import { openStage } from './stage.js';
 import { openLive } from './live.js';
 import { nextEnd } from './arrange.js';
@@ -23,7 +23,7 @@ const tell = (text, small) => { say($('said'), text, small); $('status').textCon
 
 let stage, shape, plan, voices = [], closed = false, clock = 0, last = 0, slave = null, mode = 'open', light = 0, day = 0, sunrise = false;
 let cam = null, home = null, plain = null, rest = 0, ledge = 0, full = 1, press = 0, loud = 0, pulse = null, diya = null;
-let broom = null, stopping = false, skip = false, ctx = null, voice = null, mic = null, keep = true, live = null, before = [], ends = { a: 0, b: 0 }, tilt = 0, busy = false, zero = 0, began = 0, tapped = false, source = null, current = null;
+let broom = null, stopping = false, skip = false, ctx = null, voice = null, mic = null, keep = true, live = null, before = [], ends = { a: 0, b: 0 }, busy = false, zero = 0, began = 0, tapped = false, source = null, current = null;
 
 // ---------- where everything is ----------
 // The visitor sits on the step. The bowls and all the words to read lie on its stone: below on a phone, on the left of a
@@ -73,11 +73,11 @@ function lay(options) {
   plan = makePlan(shape, voices, { measure, close: closed, fill: (shape.length - ROOM) / shape.length, was: plan, ...options }); ends = { ...plan.ends }; return plan;
 }
 // Many hands: everybody's stretch is poured at the same moment, and all of them join up into one line.
-function pour(begin, seconds = 1.9) { const n = Math.max(1, voices.length); lay({ starts: voices.map((_, i) => begin + .8 * i / n), rate: i => voices[i].seconds / seconds }); stage.show(plan, { mute: true, dotted: () => -9 }); mode = 'open'; }
+function pour(begin, seconds = 1.9) { const n = Math.max(1, voices.length); lay({ starts: voices.map((_, i) => begin + .8 * i / n), rate: i => voices[i].seconds / seconds, plain: true }); stage.show(plan, { mute: true, dotted: () => -9 }); mode = 'open'; }          // plain: the words are worked out when they're needed
 // When somebody stops listening half way, the rest is poured at once by many hands.
 function hasten() {
   const now = clock, was = plan.parts, left = was.filter(p => p.start > now).length; if (!left && was.at(-1)?.end < now) return; let k = 0; const starts = was.map(p => p.start <= now ? p.start : now + .1 + .6 * k++ / Math.max(1, left)), quick = was.map(p => p.start > now);
-  lay({ starts, rate: i => quick[i] ? voices[i].seconds / 1.5 : 1 }); stage.show(plan, { mute: true, now, dotted: () => -9 });
+  lay({ starts, rate: i => quick[i] ? voices[i].seconds / 1.5 : 1, plain: true }); stage.show(plan, { mute: true, now, dotted: () => -9 });
 }
 // How much of the whole line is on the ground, 0 to 1. The day comes up with it.
 function grown() { let s = live ? live.length : 0; for (const l of before) s += l.length; for (const p of plan.parts) s += p.length * clamp((clock - p.start) / (p.end - p.start)); return s / shape.length; }
@@ -86,7 +86,7 @@ function grown() { let s = live ? live.length : 0; for (const l of before) s += 
 function aim() {
   const px = wide() ? ledge / innerWidth : 0, py = wide() ? 0 : 1 - ledge / innerHeight, at = (x, y, span, tilt, roll = 0) => ({ x, y, span, tilt, roll, px, py }), close = wide() ? 12.5 : 6.6;
   if (live?.view && (mode === 'wait' || mode === 'answer')) return [live.view, 1.3];
-  if (live && (mode === 'speak' || mode === 'wait')) { const a = shape.at(live.hand), b = shape.at(live.from + live.dir * Math.max(0, live.length - 2.6)); return [at((a.x + b.x) / 2, (a.y + b.y) / 2, close * 1.1, .34, tilt), 1.7]; }
+  if (live && (mode === 'speak' || mode === 'wait')) { const a = shape.at(live.hand), b = shape.at(live.from + live.dir * Math.max(0, live.length - 2.6)); return [at((a.x + b.x) / 2, (a.y + b.y) / 2, close * 1.1, .34), 1.7]; }
   if (mode === 'ready') { const e = nextEnd(shape, ends.a, ends.b), p = shape.at(e.from + e.dir * 1.5); return [at(p.x, p.y, Math.min(close * 1.5, home.span * .8), .24), 1.3]; }
   if (mode === 'play' && current) return [current.view, 1.9];
   if (mode === 'listen' && !broom) { const [x, y, r] = follow(plan, clock, .6), out = ease((clock - plan.end + .4) / 2.4); return [out > .02 ? home : at(x, y, close * 1.12, .34, r), out > .02 ? 1.0 : 3.2]; }
@@ -95,10 +95,10 @@ function aim() {
 // The whole drawing. While there is much to read on the step, it makes itself a little smaller.
 function whole() { const up = wide() ? 0 : rest - edge(); return up < 6 ? home : { ...stage.whole(shape, { left: .03, right: .97, top: home.top, bottom: (rest - up - 12) / innerHeight }), tilt: home.tilt }; }
 // The view that holds one whole stretch, words and all, on the part of the ground that can be seen.
-function around(on, length, roll, tilt) {
-  const c = Math.cos(roll), s = Math.sin(roll), u = [], v = [], low = wide() ? 1 : clamp(edge() / innerHeight, .35, .8), room = wide() ? 1 - rest / innerWidth : 1; for (let d = 0; d <= length; d += .4) { const p = shape.at(on(d)); u.push(p.x * c + p.y * s); v.push(p.y * c - p.x * s); }
-  const [a, b, e, f] = [Math.min(...u), Math.max(...u), Math.min(...v), Math.max(...v)], x = (a + b) / 2, y = (e + f) / 2, span = Math.max((b - a + 2) / (room * .95), (f - e + 2.4) * innerWidth / innerHeight / (low - .05));
-  return { x: x * c - y * s, y: x * s + y * c, span: clamp(span, wide() ? 10 : 5.4, home.span * .96), tilt, roll, px: wide() ? rest / innerWidth : 0, py: 1 - low };
+function around(on, length, tilt, words = []) {
+  const u = [], v = [], low = wide() ? 1 : clamp(edge() / innerHeight, .35, .8), room = wide() ? 1 - rest / innerWidth : 1; for (let d = 0; d <= length; d += .4) { const p = shape.at(on(d)); u.push(p.x); v.push(p.y); } for (const w of words) { const [hx, hy] = w.leaf?.right || [1, 0]; for (const k of [-.5, .5]) { u.push(w.x + hx * k * w.wide); v.push(w.y + hy * k * w.wide - .2 * w.em, w.y + hy * k * w.wide + w.em * .6); } }
+  const [a, b, e, f] = [Math.min(...u), Math.max(...u), Math.min(...v), Math.max(...v)], span = Math.max((b - a + 2) / (room * .95), (f - e + 2.4) * innerWidth / innerHeight / (low - .05));
+  return { x: (a + b) / 2, y: (e + f) / 2, span: clamp(span, wide() ? 10 : 5.4, home.span * .96), tilt, roll: 0, px: wide() ? rest / innerWidth : 0, py: 1 - low };
 }
 function move(dt) { const [to, k] = aim(), q = calm ? 1 : 1 - Math.exp(-dt * k * 2); for (const p of ['x', 'y', 'tilt', 'roll', 'px', 'py']) cam[p] += ((to[p] || 0) - cam[p]) * q; cam.span *= (to.span / cam.span) ** q; }
 
@@ -130,7 +130,7 @@ function idle() {
   if (mode === 'home' && closed && !told && clock > plan.end) { told = true; next = clock + 7; const at = plan.parts.at(-1).on(plan.parts.at(-1).length); celebrate(at); LINE.shut?.({ stage, plan, at, calm, clock: () => clock }); }          // however the opening ended
   if ((mode === 'home' || mode === 'open') && !gone && clock > askAt) { if (titled.length) asking = (asking + 1) % LINE.asks.length; title(clock + .15); }
   if (mode !== 'home' || clock < next || !plan.parts.length || busy || LINE.hung) return;          // LINE.hung: every word is out already
-  const p = plan.parts[turn++ % plan.parts.length]; next = clock + 5.4; caption(p.voice); if (calm) return; p.words.forEach((w, i) => stage.words.put({ ...w, way: 0, voice: p.i, come: clock + .1 + i * .16, go: clock + 3.7 + i * .12, from: 'line' }));
+  const p = plan.parts[turn++ % plan.parts.length]; next = clock + 5.4; caption(p.voice); if (calm) return; const said = p.level(); stage.tint(p.i, said, clock); said.forEach((w, i) => stage.words.put({ ...w, voice: p.i, come: clock + .1 + i * .16, go: clock + 3.7 + i * .12, from: 'line' }));
 }
 // Everybody's words but the question fall back into the line, so that the next ones never hang across them.
 const lull = () => { for (const w of stage.words.live) if (w && w.voice < TITLE && w.go > clock) w.come > clock ? stage.words.drop(w) : stage.words.release(w, clock); };
@@ -145,10 +145,10 @@ function hush() { for (const s of hush.on || []) { try { s.stop(); } catch { /* 
 function playAt(buf, when) { const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination); s.start(when); (hush.on ||= []).push(s); }
 
 async function play(p) {
-  if (busy) return; busy = true; hush(); wake(); hurry(); lull(); caption(p.voice); current = { view: around(d => p.on(d), p.length, p.roll * .85, .22) }; mode = 'play';
+  if (busy) return; busy = true; hush(); wake(); hurry(); lull(); caption(p.voice); const said = p.level(); current = { view: around(d => p.on(d), p.length, .22, said) }; mode = 'play'; stage.tint(p.i, said, clock);
   const buf = await sound(p.voice), at = ctx.currentTime + .25, t0 = clock + .25; busy = false; if (!current) return; if (buf) playAt(buf, at);
-  plan.parts.forEach(q => stage.paint.light(q.i, q === p ? 1.3 : .6)); const far = t => p.on(p.far(p.start + t * (p.end - p.start) / p.voice.seconds)), right = [Math.cos(p.roll * .85), Math.sin(p.roll * .85)];
-  if (!LINE.hung) p.words.forEach((w, i) => stage.words.put({ ...w, right, voice: p.i, come: t0 + p.voice.words[i].start, go: t0 + p.voice.seconds + .9 + i * .08, from: 'line' }));
+  plan.parts.forEach(q => stage.paint.light(q.i, q === p ? 1.3 : .6)); const far = t => p.on(p.far(p.start + t * (p.end - p.start) / p.voice.seconds));
+  if (!LINE.hung) said.forEach((w, i) => stage.words.put({ ...w, voice: p.i, come: t0 + p.voice.words[i].start, go: t0 + p.voice.seconds + .9 + i * .08, from: 'line' }));
   pulse = { d: p.from, w: .8, k: 0, step() { const t = clock - t0; this.d = far(clamp(t, 0, p.voice.seconds)); this.k = t > 0 && t < p.voice.seconds ? .5 * p.soft(t) : this.k * .9; } };
   const mine = current; current.step = () => { if (current === mine && clock > t0 + p.voice.seconds + 1.5) leave(); };
 }
@@ -174,8 +174,8 @@ async function allow(kept) {
   words(''); $('agree').close('yes'); hurry(); leave(); mode = 'ready'; say($('hold'), LINE.hold); tell(LINE.ready);
 }
 function begin(from) {
-  if (busy || mode === 'speak' || mode === 'wait' || broom) return; leave(); if (live) before.push(live); const left = spare();
-  source = from; const end = nextEnd(shape, ends.a, ends.b); live = openLive(stage, { ...end, room: left, colour: '#fbf1df', voice: MINE + before.length % 8, before }); { let x = 0, y = 0; for (let d = .5; d < 7; d += .8) { const q = shape.at(end.from + end.dir * d); x += q.tx * end.dir; y += q.ty * end.dir; } tilt = clamp(Math.atan2(y, x), -.5, .5); } mode = 'speak'; began = clock; full = 1; loud = 0; body.classList.add('busy'); body.classList.remove('answered'); $('reply').hidden = true; say($('said'), ''); say($('hold'), 'Let go when you’re done');
+  if (busy || mode === 'speak' || mode === 'wait' || broom) return; leave(); if (live) before.push(live); live = null; if (spare() < 9) forget(); const left = spare();          // when the visitor's own stretches have used up the free ground, they go and there is room again
+  source = from; const end = nextEnd(shape, ends.a, ends.b); live = openLive(stage, { ...end, room: left, colour: '#fbf1df', voice: MINE + before.length % 8, before }); mode = 'speak'; began = clock; full = 1; loud = 0; body.classList.add('busy'); body.classList.remove('answered'); $('reply').hidden = true; say($('said'), ''); say($('hold'), 'Let go when you’re done');
   if (from === mic) { zero = clock - .28; mic.record(); } else zero = clock; navigator.vibrate?.(12);
 }
 const spare = () => shape.length - plan.drawn - [...before, live].reduce((s, l) => s + (l?.length || 0), 0) - .4;
@@ -184,11 +184,10 @@ async function finish() {
   if (source === mic) { clip = await mic.stop(); const heard = quiet(clip.loud); if (heard.filter(l => l > .16).length < 8) return nothing('I couldn’t hear you. Hold the bowl while you speak.'); mine.catchUp(heard, clock); } else clip = source.clip;
   ends[mine.dir > 0 ? 'a' : 'b'] = mine.end; tell(LINE.wait); see(mine); await ask(clip, mine, z);
 }
-const see = l => { l.view = around(d => l.from + l.dir * d, l.length, tilt, .12); };
-const forget = (now = false) => { for (const l of [live, ...before]) l?.clear(now); live = null; before = []; ends = { ...plan.ends }; };
-// Back to rest. When the visitor's own stretches have used up the ground that was free, they fade, and there is room again.
-function settle(seconds) { mode = 'home'; next = clock + seconds; if (live && spare() < 9) forget(); }
-function nothing(why) { live.clear(); if (ends[live.dir > 0 ? 'a' : 'b'] === live.end) ends[live.dir > 0 ? 'a' : 'b'] = live.from; live = before.pop() || null; mode = mic ? 'ready' : 'home'; next = clock + 4; full = 1; say($('hold'), LINE.hold); tell(why); }
+const see = (l, words = l.words) => { l.words = words; l.view = around(d => l.from + l.dir * d, l.length, .12, words); };
+const forget = (now = false) => { for (const l of [live, ...before]) l?.clear(clock, now); live = null; before = []; ends = { ...plan.ends }; };
+const settle = seconds => { mode = 'home'; next = clock + seconds; };
+function nothing(why) { live.clear(clock); if (ends[live.dir > 0 ? 'a' : 'b'] === live.end) ends[live.dir > 0 ? 'a' : 'b'] = live.from; live = before.pop() || null; mode = mic ? 'ready' : 'home'; next = clock + 4; full = 1; say($('hold'), LINE.hold); tell(why); }
 
 // The server answers in pieces, one JSON object to a line: first the words, then whether they are right.
 async function ask(clip, mine, z) {
@@ -200,7 +199,7 @@ async function ask(clip, mine, z) {
       const { done, value } = await reader.read(); if (done) break; rest += value; const lines = rest.split('\n'); rest = lines.pop();
       for (const line of lines.filter(Boolean)) {
         const j = JSON.parse(line); if (j.error) { failed = j.error; continue; }
-        if (j.heard) { heard = j.heard; if (!heard.text) { failed = 'nothing'; continue; } mode = 'answer'; tell('“' + heard.text + '”', language(heard.lang) + (j.sample ? ' · practice words' : '')); mine.loops = stage.close(clock + .9); hung = await mine.say(heard.words, clock, { zero: z, right: [Math.cos(tilt), Math.sin(tilt)], colour: COLOURS[mine.loops.length ? [...mine.loops].sort((a, b) => b.area - a.area)[0].dye : (voices.length + (ask.n = (ask.n || 0) + 1)) % COLOURS.length], stay: 9 }); }
+        if (j.heard) { heard = j.heard; if (!heard.text) { failed = 'nothing'; continue; } mode = 'answer'; tell('“' + heard.text + '”', language(heard.lang) + (j.sample ? ' · practice words' : '')); mine.loops = stage.close(clock + .9); hung = await mine.say(heard.words, clock, { zero: z, stay: 9 }); see(mine, hung); }
         if (j.verdict) { verdict = j.verdict; speech = fetch('/api/line-say', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: verdict.reply, lang: heard?.lang, pass: verdict.pass }) }).catch(() => null); if (heard && verdict.english) say($('said'), '“' + heard.text + '”', verdict.english); }
         if (j.later) later = true; if (j.kept) kept = j.kept;
       }

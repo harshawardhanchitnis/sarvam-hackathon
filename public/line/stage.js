@@ -7,8 +7,9 @@
 // `span` is how many floor units fit across the picture. `dawn` goes from 0, one lamp in the dark, to 1, the first sun.
 import { openPowder, linear, NEVER } from './powder.js';
 import { openWords } from './words.js';
-import { clamp, climbs, closings, COLOURS, DEEP, ease } from './plan.js';
+import { clamp, climbs, closings, COLOURS, DEEP, ease, loops } from './plan.js';
 
+const CLASH = [[1, .1, .5, .3], [.45, 1, .35, .5], [.35, .05, 1, .3], [.4, .3, .6, 1]], BARE = [.12, .05, .22, .1];          // how badly a word in each colour shows over each colour of loop, and over bare ground
 const FLOUR = 220, DYE = 221;                                          // colour slots for loose flour and loose pigment
 const mix = (a, b, u) => Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * u) : a + (b - a) * u;
 const FLOOR = { floorA: linear('#1d1410'), floorB: linear('#54402f'), gold: linear('#ffb516'), stoneA: linear('#26272b'), stoneB: linear('#5d5b5a') };
@@ -41,16 +42,21 @@ export function makeStage(paint, { px, slots }) {
       plan = p; p.shape.dots.forEach(([x, y, r], i) => dots.set([x, y, dotted(r, i), i ? .078 : -.18], i * 4));
       if (!keep) { p.write(paint.ink); paint.inked(0, p.shape.n); paint.climb(climbs(p.shape, paint.ink)); stage.fill(mute, now); } p.parts.forEach(q => paint.setVoice(q.i, q.colour)); stage.requeue(mute);
     },
-    // Each loop fills with colour once its words have fallen. A voice's words wear the colour of the loop it closes.
+    // Each loop fills with colour once its words have fallen. A voice's words wear the colour of a loop it closes, but never the last voice's.
     fill(mute = false, now = -NEVER) {
       const mine = new Map(); for (const l of closings(plan.shape, paint.ink)) { if (paint.filled(l.id) <= now) continue; if (l.at >= NEVER) { paint.fill(l.id, NEVER, DEEP[l.dye]); continue; } mine.has(l.by) ? mine.get(l.by).push(l) : mine.set(l.by, [l]); }
-      for (const p of plan.parts) { const l = (mine.get(p.i) || []).sort((a, b) => a.at - b.at), drop = p.words.length && !mute ? Math.min(...p.words.map(w => w.go)) : p.end; if (!p.voice.colour) p.colour = COLOURS[l.length ? [...l].sort((a, b) => b.area - a.area)[0].dye : p.i % COLOURS.length]; l.forEach((q, k) => paint.fill(q.id, Math.max(q.at, drop, now) + .15 + k * .22, DEEP[q.dye])); }
+      let had = -1; for (const p of plan.parts) { const l = (mine.get(p.i) || []).sort((a, b) => a.at - b.at), drop = p.words.length && !mute ? Math.min(...p.words.map(w => w.go)) : p.end; if (!p.voice.colour) { const dyes = [...l].sort((a, b) => b.area - a.area).map(q => q.dye); had = dyes.find(d => d !== had) ?? (had + 1 + p.i % 2) % COLOURS.length; p.colour = COLOURS[had]; } l.forEach((q, k) => paint.fill(q.id, Math.max(q.at, drop, now) + .15 + k * .22, DEEP[q.dye])); }
+    },
+    // Gives a voice the colour that shows best over the loops its words will hang across, now that some of them are full.
+    tint(voice, words, t) {
+      const bad = [0, 0, 0, 0], full = loops(plan.shape).filter(l => paint.filled(l.id) < t); for (const w of words) { const [hx, hy] = w.leaf?.right || [1, 0]; for (let k = -2; k <= 2; k++) { const x = w.x + (hx * k / 5 * w.wide - hy * .3 * w.em), y = w.y + (hy * k / 5 * w.wide + hx * .3 * w.em), l = full.find(l => (l.x - x) ** 2 + (l.y - y) ** 2 < l.area * .32); bad.forEach((_, c) => { bad[c] += w.wide * (l ? CLASH[l.dye][c] : BARE[c]); }); } }
+      paint.setVoice(voice, COLOURS[bad.indexOf(Math.min(...bad))]);
     },
     // Loops that a stretch drawn since then has closed. They fill from `at` on, one after another. Gives them back, so that they can be emptied again.
     close(at, every = .30) { const fresh = closings(plan.shape, paint.ink).filter(l => l.at < NEVER && paint.filled(l.id) >= NEVER).sort((a, b) => a.at - b.at); fresh.forEach((l, k) => paint.fill(l.id, at + k * every, DEEP[l.dye])); return fresh; },
     // Bare ground again, with nothing but the dots and the chalk.
     wipe() { for (let i = 0; i < plan.shape.n; i++) paint.ink.set([NEVER, 0, 0, NEVER], i * 4); paint.inked(0, plan.shape.n); for (const f of plan.shape.faces) paint.fill(f.id, NEVER); },
-    empty(loops) { for (const l of loops) paint.fill(l.id, NEVER, DEEP[l.dye]); },
+    empty(loops, at) { for (const l of loops) paint.empty(l.id, at); },
     requeue(mute = false) { queue = mute ? [] : plan.parts.flatMap(q => q.words.map(w => ({ ...w, voice: q.i, put: false }))); last = -1e9; },
     ready(p = plan) { return words.ready(p.parts.flatMap(q => q.words.map(w => w.text)).join('')); },
     dots: () => dots,

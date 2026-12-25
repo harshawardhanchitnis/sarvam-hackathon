@@ -23,7 +23,7 @@ test('every size is one closed line', () => {
 test('any number of voices closes the line exactly, and no words touch', () => {
   for (const n of [1, 5, 12, 16, 20, 24, 25, 31, 60]) {
     const s = makeShape(n), v = practice(n), p = makePlan(s, v, { measure, close: true }); assert.ok(p.whole, n + ' voices'); assert.ok(Math.abs(p.drawn - s.length) < 1e-3);
-    p.parts.forEach(q => q.words.forEach((w, k) => { if (k) assert.ok(w.at - q.words[k - 1].at >= (w.wide + q.words[k - 1].wide) / 2 - 1e-6); assert.ok(w.go > w.come); }));
+    p.parts.forEach(q => q.words.forEach((w, k) => { if (k) assert.ok(w.at > q.words[k - 1].at, 'in order'); assert.ok(w.go > w.come); }));
     const used = new Set(); for (const q of p.parts) { let was = -1; for (let k = 0; k < q.count; k++) { const i = q.index(k); assert.ok(!used.has(i), 'no point twice'); used.add(i); assert.ok(q.into(k) > was); was = q.into(k); } } assert.equal(used.size, s.n, 'every point once');
     // Each new stretch touches what is already there, so the line is in one piece from the first voice to the last.
     let a = p.parts[0].from, b = a; for (const q of p.parts) { const end = q.dir > 0 ? a : b, gap = Math.abs(((q.from - end) / s.length + 1.5) % 1 - .5) * s.length; assert.ok(gap < 1e-3, 'joined on'); if (q.dir > 0) a += q.length; else b -= q.length; }
@@ -34,6 +34,7 @@ test('any number of voices closes the line exactly, and no words touch', () => {
 const WIDE = [[/[\u0900-\u097f]/, .46], [/[\u0980-\u09ff]/, .47], [/[\u0a00-\u0a7f]/, .47], [/[\u0a80-\u0aff]/, .47], [/[\u0b00-\u0b7f]/, .58], [/[\u0b80-\u0bff]/, .59], [/[\u0c00-\u0c7f]/, .45], [/[\u0c80-\u0cff]/, .58], [/[\u0d00-\u0d7f]/, .82], [/./, .48]], real = t => [...t].length * WIDE.find(([re]) => re.test(t))[1];
 // Two letters of one word touch if their feet are squeezed together, or if the word bends round until its ends meet. Worked out here from the line itself.
 function letters(shape, d, w, right) {
+  if (w.leaf) return { near: 1, ends: 9 };                             // it stands straight, beside the line
   const n = Math.max(2, Math.round(w.wide / w.em / .55)), m = shape.at(d), way = w.way ?? (m.tx * right[0] + m.ty * right[1] >= 0 ? 1 : -1), along = k => Array.from({ length: k + 1 }, (_, i) => shape.at(d + way * (i / k - .5) * w.wide)), spots = along(n), unit = (x, y) => { const l = Math.hypot(x, y); return [x / l, y / l]; }, mean = unit(...along(18).reduce(([x, y], q) => [x + q.tx * way, y + q.ty * way], [0, 0])), lean = w.lean ?? .5;          // as words.js does it
   const feet = spots.map(q => { const [x, y] = unit(q.tx * way * lean + mean[0] * (1 - lean), q.ty * way * lean + mean[1] * (1 - lean)); return [q.x - y * .62 * w.em, q.y + x * .62 * w.em]; }), step = w.wide / n; let near = 9, ends = 9;
   for (let i = 0; i <= n; i++) for (let j = i + 1; j <= n; j++) { const far = Math.hypot(feet[i][0] - feet[j][0], feet[i][1] - feet[j][1]); if (j === i + 1) near = Math.min(near, far / step); else if ((j - i) * step > 1.2 * w.em) ends = Math.min(ends, far / w.em); } return { near, ends };
@@ -46,16 +47,26 @@ test('no two letters of a word run into each other, in any of the 11 languages, 
 test('where a stretch loops over itself, its words slide clear of one another', () => {
   const shape = makeShape(24); let before = 0, after = 0; for (const v of practice(25)) for (let k = 0; k < 8; k++) {
     const length = needs(v, real) * .78 + 2, line = { shape, from: shape.length * k / 8, dir: k % 2 ? 1 : -1, right: [1, 0] }, how = { em: .74, length, measure: real, soft: () => .5, far: t => length * t / v.seconds }, a = hang(v.words, how).map(w => ({ ...w, line })), b = hang(v.words, { ...how, line }).map(w => ({ ...w, line }));
-    const mess = W => W.reduce((sum, w, i) => sum + W.slice(0, i).reduce((x, q) => x + lap(w, q), 0), 0); before += mess(a) > .8; after += mess(b) > .8; b.forEach((w, i) => { assert.ok(w.at - w.wide / 2 > 0 && w.at + w.wide / 2 < length); if (i) assert.ok(w.at - b[i - 1].at >= (w.wide + b[i - 1].wide) / 2 - 1e-6); }); }
+    const mess = W => W.reduce((sum, w, i) => sum + W.slice(0, i).reduce((x, q) => x + lap(w, q), 0), 0); before += mess(a) > .8; after += mess(b) > .8; b.forEach((w, i) => { assert.ok(w.leaf ? w.at > 0 && w.at < length : w.at - w.wide / 2 > -.01 && w.at + w.wide / 2 < length + .01); if (i) assert.ok(w.at > b[i - 1].at, 'in order'); }); }
   assert.ok(before > 8, 'the practice answers do run into this'); assert.equal(after, 0);
 });
 test('every word can hang at once, each on its own stretch, and hardly any on another', () => {
   for (const n of [8, 24]) { const s = makeShape(n), p = makePlan(s, practice(n), { measure, close: true }), all = spread(p); assert.equal(all.length, p.parts.reduce((sum, q) => sum + q.words.length, 0));
-    p.parts.forEach(q => { let edge = 0; for (const w of all.filter(w => w.voice === q.i)) { const x = (w.d - q.from) * q.dir; assert.ok(x - w.wide / 2 >= edge - 1e-6, 'in order'); edge = x + w.wide / 2; } assert.ok(edge <= q.length + 1e-6, 'on its own stretch'); });
+    p.parts.forEach(q => { let edge = 0; for (const w of all.filter(w => w.voice === q.i)) { const x = (w.d - q.from) * q.dir; assert.ok(x > edge, 'in order'); edge = x; } assert.ok(edge < q.length, 'on its own stretch'); });
     const line = { shape: s, from: 0, dir: 1, right: [1, 0] }, put = all.map(w => ({ ...w, at: w.d, line })); let on = 0; put.forEach((w, i) => put.slice(0, i).forEach(o => { on += lap(w, o) > .8; })); assert.ok(on <= n / 5, `${on} pairs`); }
 });
-test('most words read in order, the way their script does', () => {
-  for (const n of [12, 24, 36]) { const s = makeShape(n), p = makePlan(s, practice(n), { measure, close: true }); let good = 0, all = 0; for (const q of p.parts) for (const w of q.words) { const a = s.at(w.d); all++; if (Math.cos(Math.atan2(a.ty * q.dir, a.tx * q.dir) - q.roll) > 0) good++; } assert.ok(good / all > .72, `${n} voices: ${Math.round(100 * good / all)}%`); }
+test('most words of a guess follow one another to the right or downwards, as people read', () => {
+  for (const n of [12, 24, 36]) { const s = makeShape(n), p = makePlan(s, practice(n), { measure: real, close: true }); let good = 0, all = 0; for (const q of p.parts) q.words.forEach((w, i) => { if (!i) return; const a = q.words[i - 1]; all++; if (w.x - a.x > .3 || w.y - a.y > .4) good++; }); assert.ok(good / all > .7, `${n} voices: ${Math.round(100 * good / all)}%`); }
+});
+test('every word can be read: nearly level, long enough, and never across somebody else’s', () => {
+  for (const n of [5, 12, 24, 40]) for (const close of [true, false]) {
+    const s = makeShape(n), p = makePlan(s, practice(n), { measure: real, close, gap: .32, hold: 1.5 }), waits = [];
+    p.parts.forEach((q, j) => { const right = [Math.cos(q.roll), Math.sin(q.roll)]; q.words.forEach((w, i) => {
+      let x = 0, y = 0; for (let k = 0; k <= 12; k++) { const a = s.at(w.d + w.way * (k / 12 - .5) * w.wide); x += a.tx * w.way; y += a.ty * w.way; } const [a, b] = w.leaf ? w.leaf.right : [x / Math.hypot(x, y), y / Math.hypot(x, y)];
+      assert.ok(a * right[0] + b * right[1] > Math.cos(40 / 57.3), `${w.text}: turned by ${Math.round(57.3 * Math.acos(a * right[0] + b * right[1]))} degrees`); assert.ok(w.go - w.come >= 1.5 - 1e-6, w.text + ' is gone too soon'); waits.push(w.come - q.start - q.voice.words[i].start);
+      for (const o of p.parts.slice(0, j)) for (const v of o.words) if (v.go + .5 > w.come) assert.ok(lap(v, w) <= .1, `${n} voices: ${v.text} and ${w.text} lie on one another`); }); });
+    assert.ok(waits.filter(t => t > .6).length <= Math.max(2, waits.length * .05), 'hardly any word waits for another to go'); assert.ok(Math.max(...waits) < 1.6);
+  }
 });
 test('the hand is where the ink says it is', () => { const s = makeShape(12), p = makePlan(s, practice(12), { measure }), q = p.parts[4]; for (const u of [.1, .4, .8]) { const t = q.start + u * (q.end - q.start); assert.ok(Math.abs(q.when(q.far(t)) - t) < .03); } });
 

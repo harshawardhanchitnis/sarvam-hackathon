@@ -8,9 +8,9 @@
 // A voice is { words: [{ text, start, end }], seconds, loud: [0..1 every 20 ms] }, in seconds from its own beginning.
 import { NEVER } from './powder.js';
 import { arrange } from './arrange.js';
-import { hang, spread } from './hang.js';
+import { apart, hang, lap, spread } from './hang.js';
 export { hang, spread };
-const HOP = .02;
+const HOP = .02, READ = 1.55, FALL = .55;                              // a word can be read for this long at least, its landing included; and how long it takes to fall
 export const COLOURS = ['#ff4f95', '#ffc02e', '#8fa6ff', '#a2da52'], DEEP = ['#b01350', '#d98c0c', '#2a3ea6', '#2f7d36'];   // rani pink, turmeric, neel, leaf: bright for words, deep for the ground
 export const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, ease = u => { u = clamp(u); return u * u * (3 - 2 * u); };
 
@@ -30,9 +30,11 @@ export function climbs(shape, ink) {
   const { n, crossings } = shape, out = new Float32Array(n); for (const [i, j] of crossings) { const a = ink[i * 4], b = ink[j * 4]; if (a >= NEVER || b >= NEVER) continue; const top = b > a ? j : i; for (let k = -9; k <= 9; k++) { const q = (top + k + n) % n; out[q] = Math.max(out[q], Math.exp(-((k / 3.4) ** 2))); } } return out;
 }
 
-// When each loop with a dot in it has flour all round, and whose hand closed it. A loop's colour goes by its ring, so the finished figure is even.
+// The loops with a dot in them, and their colour. It goes by the ring they are in, so the finished figure is even.
+export const loops = shape => shape.loops ||= (most => shape.faces.filter(f => f.dots).map(f => ({ ...f, dye: (most - f.ring) % COLOURS.length })))(Math.max(0, ...shape.faces.map(f => f.ring)));
+// When each of them has flour all round, and whose hand closed it.
 export function closings(shape, ink) {
-  const most = Math.max(0, ...(shape.faces || []).map(f => f.ring)); return (shape.faces || []).filter(f => f.dots).map(f => { let at = -NEVER, by = 0; for (const i of f.points) if (ink[i * 4] > at) { at = ink[i * 4]; by = ink[i * 4 + 2]; } return { ...f, at, by, dye: (most - f.ring) % COLOURS.length }; });
+  return loops(shape).map(f => { let at = -NEVER, by = 0; for (const i of f.points) if (ink[i * 4] > at) { at = ink[i * 4]; by = ink[i * 4 + 2]; } return { ...f, at, by }; });
 }
 
 export function makePlan(shape, voices, { starts = null, begin = 0, rate = 1, gap = .35, measure, close = false, most = 1.12, hold = 1.5, big = .70, fill = .93, soak = .25, plain = false, level = () => false, was = null } = {}) {
@@ -52,10 +54,15 @@ export function makePlan(shape, voices, { starts = null, begin = 0, rate = 1, ga
       on: d => from + dir * d, words: [],
     };
     const stay = typeof hold === 'function' ? hold(i) : hold;
-    if (!plain) part.words = (part.hung = old?.parts[i].hung || hang(voice.words, { em, length, measure, soft, far: t => part.far(start + t / r), line: { shape, from, dir, right: [Math.cos(roll), Math.sin(roll)] } })).map(w => {
-      const come = Math.max(start + w.start / r, part.when(w.at - w.wide * .35)) + .05; return { ...w, d: part.on(w.at), come, go: Math.max(come + stay, start + seconds + stay * .35) }; });
+    const hung = right => hang(voice.words, { em, length, measure, soft, far: t => part.far(start + t / r), line: { shape, from, dir, right } });
+    part.level = () => part.flat ||= (old?.parts[i].flat || hung([1, 0])).map(w => ({ ...w, d: part.on(w.at) }));          // its words for somebody who sees the whole drawing at once
+    if (!plain) part.hung = old?.parts[i].hung || hung([Math.cos(roll), Math.sin(roll)]);
+    part.time = w => { const come = Math.max(start + w.start / r, part.when(w.at - (w.leaf ? .3 * w.em : w.wide * .35))) + .05; return { ...w, d: part.on(w.at), come, go: Math.max(come + stay, start + seconds + stay * .35) }; };
     parts.push(part); clock = start + seconds + (typeof gap === 'function' ? gap(i) : gap);
   });
+  if (!plain) { if (!old?.parts[0]?.hung) apart(parts.map(p => p.hung)); for (const p of parts) p.words = p.hung.map(p.time); }
+  // Nobody's words hang across somebody else's. The earlier ones fall in time for the later ones; if they have only just come, the later ones wait a moment.
+  parts.forEach((p, j) => { for (const w of p.words) for (const q of parts.slice(Math.max(0, j - 3), j)) for (const v of q.words) if (v.go + FALL > w.come && lap(v, w) > .1) { v.go = Math.max(v.come + READ, Math.min(v.go, w.come - FALL)); w.come = Math.max(w.come, v.go + FALL); w.go = Math.max(w.go, w.come + READ); } });
   const drawn = want.reduce((a, b) => a + b, 0) * per * (voices.length ? 1 : 0), plan = {
     shape, parts, em, per, drawn, places, ends: { a: places.a ?? 0, b: places.b ?? 0 }, whole: drawn >= shape.length - shape.step * 2, end: parts.length ? parts.at(-1).end : begin,
     at: d => parts.find(p => wrap((d - p.from) * p.dir) < p.length) || null,

@@ -4,6 +4,7 @@
 //   await words.ready('कुछ Something');                    // the fonts these letters need
 //   words.put({ text, d, em, voice, come, go, right, loud, slow, from: 'hand' | 'line' })     // hangs from the line
 //   words.put({ text, x, y, em, ... })                                                        // lies straight on the bare floor
+//   words.put({ text, d, leaf: { x, y, right }, ... })                                        // stands out from the line at d (see hang.js)
 //
 // `wind` blows a word away when it goes, instead of letting it fall into the line. `slots` is how many words can be about at once.
 // Indian scripts are written hanging from a headline. Here the kolam line is that headline: it runs through the top
@@ -42,7 +43,7 @@ export function openWords(paint, shape, { px = 72, slots = 56 } = {}) {
 
     // d: where its middle goes on the line. em: letter size on the floor. right: the way the reader sees as rightwards.
     // come, go: when it is poured, and when it starts to fall into the line.
-    put({ text, d, x, y, em = .62, voice = 0, come, go = NEVER, right = [1, 0], loud = .5, slow = 0, from = 'hand', rush = 1, wind = null, lean = .5, way: upright = 0 }) {
+    put({ text, d, x, y, em = .62, voice = 0, come, go = NEVER, right = [1, 0], loud = .5, slow = 0, from = 'hand', rush = 1, wind = null, lean = .5, way: upright = 0, leaf = null }) {
       const [, ref, headline] = script(text); g.font = face(px, loud, slow); const m = g.measureText(text), wide = Math.min(size - 2, Math.ceil(m.width) + PAD * 2), k = em / px;
       if (sheet.width < wide || sheet.height !== tall) { sheet.width = Math.max(sheet.width, wide); sheet.height = tall; }
       g.font = face(px, loud, slow); g.fillStyle = '#000'; g.fillRect(0, 0, wide, tall); g.fillStyle = g.strokeStyle = '#fff'; g.lineJoin = g.lineCap = 'round'; g.lineWidth = px * .035; g.textBaseline = 'alphabetic';
@@ -52,11 +53,11 @@ export function openWords(paint, shape, { px = 72, slots = 56 } = {}) {
       paint.glyph(sx, sy, wide, tall, ink); const u0 = sx / size, v0 = sy / size, du = wide / size, dv = tall / size; sx += wide;
 
       // Along the line, at even steps, the way the words are read. `hang` is how far below the line the letters' top sits.
-      const free = x !== undefined, W = wide * k, mid = free ? null : shape.at(d), way = free ? 1 : upright || (mid.tx * right[0] + mid.ty * right[1] >= 0 ? 1 : -1), hang = headline ? px * .045 : -px * .10, spots = []; let ax = 0, ay = 0;
-      for (let i = 0; i <= SEG; i++) { const e = (i / SEG - .5) * W, q = free ? { x: x + right[0] * e, y: y + right[1] * e, tx: right[0], ty: right[1] } : shape.at(d + way * e); spots.push([q.x, q.y, q.tx * way, q.ty * way]); ax += q.tx * way; ay += q.ty * way; }
+      const free = !!leaf || d === undefined, at0 = leaf || { x, y, right }, W = wide * k, mid = free ? null : shape.at(d), way = free ? 1 : upright || (mid.tx * right[0] + mid.ty * right[1] >= 0 ? 1 : -1), hang = headline ? px * .045 : -px * .10, spots = []; let ax = 0, ay = 0;
+      for (let i = 0; i <= SEG; i++) { const e = (i / SEG - .5) * W, q = free ? { x: at0.x + at0.right[0] * e, y: at0.y + at0.right[1] * e, tx: at0.right[0], ty: at0.right[1] } : shape.at(d + way * e); spots.push([q.x, q.y, q.tx * way, q.ty * way]); ax += q.tx * way; ay += q.ty * way; }
       const al = Math.hypot(ax, ay) || 1; ax /= al; ay /= al;
       for (const s of spots) { let x = s[2] * lean + ax * (1 - lean), y = s[3] * lean + ay * (1 - lean); const l = Math.hypot(x, y) || 1; s[4] = x / l; s[5] = y / l; }  // letters lean with the curve, but not as far
-      const place = (u, y) => { const f = Math.max(0, Math.min(SEG - 1e-3, u * SEG)), i = Math.floor(f), q = f - i, a = spots[i], b = spots[i + 1], at = j => a[j] + (b[j] - a[j]) * q, down = (y - PAD - px * .50 - hang) * k; return [at(0) - at(5) * down, at(1) + at(4) * down, at(0), at(1)]; };
+      const place = (u, y) => { const f = Math.max(0, Math.min(SEG - 1e-3, u * SEG)), i = Math.floor(f), q = f - i, a = spots[i], b = spots[i + 1], at = j => a[j] + (b[j] - a[j]) * q, down = (y - PAD - px * .50 - hang) * k, stem = leaf && shape.at(d + (u - .5) * W * .3); return [at(0) - at(5) * down, at(1) + at(4) * down, stem ? stem.x : at(0), stem ? stem.y : at(1)]; };
       const quad = new Float32Array(SEG * 6 * 12), when = u => come + u * .16 * rush, leave = go;
       for (let i = 0, o = 0; i < SEG; i++) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [0, 1], [1, 0], [1, 1]]) {
         const u = (i + a) / SEG, [qx, qy] = place(u, b * tall), s = spots[i + a]; quad.set([qx, qy, u0 + du * u, v0 + dv * b, when(u), leave, u, voice, s[4], s[5], -s[5], s[4]], o); o += 12;
@@ -69,7 +70,7 @@ export function openWords(paint, shape, { px = 72, slots = 56 } = {}) {
         const X = Math.floor(rnd() * wide), Y = Math.floor(rnd() * tall); if (ink[Y * wide + X] < 130) continue;
         const u = X / wide, [px_, py_, lx, ly] = place(u, Y), id = rnd(), s = .009 + .015 * rnd() ** 2, jx = (rnd() - .5) * .10, jy = (rnd() - .5) * .10, up = from === 'line', far = up ? .42 : .26;
         fly.set([up ? lx + jx : px_, up ? ly + jy : py_, px_, py_, up ? .22 + rnd() * .3 : .5 + rnd() * .5, s, id, 0, when(u) + id * .16 - far * .86, far, up ? 1 : 0, voice], n * 24);
-        const [ex, ey] = wind ? [px_ + wind[0] * (.8 + rnd() * 3.4), py_ + wind[1] * (.8 + rnd() * 3.4) + (rnd() - .5) * 1.2] : free ? [px_ + right[0] * (1.1 + rnd() * 1.6) * em, py_ + right[1] * em + (rnd() - .72) * em] : [lx + jx, ly + jy];                          // into the line, or off on the wind
+        const [ex, ey] = wind ? [px_ + wind[0] * (.8 + rnd() * 3.4), py_ + wind[1] * (.8 + rnd() * 3.4) + (rnd() - .5) * 1.2] : free && !leaf ? [px_ + right[0] * (1.1 + rnd() * 1.6) * em, py_ + right[1] * em + (rnd() - .72) * em] : [lx + jx, ly + jy];                          // into the line, or off on the wind
         fly.set([px_, py_, ex, ey, .10 + rnd() * .22, s, id, 0, leave + u * .18 + id * .42, .34 + rnd() * .22, 1, voice], n * 24 + 12); n++;
       }
       for (; n < GRAINS; n++) { fly[n * 24 + 8] = -NEVER; fly[n * 24 + 9] = 1; fly[n * 24 + 20] = -NEVER; fly[n * 24 + 21] = 1; }

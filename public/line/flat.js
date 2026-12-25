@@ -5,7 +5,7 @@ export function openFlat(canvas) {
   const self = {
     glyphSize: 64, ink: new Float32Array(4), get width() { return W; }, get height() { return H; }, resize(w, h) { W = canvas.width = Math.round(w); H = canvas.height = Math.round(h); },
     setShape(s) { shape = s; self.ink = new Float32Array(s.n * 4).fill(1e6); fills.clear(); }, inked() {}, climb() {}, glyph() {}, room() {}, putWord() {}, putGrains() {}, setVoice(i, c, l = 1) { lights.set(i, l); }, light(i, l) { lights.set(i, l); },
-    fill(id, at, hex) { fills.set(id, { at, hex: hex || fills.get(id)?.hex }); }, filled: id => fills.get(id)?.at ?? 1e6,
+    fill(id, at, hex) { fills.set(id, { at, hex: hex || fills.get(id)?.hex }); }, empty: id => fills.delete(id), filled: id => fills.get(id)?.at ?? 1e6,
     lens(cam) { return { D: cam.span * 2.1, sx: 2 / cam.span, sy: 2 / cam.span * W / H, px: cam.px || 0, py: cam.py || 0 }; },
     toScreen(cam, x, y) { const l = self.lens(cam); return [((x - cam.x) * l.sx + l.px + 1) * W / 2, (1 - l.py + (y - cam.y) * l.sy) * H / 2, 1]; },
     toFloor(cam, X, Y) { const l = self.lens(cam); return [cam.x + (X / W * 2 - 1 - l.px) / l.sx, cam.y + (Y / H * 2 - 1 + l.py) / l.sy]; },

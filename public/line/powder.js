@@ -5,7 +5,7 @@
 //   paint.ink                                    // Float32Array, 4 per point: born, half width, voice, dyed (times in seconds)
 //   paint.inked(from, to)                        // sends that part to the graphics card
 //   paint.setVoice(i, '#ffc021', light)          // light: 1 is normal, 0.3 is held back, 1.6 is lit
-//   paint.fill(id, time, '#b3124f')              // from then on a loop of the line fills with colour
+//   paint.fill(id, time, '#b3124f')              // from then on a loop of the line fills with colour. paint.empty(id, time) takes it away
 //   paint.draw({ time, cam, light, ... })
 //
 // Everything is worked out from `time`, so a picture can be made for any moment, in any order. The page uses that to
@@ -67,7 +67,7 @@ vec4 pigment(vec2 p, float away, vec4 k, float fine){
   int id = int(texelFetch(uLoops, ivec2(m*vec2(textureSize(uLoops, 0))), 0).r*255.+.5); vec4 q = texelFetch(uFills, ivec2(id, 0), 0); float age = uT-q.x; if(id == 0 || age <= 0.) return vec4(0.);
   vec4 w = texelFetch(uFills, ivec2(id, 1), 0); vec2 way = vec2(cos(w.w), sin(w.w)); vec4 a = cloud(p*1.7+w.w*3.), b = cloud(p*7.3+w.w), c = cloud(vec2(dot(p, way)*1.3, dot(p, vec2(-way.y, way.x))*6.5)+w.w);
   float u = min(1., age/1.6), front = 1.08-1.08*u*(2.-u), thick = clamp(.60+.75*(a.x-.5)+.40*(c.x-.5)+.30*dot(p-w.xy, way)/w.z, 0., 1.);
-  float full = smoothstep(-.10, .30, away+(a.y-.5)*.34+(b.y-.5)*.16)*mix(.52, 1.12, thick)*smoothstep(front-.14, front+.10, away+(a.z-.5)*.20+(k.a-.5)*.20); full = clamp(full, 0., 1.);
+  float full = smoothstep(-.10, .30, away+(a.y-.5)*.34+(b.y-.5)*.16)*mix(.52, 1.12, thick)*smoothstep(front-.14, front+.10, away+(a.z-.5)*.20+(k.a-.5)*.20)*(1.-smoothstep(0., .5, uT-texelFetch(uFills, ivec2(id, 2), 0).x-k.a*.2)); full = clamp(full, 0., 1.);
   float on = mix(full, max(smoothstep(.10, .34, k.b)*step(fract(k.a*13.7), full*1.05), smoothstep(.62, .98, full)), fine)*left(p, k.a), tone = clamp(.5+.9*(a.w-.5)+.7*(b.z-.5)+.55*(fract(k.a*37.7)-.5), 0., 1.);
   vec3 own = mix(q.yzw*q.yzw*.55+q.yzw*.30, q.yzw*1.22+.035*(q.y+q.z+q.w), tone); own = mix(own, vec3(.90, .84, .74), step(.965, fract(k.a*91.3))*.7*fine); return vec4(own, on); }
 `;
@@ -236,7 +236,7 @@ export function openPowder(canvas, { fine = true, glyphs = 2048, grain = .021 } 
     if (!gl.getProgramParameter(q.p, gl.LINK_STATUS)) throw new Error(`${q.name}: ${gl.getShaderInfoLog(q.a) || ''}${gl.getShaderInfoLog(q.b) || ''}${gl.getProgramInfoLog(q.p) || ''}`);
     q.u = {}; for (let i = 0, n = gl.getProgramParameter(q.p, gl.ACTIVE_UNIFORMS); i < n; i++) { const { name } = gl.getActiveUniform(q.p, i), k = name.replace(/\[0\]$/, ''); q.u[k] = gl.getUniformLocation(q.p, name); }
   }
-  const UNIT = { uPath: 0, uInk: 1, uVoices: 2, uGrain: 3, uLeaves: 4, uFloor: 5, uGlyphs: 6, uNear: 7, uLoops: 8, uFills: 9, uPicture: 10, uCloud: 11, uGrit: 12, uStone: 13 }, MAP = fine ? 1024 : 768; let reach = 0, fills = new Float32Array(512 * 4).fill(NEVER), fillsNew = true, ground = null;
+  const UNIT = { uPath: 0, uInk: 1, uVoices: 2, uGrain: 3, uLeaves: 4, uFloor: 5, uGlyphs: 6, uNear: 7, uLoops: 8, uFills: 9, uPicture: 10, uCloud: 11, uGrit: 12, uStone: 13 }, MAP = fine ? 1024 : 768; let reach = 0, fills = new Float32Array(768 * 4).fill(NEVER), fillsNew = true, ground = null;
   const bind = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); };
   const wrap = (s, min, mag = gl.LINEAR) => { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, s); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, s); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mag); };
   function bake(q, size, unit, from = null, deep = 1) {
@@ -273,7 +273,7 @@ export function openPowder(canvas, { fine = true, glyphs = 2048, grain = .021 } 
   function build() {
     P = {}; for (const [k, src] of Object.entries(PROGRAMS)) P[k] = program(src, k); for (const q of Object.values(P)) ready(q);
     empty = gl.createVertexArray(); gl.bindVertexArray(empty); tex = {};
-    tex.grain = bake(P.bakeGrain, 1024, UNIT.uGrain); for (const k of ['floor', 'grit', 'stone']) tex[k] = bake(P.bakeFloor, 512, UNIT[k === 'floor' ? 'uFloor' : k === 'grit' ? 'uGrit' : 'uStone']); tex.leaves = leaves(); tex.voices = table(UNIT.uVoices, 256, 1); tex.fills = table(UNIT.uFills, 256, 2); fillsNew = true;
+    tex.grain = bake(P.bakeGrain, 1024, UNIT.uGrain); for (const k of ['floor', 'grit', 'stone']) tex[k] = bake(P.bakeFloor, 512, UNIT[k === 'floor' ? 'uFloor' : k === 'grit' ? 'uGrit' : 'uStone']); tex.leaves = leaves(); tex.voices = table(UNIT.uVoices, 256, 1); tex.fills = table(UNIT.uFills, 256, 3); fillsNew = true;
     { const n = new Uint8Array(256 * 256 * 4); let s = 9; for (let i = 0; i < n.length; i++) n[i] = (s = (s * 16807) % 2147483647) >> 9; tex.cloud = gl.createTexture(); bind(UNIT.uCloud, tex.cloud); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, n); wrap(gl.REPEAT, gl.LINEAR); }
     tex.glyphs = gl.createTexture(); bind(UNIT.uGlyphs, tex.glyphs); gl.texStorage2D(gl.TEXTURE_2D, 6, gl.R8, glyphs, glyphs); wrap(gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR);
     const pack = (n) => { const v = gl.createVertexArray(), b = gl.createBuffer(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, b); for (let i = 0; i < n; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, n * 16, i * 16); } return [v, b]; };
@@ -290,8 +290,9 @@ export function openPowder(canvas, { fine = true, glyphs = 2048, grain = .021 } 
       self.ink = new Float32Array(WIDE * wide * 4); for (let i = 0; i < self.ink.length; i += 4) { self.ink[i] = NEVER; self.ink[i + 3] = NEVER; }
       tex.ink = table(UNIT.uInk, WIDE, wide); self.inked(0, s.n); mapOf(s); fills.fill(NEVER); for (const f of s.faces || []) fills.set([f.x, f.y, Math.sqrt(f.area), (f.id * 2.399) % 6.283], (256 + f.id) * 4); fillsNew = true;
     },
-    fill(id, t, hex) { fills[id * 4] = t; if (hex) fills.set(linear(hex), id * 4 + 1); fillsNew = true; },
-    filled: id => fills[id * 4],
+    fill(id, t, hex) { fills[id * 4] = t; fills[(512 + id) * 4] = NEVER; if (hex) fills.set(linear(hex), id * 4 + 1); fillsNew = true; },
+    empty(id, t) { fills[(512 + id) * 4] = t; fillsNew = true; },          // the colour blows away
+    filled: id => fills[(512 + id) * 4] < NEVER ? NEVER : fills[id * 4],
     setGround(picture) { ground = picture; bakeGround(); if (tex.lamp) bind(UNIT.uPicture, tex.lamp); },
     setLamp(picture) { lampPic = picture; bakeLamp(); },
     climb(up) { if (up) for (let i = 0; i < shape.n; i++) course[i * 4 + 3] = up[i]; bind(UNIT.uPath, tex.path); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDE, wide, gl.RGBA, gl.FLOAT, course); },              // how far each point is lifted by what lies under it
@@ -315,7 +316,7 @@ export function openPowder(canvas, { fine = true, glyphs = 2048, grain = .021 } 
       const lit = diya && diya.on > 0 && tex.lamp ? diya.on * (1 + .05 * Math.sin(time * 11.3) + .04 * Math.sin(time * 7.1 + 1) + .03 * Math.sin(time * 23.9)) : 0, way = diya ? [Math.cos(diya.turn || 0), Math.sin(diya.turn || 0)] : [1, 0], tip = diya ? [diya.x + (.05 * way[0] - .26 * way[1]) * diya.size, diya.y + (.05 * way[1] + .26 * way[0]) * diya.size] : [0, 0];
       if (lost) return;
       const near = self.lens(cam), lamp = look.lamp;
-      if (fillsNew) { bind(UNIT.uFills, tex.fills); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 2, gl.RGBA, gl.FLOAT, fills); fillsNew = false; }
+      if (fillsNew) { bind(UNIT.uFills, tex.fills); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 3, gl.RGBA, gl.FLOAT, fills); fillsNew = false; }
       if (voicesNew) { bind(UNIT.uVoices, tex.voices); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 1, gl.RGBA, gl.FLOAT, voices); voicesNew = false; }
       gl.bindFramebuffer(gl.FRAMEBUFFER, into); gl.viewport(0, 0, W, H);
       // Which way shadows fall: away from whichever of lamp and sun is stronger here.
