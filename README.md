@@ -22,7 +22,7 @@ Tell it something small that happened at home. A very serious editor reads it to
 |---|---|---|
 | Saaras v4 | Writes down what people say, in the language they said it, and times every word | `hear` |
 | Sarvam 105B | Judges guesses, writes the replies, writes the news | `write`, `writeStream` |
-| Sarvam Prism | Decides whether a story is one we may joke about | `decide` |
+| Sarvam Prism | Decides whether a story is one we may joke about, and marks each joke before it's printed | `decide` |
 | Bulbul v4 Flash | Speaks the replies and reads the paper aloud | `say`, `sayStream` |
 
 The API key stays on the server. The page only ever talks to the functions in `api/`.
@@ -45,5 +45,5 @@ It needs Node 22 or newer, and nothing to install for the pages. Without a key i
 ## Thanks
 
 - Kolam is a daily art kept mostly by women in Tamil Nadu. [Read about it at Sahapedia](https://www.sahapedia.org/significance-of-kolam-tamil-culture).
-- Letters: [Anek](https://github.com/EkType/Anek) and Mukta by Ek Type, Rozha One and Khand by Indian Type Foundry, [Tiro](https://github.com/TiroTypeworks/Indigo) by Tiro Typeworks, and [Noto Serif](https://github.com/notofonts), all under the Open Font License.
+- Letters: [Anek](https://github.com/EkType/Anek) and Mukta by Ek Type, Rozha One and Khand by Indian Type Foundry, [Tiro](https://github.com/TiroTypeworks/Indigo) by Tiro Typeworks, and [Noto Serif and Noto Sans Arabic](https://github.com/notofonts), all under the Open Font License.
 - Laughs are recognised by Google's [YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet) running in [MediaPipe](https://github.com/google-ai-edge/mediapipe), both Apache 2.0.
