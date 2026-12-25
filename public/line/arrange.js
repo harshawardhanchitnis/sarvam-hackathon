@@ -9,7 +9,7 @@
 //
 // `at` is the middle of a word as a part of the stretch, 0 to 1. `roll` is how far to turn the camera to level the words;
 // it stays 0 for a voice marked `level`, when the camera won't turn for it.
-const TURN = .12;                                                      // the most the camera may turn, in radians. The visitor sits still, so it's only a nod
+const TURN = .62;                                                      // the most the camera may turn, in radians
 export function arrange(shape, wants, { starts = 120, beam = 26, near = null } = {}) {
   const { n, step, points, length: all } = shape, wrap = d => ((d % all) + all) % all, index = d => Math.floor(wrap(d) / step) % n * 4;
   // How badly these words would read here. Best is a hand that goes the way the script is read; then one that comes down, so that
@@ -17,7 +17,7 @@ export function arrange(shape, wants, { starts = 120, beam = 26, near = null } =
   function judge(from, dir, want) {
     let x = 0, y = 0; const s = want.back ? -1 : 1, seen = [];
     for (const w of want.words) { const i = index(from + dir * w.at * want.length), a = points[i + 2] * dir, b = points[i + 3] * dir; seen.push([a, b, w.wide]); x += a * s * w.wide; y += b * s * w.wide; }
-    const roll = want.level ? 0 : Math.max(-TURN, Math.min(TURN, Math.atan2(y, x))), c = Math.cos(roll), q = Math.sin(roll); if (!seen.length) return [0, roll]; let cost = Math.abs(roll) * .14;
+    const roll = want.level ? 0 : Math.max(-TURN, Math.min(TURN, Math.atan2(y, x))), c = Math.cos(roll), q = Math.sin(roll); if (!seen.length) return [0, roll]; let cost = Math.abs(roll) * .10;
     for (const [a, b, wide] of seen) { const level = (a * c + b * q) * s, fall = b * c - a * q; cost += wide * ((1 - level) * .32 + Math.max(0, -fall) * .45 + (level < -.1 ? .3 + (-.1 - level) * 1.5 : 0)) / want.total; }
     return [cost, roll];
   }

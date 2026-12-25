@@ -134,7 +134,7 @@ vec3 stone(vec2 px, vec2 q, float t, vec3 P){
   for(int i = 0; i < 3; i++) if(uBowls[i].z > 0.){ float r = length(px-uBowls[i].xy)/uBowls[i].z, much = .62*exp(-(r-1.)*(i == 0 ? 3.2 : 4.6))*(.15+1.7*mid.w*few.z); c = mix(c, lit(uSpill[i]*(.75+.4*fract(s.a*37.)), normalize(vec3(s.xy*.5, 1.)), P, 1., .3), step(s.a, much)*smoothstep(.30, .55, s.b)); }          // what was spilled round the bowls
   return c; }
 void main(){ vec2 px = vec2(gl_FragCoord.x, 1./uPix.y-gl_FragCoord.y), q = px*uLedge.w; float e = dot(q, vec2(-uLedge.y, uLedge.x)), t = dot(q, uLedge.xy)-uLedge.z*uLedge.w;
-  if(abs(t) < .5){ vec4 a = cloud(vec2(e*.23, 3.)), b = cloud(vec2(e*2.1, 7.)), c = cloud(vec2(e*6.3, 11.)); t += (a.x-.5)*.14-smoothstep(.55, .95, b.x)*smoothstep(.52, .86, cloud(vec2(e*.61, 17.)).y)*.34*(.4+c.x)-(c.y-.5)*.035-(b.z-.5)*.03; }          // dressed by hand: nearly straight, with a few chips
+  if(abs(t) < .5){ vec4 a = cloud(vec2(e*.23, 3.)), b = cloud(vec2(e*2.1, 7.)), c = cloud(vec2(e*6.3, 11.)); t += (a.x-.5)*.16-smoothstep(.45, .95, b.x)*smoothstep(.45, .9, cloud(vec2(e*.61, 17.)).y)*.13-(c.y-.5)*.035-(b.z-.5)*.045; }          // dressed by hand: nearly straight, with a few chips
   float on = clamp(t/uLedge.w+.5, 0., 1.), dark = .86*pow(1.-smoothstep(0., 2.3, -t), 1.5); if(on+dark < .004) discard; vec4 c = vec4(0.); if(on > 0.) c = finish(stone(px, q, max(t, 0.), at((vN-uShift)/uLens.xy, 1.2)), 1.);
   float a = on+(1.-on)*dark; o = vec4(c.rgb*on/max(a, 1e-3), a); }`],
 

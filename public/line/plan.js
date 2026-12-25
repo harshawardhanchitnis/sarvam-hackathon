@@ -54,8 +54,9 @@ export function makePlan(shape, voices, { starts = null, begin = 0, rate = 1, ga
       on: d => from + dir * d, words: [],
     };
     const stay = typeof hold === 'function' ? hold(i) : hold;
-    const hung = right => hang(voice.words, { em, length, measure, soft, far: t => part.far(start + t / r), line: { shape, from, dir, right } });
-    part.level = () => part.flat ||= (old?.parts[i].flat || hung([1, 0])).map(w => ({ ...w, d: part.on(w.at) }));          // its words for somebody who sees the whole drawing at once
+    const hung = (right, steep) => hang(voice.words, { em, length, measure, soft, far: t => part.far(start + t / r), line: { shape, from, dir, right, steep } });
+    // Its words for a picture that is turned by so much. Level, for somebody who sees the whole drawing at once, they may follow the line up to 49 degrees.
+    part.seen = old?.parts[i].seen || new Map(); part.level = (turn = 0) => { const k = turn.toFixed(2); if (!part.seen.has(k)) part.seen.set(k, hung([Math.cos(turn), Math.sin(turn)], turn ? .80 : .66).map(w => ({ ...w, d: part.on(w.at) }))); return part.seen.get(k); };
     if (!plain) part.hung = old?.parts[i].hung || hung([Math.cos(roll), Math.sin(roll)]);
     part.time = w => { const come = Math.max(start + w.start / r, part.when(w.at - (w.leaf ? .3 * w.em : w.wide * .35))) + .05; return { ...w, d: part.on(w.at), come, go: Math.max(come + stay, start + seconds + stay * .35) }; };
     parts.push(part); clock = start + seconds + (typeof gap === 'function' ? gap(i) : gap);

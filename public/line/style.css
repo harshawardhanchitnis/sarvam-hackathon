@@ -13,6 +13,7 @@ button, input, label { font: inherit; color: inherit }
 h1 { margin: 0; font: 800 calc(47 * var(--u))/1.1 AnekFirst, Anek, sans-serif; font-stretch: 112%; letter-spacing: -.01em }
 h1 small { display: block; margin-top: 2px; font: 600 max(16px, calc(17 * var(--u)))/1.3 Anek, sans-serif; color: var(--soft) }
 #lead { max-width: 45ch; margin: calc(9 * var(--u)) auto 0; font-size: max(15px, calc(16 * var(--u))); line-height: 1.4; color: var(--soft); text-wrap: balance }
+h1 { forced-color-adjust: none }
 .on h1 span { opacity: 0 }                                             /* the same words are lying on the ground, in flour */
 h1 span { transition: opacity .7s .8s }
 .flat h1 span { opacity: 1 }
@@ -36,7 +37,7 @@ h1 span { transition: opacity .7s .8s }
 .side svg { display: none }
 .flat .side svg { display: block; width: 100%; height: 100%; padding: 26%; border-radius: 50%; background: #c47d0a; box-shadow: inset 0 0 0 4px #f1c877; fill: var(--flour) } .flat #about svg { background: #b01350 }
 #how { left: 52px; right: 52px; bottom: calc(env(safe-area-inset-bottom) + 11 * var(--u)); text-align: center; line-height: 1.25; text-wrap: balance; font-size: max(13px, calc(14 * var(--u))); color: var(--soft); text-shadow: 0 1px 6px #0b0a0c }
-#sound { right: calc(env(safe-area-inset-right) + 4px); bottom: max(0px, calc(env(safe-area-inset-bottom) + 11 * var(--u) + .62em - 22px)); min-height: 44px; min-width: 44px; padding: 0 6px; display: flex; align-items: center; justify-content: center; gap: 4px; border: 0; background: none; font-size: max(13px, calc(13 * var(--u))); font-weight: 600; color: var(--soft); text-shadow: 0 1px 6px #0b0a0c; cursor: pointer }
+#sound { forced-color-adjust: none; right: calc(env(safe-area-inset-right) + 4px); bottom: max(0px, calc(env(safe-area-inset-bottom) + 11 * var(--u) + .62em - 22px)); min-height: 44px; min-width: 44px; padding: 0 6px; display: flex; align-items: center; justify-content: center; gap: 4px; border: 0; background: none; font-size: max(13px, calc(13 * var(--u))); font-weight: 600; color: var(--soft); text-shadow: 0 1px 6px #0b0a0c; cursor: pointer }
 #sound span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } #sound svg { width: calc(21 * var(--u)); height: calc(21 * var(--u)); fill: currentColor } #sound .go, #sound .halt { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round }
 #sound .go, #sound.on .halt { display: none } #sound.on .go { display: inline }
 :focus-visible { outline: 3px solid var(--turmeric); outline-offset: 4px }
@@ -87,7 +88,7 @@ dialog ul { margin: 0 0 16px; padding: 0; list-style: none }
   #tools { left: 4.6vw; right: auto; bottom: 11vh; justify-content: flex-start; gap: calc(40 * var(--u)) } #bowl { width: calc(150 * var(--u)); height: calc(150 * var(--u)) } .side { width: calc(88 * var(--u)); font-size: max(14px, calc(17 * var(--u))) } .side i { width: calc(76 * var(--u)); height: calc(76 * var(--u)) }
   #hold { font-size: max(16px, calc(21 * var(--u))) } #how { left: 4.6vw; right: auto; bottom: 5.4vh; width: 33.5vw; text-align: left; font-size: max(14px, calc(17 * var(--u))) }
   #sound { right: auto; left: calc(38.1vw - 7.4em); bottom: calc(5.4vh + .62em - 22px); font-size: max(14px, calc(17 * var(--u))) } #sound span { position: static; width: auto; height: auto; overflow: visible; clip-path: none } #how { max-width: calc(33.5vw - 8em) }
-  #said, #reply { left: 4.6vw; right: auto; width: 33.5vw; margin: 0; padding: 0; text-align: left; bottom: calc(11vh + 210 * var(--u)) } #said { font-size: max(18px, calc(25 * var(--u))) } #said small, #hintEnglish { font-size: max(15px, calc(19 * var(--u))) } #hint { font-size: max(19px, calc(28 * var(--u))) }
+  #said, #reply { left: 4.6vw; right: auto; width: 33.5vw; margin: 0; padding: 0; text-align: left; bottom: calc(11vh + 210 * var(--u)) } #said { font-size: max(20px, calc(44 * var(--u))); line-height: 1.16; font-weight: 700 } #said[data-long="1"] { font-size: max(19px, calc(35 * var(--u))) } #said:not([data-long="0"], [data-long="1"]) { font-size: max(18px, calc(27 * var(--u))) } #said small, #hintEnglish { font-size: max(15px, calc(21 * var(--u))); line-height: 1.35; margin-top: calc(6 * var(--u)) } #hint { font-size: max(19px, calc(33 * var(--u))); line-height: 1.24 }
   dialog { margin: auto; border-radius: 22px }
 }
 @media (max-height: 560px) and (min-aspect-ratio: 6/5) {                /* a phone held sideways */

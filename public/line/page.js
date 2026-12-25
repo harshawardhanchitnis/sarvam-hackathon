@@ -1,6 +1,6 @@
 // The page: a doorstep before sunrise, a line that draws itself, and a bowl to hold while you guess.
 import { fitShape, makeShape } from './shape.js';
-import { clamp, ease, follow, makePlan, needs } from './plan.js';
+import { clamp, ease, makePlan, needs } from './plan.js';
 import { openStage, sparrow } from './stage.js';
 import { openLive } from './live.js';
 import { nextEnd } from './arrange.js';
@@ -17,15 +17,15 @@ const BREATH = 14, ROOM = 17, MINE = 200, TITLE = 210;                 // second
 const LANGUAGES = { hi: 'Hindi', en: 'English', bn: 'Bangla', gu: 'Gujarati', kn: 'Kannada', ml: 'Malayalam', mr: 'Marathi', od: 'Odia', or: 'Odia', pa: 'Punjabi', ta: 'Tamil', te: 'Telugu', ur: 'Urdu', as: 'Assamese', ne: 'Nepali', kok: 'Konkani', mai: 'Maithili', sa: 'Sanskrit', sd: 'Sindhi', ks: 'Kashmiri', doi: 'Dogri', mni: 'Manipuri', sat: 'Santali', brx: 'Bodo' };
 const ASK = ['क्या बन रहा है?', 'என்ன உருவாகிறது?', 'কী তৈরি হচ্ছে?', 'What’s being made?', 'ఏం తయారవుతోంది?', 'काय बनतंय?', 'શું બની રહ્યું છે?', 'ಏನು ತಯಾರಾಗ್ತಿದೆ?', 'എന്താണ് ഉണ്ടാക്കുന്നത്?', 'ਕੀ ਬਣ ਰਿਹਾ ਹੈ?', 'କ’ଣ ତିଆରି ହେଉଛି?'];
 // What this page says and asks. Anything set in window.LINE before this file loads is used instead.
-const LINE = window.LINE = { voices: '/api/line-voices', guess: '/api/line-guess', asks: ASK, judged: true, hold: 'Hold and guess', again: 'Guess again', empty: ['Nobody has guessed yet.', 'Yours could be the first.'], wait: 'Listening to your guess…', kept: 'Kept. It shows here once the builder has listened.', full: 'That’s enough guesses for now. Come back in a little while.', later: ['Your voice is kept.', 'No hints are left today, but it will be heard.'], tomorrow: ['There are no more hints for now.', 'This guess wasn’t kept, but the answer comes on Tuesday.'], missing: ['The other guesses can’t be shown right now.', 'You can still add yours.'], ready: 'Hold the bowl and say what you think it is.', ...window.LINE };
+const LINE = window.LINE = { voices: '/api/line-voices', guess: '/api/line-guess', asks: ASK, judged: true, hold: 'Hold and guess', again: 'Guess again', empty: ['Nobody has guessed yet.', 'Yours could be the first.'], wait: 'Listening to your guess…', kept: 'Kept. It shows here once the builder has listened.', full: 'That’s enough guesses for now. Come back in a little while.', later: ['Your voice is kept.', 'No hints are left today, but it will be heard.'], tomorrow: ['There are no more hints for now.', 'This guess wasn’t kept, but the answer comes on Tuesday.'], missing: ['The other guesses can’t be shown right now.', 'You can still add yours.'], slow: ['The other guesses are on their way.', 'You can already add yours.'], ready: 'Hold the bowl and say what you think it is.', ...window.LINE };
 const language = lang => LANGUAGES[(lang || '').split('-')[0]] || '', wait = ms => new Promise(r => setTimeout(r, ms)), within = ms => { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; };
-const say = (el, text, small) => { el.textContent = text || ''; if (small) { const s = document.createElement('small'); s.textContent = small; el.append(s); } };
+const say = (el, text, small) => { el.textContent = text || ''; el.dataset.long = Math.floor((text || '').length / 22); if (small) { const s = document.createElement('small'); s.textContent = small; el.append(s); } };
 // What happens to the visitor is also read aloud by a screen reader. The guesses going by are not.
 const tell = (text, small) => { say($('said'), text, small); $('status').textContent = [text, small].filter(Boolean).join(' '); };
 
 let stage, shape, plan, voices = [], closed = false, clock = 0, last = 0, slave = null, mode = 'open', light = 0, day = 0, sunrise = false;
 let cam = null, home = null, plain = null, rest = 0, ledge = 0, full = 1, press = 0, loud = 0, pulse = null, diya = null;
-let broom = null, stopping = false, skip = false, ctx = null, voice = null, mic = null, keep = true, live = null, before = [], ends = { a: 0, b: 0 }, busy = false, zero = 0, began = 0, tapped = false, source = null, current = null;
+let broom = null, stopping = false, skip = false, ctx = null, voice = null, mic = null, keep = true, live = null, before = [], ends = { a: 0, b: 0 }, tilt = 0, busy = false, zero = 0, began = 0, tapped = false, source = null, current = null;
 
 // ---------- where everything is ----------
 // The visitor sits on the step. The bowls and all the words to read lie on its stone: below on a phone, on the left of a
@@ -37,7 +37,7 @@ function put(bowl, el) { const b = el.getBoundingClientRect(); bowl.gone = !b.wi
 function measureUp() {
   const H = innerHeight, W = innerWidth, said = getComputedStyle($('said')), text = parseFloat(said.minHeight) || 0; stage.paint.resize(W * sharp, H * sharp);
   const form = $('start'), top = form?.getBoundingClientRect(); rest = wide() ? W * .42 : top?.height ? top.top - 26 : H - parseFloat(said.bottom) - text - Math.max(18, text * .46); ledge ||= rest;
-  home = stage.whole(shape, wide() ? { left: .455, right: .985, top: .045, bottom: .955 } : { left: .03, right: .97, top: ($('ask').getBoundingClientRect().bottom + 12) / H, bottom: (rest - 12) / H }); home.tilt = .15; home.top = ($('ask').getBoundingClientRect().bottom + 12) / H; plain = { ...home, tilt: 0 }; cam ||= { ...home };
+  home = stage.whole(shape, wide() ? { left: .455, right: .985, top: .045, bottom: .955 } : { left: .03, right: .97, top: ($('ask').getBoundingClientRect().bottom + 12) / H, bottom: (rest - 12) / H }); home.tilt = .15; for (const p of plan.parts) p.view = null; home.top = ($('ask').getBoundingClientRect().bottom + 12) / H; plain = { ...home, tilt: 0 }; cam ||= { ...home };
   diya = { ...stage.beside(shape, { room: 1.7 }), size: clamp(shape.radius * .44, 2.8, 4.4), turn: -.35, on: diya?.on || 0 };
   put(flour, $('bowl')); for (const k in cups) put(cups[k], $(k).querySelector('i'));
 }
@@ -67,7 +67,7 @@ function away(on) {
 
 // ---------- the line ----------
 async function gather() {
-  try { const r = await fetch(LINE.voices); if (!r.ok) throw 0; const j = await r.json(); closed = !!j.closed && j.voices.length > 1; LINE.found?.(j); return j.voices.map(unpack); } catch { LINE.empty = LINE.missing; return []; }
+  try { const r = await fetch(LINE.voices, { signal: within(15000) }); if (!r.ok) throw 0; const j = await r.json(); closed = !!j.closed && j.voices.length > 1; LINE.found?.(j); return j.voices.map(unpack); } catch { LINE.empty = LINE.missing; return []; }
 }
 const unpack = v => ({ ...v, words: v.words.map(([text, start, end]) => ({ text, start, end })), loud: [...atob(v.loud || '')].map(c => c.charCodeAt(0) / 255) });
 function lay(options) {
@@ -88,19 +88,19 @@ function grown() { let s = live ? live.length : 0; for (const l of before) s += 
 function aim() {
   const px = wide() ? ledge / innerWidth : 0, py = wide() ? 0 : 1 - ledge / innerHeight, at = (x, y, span, tilt, roll = 0) => ({ x, y, span, tilt, roll, px, py }), close = wide() ? 12.5 : 6.6;
   if (live?.view && (mode === 'wait' || mode === 'answer')) return [live.view, 1.3];
-  if (live && (mode === 'speak' || mode === 'wait')) { const a = shape.at(live.hand), b = shape.at(live.from + live.dir * Math.max(0, live.length - 2.6)); return [at((a.x + b.x) / 2, (a.y + b.y) / 2, close * 1.1, .34), 1.7]; }
+  if (live && (mode === 'speak' || mode === 'wait')) { const a = shape.at(live.hand), b = shape.at(live.from + live.dir * Math.max(0, live.length - 2.6)); return [at((a.x + b.x) / 2, (a.y + b.y) / 2, close * 1.1, .34, tilt), 1.7]; }
   if (mode === 'ready') { const e = nextEnd(shape, ends.a, ends.b), p = shape.at(e.from + e.dir * 1.5); return [at(p.x, p.y, Math.min(close * 1.5, home.span * .8), .24), 1.3]; }
   if (mode === 'play' && current) return [current.view, 1.9];
-  if (mode === 'listen' && !broom) { const [x, y, r] = follow(plan, clock, .6), out = ease((clock - plan.end + .4) / 2.4); return [out > .02 ? home : at(x, y, close * 1.12, .34, r), out > .02 ? 1.0 : 3.2]; }
+  if (mode === 'listen' && !broom) { const p = plan.parts[Math.max(0, plan.now(clock + .4))]; if (clock > plan.end + .5) return [home, 1.0]; return [p.view ||= around(d => p.on(d), p.length, p.roll, .26, p.words), 1.5]; }
   return [whole(), 1.5];
 }
 // The whole drawing. While there is much to read on the step, it makes itself a little smaller.
 function whole() { const up = wide() ? 0 : rest - edge(); return up < 6 ? home : { ...stage.whole(shape, { left: .03, right: .97, top: home.top, bottom: (rest - up - 12) / innerHeight }), tilt: home.tilt }; }
 // The view that holds one whole stretch, words and all, on the part of the ground that can be seen.
-function around(on, length, tilt, words = []) {
-  const u = [], v = [], low = wide() ? 1 : clamp(edge() / innerHeight, .35, .8), room = wide() ? 1 - rest / innerWidth : 1; for (let d = 0; d <= length; d += .4) { const p = shape.at(on(d)); u.push(p.x); v.push(p.y); } for (const w of words) { const [hx, hy] = w.leaf?.right || [1, 0]; for (const k of [-.5, .5]) { u.push(w.x + hx * k * w.wide); v.push(w.y + hy * k * w.wide - .2 * w.em, w.y + hy * k * w.wide + w.em * .6); } }
-  const [a, b, e, f] = [Math.min(...u), Math.max(...u), Math.min(...v), Math.max(...v)], span = Math.max((b - a + 2) / (room * .95), (f - e + 2.4) * innerWidth / innerHeight / (low - .05));
-  return { x: (a + b) / 2, y: (e + f) / 2, span: clamp(span, wide() ? 10 : 5.4, home.span * .96), tilt, roll: 0, px: wide() ? rest / innerWidth : 0, py: 1 - low };
+function around(on, length, roll, tilt, words = []) {
+  const c = Math.cos(roll), s = Math.sin(roll), u = [], v = [], add = (x, y) => { u.push(x * c + y * s); v.push(y * c - x * s); }, low = wide() ? 1 : clamp(edge() / innerHeight, .35, .8), room = wide() ? 1 - rest / innerWidth : 1; for (let d = 0; d <= length; d += .4) { const p = shape.at(on(d)); add(p.x, p.y); } for (const w of words) { const [hx, hy] = w.leaf?.right || [w.tx, w.ty]; for (const k of [-.5, .5]) for (const h of [-.2, .7]) add(w.x + hx * k * w.wide - hy * h * w.em, w.y + hy * k * w.wide + hx * h * w.em); }
+  const [a, b, e, f] = [Math.min(...u), Math.max(...u), Math.min(...v), Math.max(...v)], x = (a + b) / 2, y = (e + f) / 2, span = Math.max((b - a + 1.3) / (room * .95), (f - e + 2.4) * innerWidth / innerHeight / (low - .05));
+  return { x: x * c - y * s, y: x * s + y * c, span: clamp(span, wide() ? 10 : 5.4, home.span * .96), tilt, roll, px: wide() ? rest / innerWidth : 0, py: 1 - low };
 }
 function move(dt) { const [to, k] = aim(), q = calm ? 1 : 1 - Math.exp(-dt * k * 2); for (const p of ['x', 'y', 'tilt', 'roll', 'px', 'py']) cam[p] += ((to[p] || 0) - cam[p]) * q; cam.span *= (to.span / cam.span) ** q; }
 
@@ -164,7 +164,7 @@ function hush() { for (const s of hush.on || []) { try { s.stop(); } catch { /* 
 function playAt(buf, when) { const s = ctx.createBufferSource(); s.buffer = buf; s.connect(out); s.start(when); (hush.on ||= []).push(s); }
 
 async function play(p) {
-  if (busy) return; busy = true; hush(); wake(); hurry(); lull(); caption(p.voice); const said = p.level(); current = { view: around(d => p.on(d), p.length, .22, said) }; mode = 'play'; stage.tint(p.i, said, clock);
+  if (busy) return; busy = true; hush(); wake(); hurry(); lull(); caption(p.voice); const said = p.level(p.roll * .85); current = { view: around(d => p.on(d), p.length, p.roll * .85, .22, said) }; mode = 'play'; stage.tint(p.i, said, clock);
   const buf = await sound(p.voice), at = ctx.currentTime + .25, t0 = clock + .25; busy = false; if (!current) return; if (buf) { playAt(buf, at); door.sing(melody(buf, p.voice.words, p.i), at); } drops = said.map((w, i) => ({ t: t0 + p.voice.words[i].start, x: w.x }));
   plan.parts.forEach(q => stage.paint.light(q.i, q === p ? 1.3 : .6)); const far = t => p.on(p.far(p.start + t * (p.end - p.start) / p.voice.seconds));
   if (!LINE.hung) said.forEach((w, i) => stage.words.put({ ...w, voice: p.i, come: t0 + p.voice.words[i].start, go: t0 + p.voice.seconds + .9 + i * .08, from: 'line' }));
@@ -195,7 +195,7 @@ async function allow(kept) {
 }
 function begin(from) {
   if (busy || mode === 'speak' || mode === 'wait' || broom) return; leave(); if (live) before.push(live); live = null; if (spare() < 9) forget(); const left = spare();          // when the visitor's own stretches have used up the free ground, they go and there is room again
-  source = from; const end = nextEnd(shape, ends.a, ends.b); live = openLive(stage, { ...end, room: left, colour: '#fbf1df', voice: MINE + before.length % 8, before }); mode = 'speak'; began = clock; full = 1; loud = 0; body.classList.add('busy'); body.classList.remove('answered'); $('reply').hidden = true; say($('said'), ''); say($('hold'), 'Let go when you’re done');
+  source = from; const end = nextEnd(shape, ends.a, ends.b); live = openLive(stage, { ...end, room: left, colour: '#fbf1df', voice: MINE + before.length % 8, before }); tilt = lean(end.from, end.dir, 7); mode = 'speak'; began = clock; full = 1; loud = 0; body.classList.add('busy'); body.classList.remove('answered'); $('reply').hidden = true; say($('said'), ''); say($('hold'), 'Let go when you’re done');
   if (from === mic) { recording = true; ring(); zero = clock - .28; mic.record(); } else { zero = clock; door?.bowl(true); } navigator.vibrate?.(12);
 }
 // The visitor's own words come back as plucked notes, one for each, going up and down the way they said them.
@@ -204,9 +204,11 @@ const spare = () => shape.length - plan.drawn - [...before, live].reduce((s, l) 
 async function finish() {
   if (mode !== 'speak') return; mode = 'wait'; live.stop(clock); body.classList.remove('busy'); say($('hold'), ''); const mine = live, z = zero; let clip;
   if (source === mic) { clip = await mic.stop(); recording = false; const heard = quiet(clip.loud); if (heard.filter(l => l > .16).length < 8) return nothing('I couldn’t hear you. Hold the bowl while you speak.'); mine.catchUp(heard, clock); } else clip = source.clip;
-  ends[mine.dir > 0 ? 'a' : 'b'] = mine.end; door?.bowl(false); tell(LINE.wait); see(mine); await ask(clip, mine, z);
+  ends[mine.dir > 0 ? 'a' : 'b'] = mine.end; door?.bowl(false); tell(LINE.wait); tilt = lean(mine.from, mine.dir, Math.max(3, mine.length)); see(mine); await ask(clip, mine, z);
 }
-const see = (l, words = l.words) => { l.words = words; l.view = around(d => l.from + l.dir * d, l.length, .12, words); };
+const see = (l, words = l.words) => { l.words = words; l.view = around(d => l.from + l.dir * d, l.length, tilt, .12, words); };
+// How far the picture turns so that the hand goes level, over the first `long` units of a stretch.
+const lean = (from, dir, long) => { let x = 0, y = 0; for (let d = .4; d < long; d += .5) { const q = shape.at(from + dir * d); x += q.tx * dir; y += q.ty * dir; } return clamp(Math.atan2(y, x), -.55, .55); };
 const forget = (now = false) => { for (const l of [live, ...before]) l?.clear(clock, now); live = null; before = []; ends = { ...plan.ends }; };
 const settle = seconds => { mode = 'home'; next = clock + seconds; };
 function nothing(why) { live.clear(clock); if (ends[live.dir > 0 ? 'a' : 'b'] === live.end) ends[live.dir > 0 ? 'a' : 'b'] = live.from; live = before.pop() || null; mode = mic ? 'ready' : 'home'; next = clock + 4; full = 1; say($('hold'), LINE.hold); tell(why); }
@@ -221,7 +223,7 @@ async function ask(clip, mine, z) {
       const { done, value } = await reader.read(); if (done) break; rest += value; const lines = rest.split('\n'); rest = lines.pop();
       for (const line of lines.filter(Boolean)) {
         const j = JSON.parse(line); if (j.error) { failed = j.error; continue; }
-        if (j.heard) { heard = j.heard; if (!heard.text) { failed = 'nothing'; continue; } mode = 'answer'; tell('“' + heard.text + '”', language(heard.lang) + (j.sample ? ' · practice words' : '')); const t = clock, tune = sung(clip, heard.words); landed = t + .5 + heard.words.length * BEAT; mine.loops = stage.close(t + .6 + heard.words.length * BEAT); hung = await mine.say(heard.words, t, { zero: z, stay: 9, every: BEAT }); see(mine, hung); drops = hung.map((w, i) => ({ t: t + .1 + i * BEAT, x: w.x })); tune.then(n => n.forEach((s, i) => { const late = t + .1 + i * BEAT - clock; if (late > -.05) door.string(s.step, ctx.currentTime + Math.max(0, late), door.levels.sing * s.loud, i % 2 ? .35 : -.35); })); }
+        if (j.heard) { heard = j.heard; if (!heard.text) { failed = 'nothing'; continue; } mode = 'answer'; tell('“' + heard.text + '”', language(heard.lang) + (j.sample ? ' · practice words' : '')); const t = clock, tune = sung(clip, heard.words); landed = t + .5 + heard.words.length * BEAT; mine.loops = stage.close(t + .6 + heard.words.length * BEAT); hung = await mine.say(heard.words, t, { zero: z, stay: 9, every: BEAT, right: [Math.cos(tilt), Math.sin(tilt)] }); see(mine, hung); drops = hung.map((w, i) => ({ t: t + .1 + i * BEAT, x: w.x })); tune.then(n => n.forEach((s, i) => { const late = t + .1 + i * BEAT - clock; if (late > -.05) door.string(s.step, ctx.currentTime + Math.max(0, late), door.levels.sing * s.loud, i % 2 ? .35 : -.35); })); }
         if (j.verdict) { verdict = j.verdict; speech = fetch('/api/line-say', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: verdict.reply, lang: heard?.lang, pass: verdict.pass }) }).catch(() => null); if (heard && verdict.english) say($('said'), '“' + heard.text + '”', verdict.english); }
         if (j.later) later = true; if (j.kept) kept = j.kept;
       }
@@ -291,10 +293,15 @@ async function flat(c) { const { openFlat } = await import('./flat.js'); stage =
 async function start() {
   const got = gather(); stage = openStage(canvas, { small: Math.min(innerWidth, innerHeight) < 700 });
   if (!stage) await flat(canvas);
-  voices = await got; await Promise.race([Promise.all([document.fonts.load('800 40px AnekFirst', 'क्या').catch(() => {}), stage.words.ready(LINE.asks[0] + voices.slice(0, 4).map(v => v.text).join('')), stage.ground]), wait(2800)]);
+  voices = await Promise.race([got, wait(2500).then(() => null)]); if (!voices) { const empty = LINE.empty; LINE.empty = LINE.slow; voices = []; got.then(v => late(v, empty)); } await Promise.race([Promise.all([document.fonts.load('800 40px AnekFirst', 'क्या').catch(() => {}), stage.words.ready(LINE.asks[0] + voices.slice(0, 4).map(v => v.text).join('')), stage.ground]), wait(2800)]);
   pour(.12); if (closed) stage.words.hold(voices.reduce((s, v) => s + v.words.length, 24)); body.classList.toggle('closed', closed); $('listen').hidden = !voices.length; if (!voices.length) tell(...LINE.empty); measureUp(); hands(); stage.ready();
   if (calm) { clock = plan.end + 9; light = 1; mode = 'home'; }
   body.classList.add('on'); requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); }); title(calm ? -9 : .3);
   window.line = { get mode() { return mode; }, get clock() { return clock; }, get plan() { return plan; }, get stage() { return stage; }, get live() { return live; }, get cam() { return cam; }, hurry, jump(s) { for (; s > 0; s -= .04) step(.04); }, write(text) { LINE.asks = [text]; asking = 0; measureUp(); title(clock + .35); } };             // for looking at from the console
+}
+// The other guesses came late. They are poured as soon as the visitor isn't busy with a guess of their own.
+async function late(v, empty) {
+  while (mode !== 'home' || live) await wait(300); if (!v.length) { LINE.empty = LINE.empty === LINE.slow ? empty : LINE.empty; return tell(...LINE.empty); }
+  voices = v; tell(''); $('listen').hidden = false; body.classList.toggle('closed', closed); if (closed) stage.words.hold(voices.reduce((s, q) => s + q.words.length, 24)); pour(clock + .3); measureUp();
 }
 start().catch(e => { console.error(e); body.classList.remove('on'); });
