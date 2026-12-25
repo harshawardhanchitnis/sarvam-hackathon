@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>film</title><link rel="stylesheet" href="/public/line/fonts/anek.css"><style>html,body{margin:0;background:#000}canvas{display:block}#gl{display:none}</style><canvas id="out"></canvas><canvas id="gl"></canvas>
+<script type="module">
+import { openStage } from '/public/line/stage.js'; import { openLens } from './lens.js';
+const { width: W, height: H, script } = await (await fetch('/film.json')).json(), out = document.getElementById('out'), g = out.getContext('2d'), gl = document.getElementById('gl'); out.width = W; out.height = H;
+const stage = openStage(gl, { px: 112, slots: 140, glyphs: 4096, tile: 2048, grain: .0145 }); stage.paint.resize(W, H); const film = await import(script), data = await (await fetch('/film-data.json')).json();
+const pictures = new Map(), picture = src => { if (!pictures.has(src)) pictures.set(src, new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; })); if (pictures.size > 90) pictures.delete(pictures.keys().next().value); return pictures.get(src); };
+await document.fonts.load('600 40px Anek', 'Aa'); await document.fonts.load('800 40px Anek', 'Aa'); await document.fonts.load('600 40px Anek', 'क');
+const show = await film.open({ stage, lens: openLens(stage), g, gl, W, H, u: W / 1080, data, picture });
+// When the camera flies (a script shows its camera as show.camera), one picture is several moments laid over one another, as in a real camera.
+const long = document.createElement('canvas'), m = long.getContext('2d'), P = stage.paint; long.width = W; long.height = H;
+const flies = t => { if (!show.camera) return 0; const [x, y] = P.toScreen(show.camera(t - 1 / 30), ...P.toFloor(show.camera(t), W / 2, H / 2)); return Math.hypot(x - W / 2, y - H / 2) * 1080 / W; };
+window.frame = async (t, quality = .95) => { const speed = flies(t), many = speed > 40 ? Math.min(16, Math.ceil(speed * .55 / 8)) : 1; for (let i = 0; i < many; i++) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; await show(t - (many - 1 - i) / many * .55 / 30); if (many > 1) { m.globalAlpha = 1 / (i + 1); m.drawImage(out, 0, 0); } } return (many > 1 ? long : out).toDataURL('image/jpeg', quality).slice(23); }; window.ok = true;
+</script>
