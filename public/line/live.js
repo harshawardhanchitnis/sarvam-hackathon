@@ -34,10 +34,10 @@ export function openLive(stage, { from, dir = 1, room, colour = '#fbf1df', voice
     far(t) { if (!track.length || t <= track[0][0]) return 0; for (let i = 1; i < track.length; i++) if (track[i][0] >= t) { const a = track[i - 1], b = track[i]; return a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0] || 1); } return d; },
     loud(t) { let best = track[0]; for (const q of track) { if (q[0] > t) break; best = q; } return best?.[2] ?? .5; },
     // zero: the moment on the stage's clock when the recording began, since word times count from there.
-    async say(words, now, { zero, stay = 3.2, right = [1, 0], big = .74 } = {}) {
+    async say(words, now, { zero, stay = 3.2, every = .13, right = [1, 0], big = .74 } = {}) {
       if (!words.length || d < .4) return []; await stage.words.ready(words.map(w => w.text).join(''));
       const wide = words.reduce((s, w) => s + measure(w.text, .5, 0) + .34, 0), em = Math.min(big, .92 * d / wide), soft = t => live.loud(zero + t);
-      const hung = hang(words, { em, length: d, measure, soft, far: t => live.far(zero + t + LANDS * .3), line: { shape, from, dir, right } }); stage.tint(voice, hung, now + stay); return hung.map((w, i) => ({ ...w, w: stage.words.put({ ...w, d: from + dir * w.at, voice, right, come: now + .1 + i * .13, go: now + stay + i * .10, from: 'line', rush: 1.6 }) }));
+      const hung = hang(words, { em, length: d, measure, soft, far: t => live.far(zero + t + LANDS * .3), line: { shape, from, dir, right } }); stage.tint(voice, hung, now + stay); return hung.map((w, i) => ({ ...w, w: stage.words.put({ ...w, d: from + dir * w.at, voice, right, come: now + .1 + i * every, go: now + stay + i * .10, from: 'line', rush: 1.6 }) }));
     },
     release(hung, at) { for (const { w } of hung) if (w.go > at) stage.words.release(w, at); },
     // Takes the stretch away again at the time t: it thins out and is gone, or, with `now`, at once. A new stretch may already be running over the same ground.

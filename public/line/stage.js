@@ -33,7 +33,8 @@ export function makeStage(paint, { px, slots }) {
   const words = openWords(paint, null, { px, slots });
   let plan = null, queue = [], dots = null, last = -1e9; paint.setVoice(FLOUR, '#fbf1df'); DEEP.forEach((c, i) => paint.setVoice(DYE + i, c));
   const stage = {
-    paint, words, ground: Promise.resolve(true), get plan() { return plan; },
+    // blooms: when each loop fills, [{ t, x }], for whoever wants to give it a sound
+    paint, words, ground: Promise.resolve(true), blooms: [], get plan() { return plan; },
     // dotted: when each dot is put down, as (distance from the middle) => seconds
     // mute: the line is drawn, but nobody's words show
     // now: only the times have changed since the last plan, and what has already happened by now stays as it is
@@ -44,8 +45,8 @@ export function makeStage(paint, { px, slots }) {
     },
     // Each loop fills with colour once its words have fallen. A voice's words wear the colour of a loop it closes, but never the last voice's.
     fill(mute = false, now = -NEVER) {
-      const mine = new Map(); for (const l of closings(plan.shape, paint.ink)) { if (paint.filled(l.id) <= now) continue; if (l.at >= NEVER) { paint.fill(l.id, NEVER, DEEP[l.dye]); continue; } mine.has(l.by) ? mine.get(l.by).push(l) : mine.set(l.by, [l]); }
-      let had = -1; for (const p of plan.parts) { const l = (mine.get(p.i) || []).sort((a, b) => a.at - b.at), drop = p.words.length && !mute ? Math.min(...p.words.map(w => w.go)) : p.end; if (!p.voice.colour) { const dyes = [...l].sort((a, b) => b.area - a.area).map(q => q.dye); had = dyes.find(d => d !== had) ?? (had + 1 + p.i % 2) % COLOURS.length; p.colour = COLOURS[had]; } l.forEach((q, k) => paint.fill(q.id, Math.max(q.at, drop, now) + .15 + k * .22, DEEP[q.dye])); }
+      stage.blooms = []; const mine = new Map(); for (const l of closings(plan.shape, paint.ink)) { if (paint.filled(l.id) <= now) continue; if (l.at >= NEVER) { paint.fill(l.id, NEVER, DEEP[l.dye]); continue; } mine.has(l.by) ? mine.get(l.by).push(l) : mine.set(l.by, [l]); }
+      const fill = (l, t) => { paint.fill(l.id, t, DEEP[l.dye]); stage.blooms.push({ t, x: l.x }); }; let had = -1; for (const p of plan.parts) { const l = (mine.get(p.i) || []).sort((a, b) => a.at - b.at), drop = p.words.length && !mute ? Math.min(...p.words.map(w => w.go)) : p.end; if (!p.voice.colour) { const dyes = [...l].sort((a, b) => b.area - a.area).map(q => q.dye); had = dyes.find(d => d !== had) ?? (had + 1 + p.i % 2) % COLOURS.length; p.colour = COLOURS[had]; } l.forEach((q, k) => fill(q, Math.max(q.at, drop, now) + .15 + k * .22)); } stage.blooms.sort((a, b) => a.t - b.t);
     },
     // Gives a voice the colour that shows best over the loops its words will hang across, now that some of them are full.
     tint(voice, words, t) {
@@ -53,7 +54,7 @@ export function makeStage(paint, { px, slots }) {
       paint.setVoice(voice, COLOURS[bad.indexOf(Math.min(...bad))]);
     },
     // Loops that a stretch drawn since then has closed. They fill from `at` on, one after another. Gives them back, so that they can be emptied again.
-    close(at, every = .30) { const fresh = closings(plan.shape, paint.ink).filter(l => l.at < NEVER && paint.filled(l.id) >= NEVER).sort((a, b) => a.at - b.at); fresh.forEach((l, k) => paint.fill(l.id, at + k * every, DEEP[l.dye])); return fresh; },
+    close(at, every = .30) { const fresh = closings(plan.shape, paint.ink).filter(l => l.at < NEVER && paint.filled(l.id) >= NEVER).sort((a, b) => a.at - b.at); fresh.forEach((l, k) => { paint.fill(l.id, at + k * every, DEEP[l.dye]); stage.blooms.push({ t: at + k * every, x: l.x }); }); return fresh; },
     // Bare ground again, with nothing but the dots and the chalk.
     wipe() { for (let i = 0; i < plan.shape.n; i++) paint.ink.set([NEVER, 0, 0, NEVER], i * 4); paint.inked(0, plan.shape.n); for (const f of plan.shape.faces) paint.fill(f.id, NEVER); },
     empty(loops, at) { for (const l of loops) paint.empty(l.id, at); },
