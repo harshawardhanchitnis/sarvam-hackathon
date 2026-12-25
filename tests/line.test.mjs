@@ -83,14 +83,36 @@ test('only sound, and only so much of it', async () => {
 });
 test('the voice only says what we wrote', async () => {
   const say = b => speak.POST(at('line-say', { method: 'POST', body: JSON.stringify(b) })); assert.equal((await say({ text: 'anything at all', lang: 'en-IN' })).status, 403); assert.equal((await say({ text: 'Hello there', lang: 'en-IN', pass: guess.pass('Hello there', 'hi-IN') })).status, 403);
-  const ok = await say({ text: 'Hello there', lang: 'en-IN', pass: guess.pass('Hello there', 'en-IN') }); assert.equal(ok.status, 200); assert.ok((await ok.arrayBuffer()).byteLength > 5000); assert.equal(guess.spoken('ur-IN'), 'hi-IN'); assert.equal(guess.spoken('fr-FR'), 'en-IN');
+  const ok = await say({ text: 'Hello there', lang: 'en-IN', pass: guess.pass('Hello there', 'en-IN') }); assert.equal(ok.status, 200); assert.ok((await ok.arrayBuffer()).byteLength > 5000); const again = () => say({ text: 'Hello there', lang: 'en-IN', pass: guess.pass('Hello there', 'en-IN') }).then(r => r.status); assert.deepEqual([await again(), await again(), await again()], [200, 200, 403]);          // a pass is not a free voice
+  assert.ok(guess.passes(guess.pass('Hi', 'en-IN', 1), 'Hi', 'en-IN')); assert.ok(!guess.passes(guess.pass('Hi', 'en-IN', 2), 'Hi', 'en-IN')); assert.equal(guess.spoken('ur-IN'), 'hi-IN'); assert.equal(guess.spoken('fr-FR'), 'en-IN');
 });
+const COUNT = 'line-count.json', { store } = await import('../api/_store.js'), indiaDay = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 test('the whole site stops for the day before the credits do', async () => {
-  const day = new Date().toISOString().slice(0, 10), { store } = await import('../api/_store.js'), was = await store.get('line-count-guess.json'); assert.equal(was.day, day); assert.ok(was.n > 0);
-  await store.put('line-count-guess.json', { day, n: guess.DAY }); assert.deepEqual(await lines(await send('keep=0', clip, 'audio/wav', '6.6.6.6')), [{ later: true }]);          // not even an error
+  const day = indiaDay(), was = await store.get(COUNT); assert.equal(was.day, day); assert.ok(was.guess > 0);
+  await store.put(COUNT, { day, guess: guess.DAY }); assert.deepEqual(await lines(await send('keep=0', clip, 'audio/wav', '6.6.6.6')), [{ later: true }]);          // not even an error
   const got = await lines(await send('keep=1&adult=1', clip, 'audio/wav', '6.6.6.6')); assert.equal(got[0].later, true); const { id } = got[1].kept, g = await book.read(id); assert.equal(g.text, ''); assert.ok(g.loud);          // the voice is kept without its words
   assert.equal((await own({ id, do: 'show' })).status, 422); assert.equal((await own({ id, do: 'words', text: 'is it a boat' })).status, 200); const { words, state } = await book.read(id); assert.equal(words.length, 4); assert.equal(state, 'waiting'); words.forEach(([, a, b], i) => assert.ok(b > a && (!i || a >= words[i - 1][1]))); assert.equal((await own({ id, do: 'show' })).status, 200); await book.takeDown(id);
-  await store.put('line-count-guess.json', { day: '2000-01-01', n: guess.DAY }); assert.equal((await send('', clip, 'audio/wav', '6.6.6.6')).status, 200); assert.equal((await store.get('line-count-guess.json')).n, 1);
+  await store.put(COUNT, { day: '2000-01-01', guess: guess.DAY }); assert.equal((await send('', clip, 'audio/wav', '6.6.6.6')).status, 200); assert.equal((await store.get(COUNT)).guess, 1);
+  const { all } = await store.get(COUNT); await store.put(COUNT, { day: '2000-01-01', guess: 5, all: 450 }); assert.deepEqual(await lines(await send('keep=1&adult=1', clip, 'audio/wav', '6.6.6.7')), [{ later: true }]); await store.put(COUNT, { day, guess: 1, all });          // and for good, before the store is full
+});
+// The free plan of the live store: 10,000 reads and 2,000 writes a month, then shut for 30 days. Listing counts as a write, deleting is free.
+const spent = async work => { const was = { ...store }, n = { reads: 0, writes: 0 }; for (const [name, kind] of [['get', 'reads'], ['put', 'writes'], ['list', 'writes']]) store[name] = (...a) => { n[kind]++; return was[name](...a); }; try { await work(); } finally { Object.assign(store, was); } return n; };
+test('a visitor, a guess and the owner’s yes each cost the store next to nothing', async () => {
+  let id; const guessed = await spent(async () => { id = (await lines(await send('keep=1&adult=1', clip, 'audio/wav', '7.7.7.7'))).at(-1).kept.id; }); assert.ok(guessed.writes <= 3, JSON.stringify(guessed));
+  const asked = async since => (await owner.GET(at('line-owner' + (since ? '?since=' + encodeURIComponent(since) : ''), { headers: key }))).json(), { stamp } = await asked(); let same; const idle = await spent(async () => { same = await asked(stamp); }); assert.deepEqual(same.same, true); assert.deepEqual(idle, { reads: 1, writes: 0 });
+  const yes = await spent(() => own({ id, do: 'show', text: 'is it a kite', name: 'Ravi' })); assert.deepEqual(yes, { reads: 3, writes: 2 }); const [v] = (await (await voices.GET(at('line-voices'))).json()).voices; assert.equal(v.text, 'is it a kite'); assert.equal(v.at, undefined);
+  const list = await voices.GET(at('line-voices')), one = await voices.GET(at('line-voices?id=' + id)); for (const [r, tag] of [[list, 'line'], [one, 'voice-' + id]]) { assert.match(r.headers.get('cache-control'), /s-maxage=\d{3,}/, 'the network keeps it'); assert.equal(r.headers.get('vercel-cache-tag'), tag); }
+  const next = (await lines(await send('keep=1&adult=1', clip, 'audio/wav', '7.7.7.7'))).at(-1).kept.id, have = async ids => (await owner.GET(at(`line-owner?since=${encodeURIComponent(stamp)}&have=${ids}`, { headers: key }))).json(); let fresh;
+  const { reads } = await spent(async () => { fresh = await have(await book.ids().then(l => l.filter(i => i !== next))); }); assert.deepEqual(fresh.guesses.map(g => g.id), [next]); assert.ok(fresh.ids.includes(id)); assert.equal(fresh.guesses[0].key, undefined); assert.ok(reads <= 3, 'only the new one is read');
+  await book.takeDown(id); assert.ok(!(await have([id, next])).ids.includes(id)); await book.takeDown(next);
+});
+test('voices stay in order, and the list mends itself', async () => {
+  const add = async order => { const g = await book.keep({ sound: clip, type: 'audio/wav', lang: 'hi-IN', text: 'x', words: [], seconds: 1, loud: '', state: 'shown', order, agreed: { public: true, adult: true } }); return g.id; }, c = await add(3), a = await add(1), b = await add(2); assert.deepEqual((await book.shown()).map(v => v.id), [a, b, c]);
+  await store.put('line-shown.json', []); assert.equal((await owner.GET(at('line-owner', { headers: key }))).status, 200); assert.deepEqual((await book.shown()).map(v => v.id), [a, b, c]); assert.equal(await book.mend(await book.all()), false); for (const id of [a, b, c]) await book.takeDown(id); assert.deepEqual(await book.shown(), []);
+});
+test('when the store does not answer, people can still guess, and the credits are still safe', async () => {
+  const was = { ...store }; for (const k of Object.keys(was)) store[k] = async () => { throw new Error('shut'); };
+  try { assert.deepEqual((await lines(await send('keep=0', clip, 'audio/wav', '8.8.8.8'))).map(o => Object.keys(o)[0]), ['heard', 'verdict']); let yes = 0; for (let i = 0; i < guess.DAY; i++) yes += await book.oneMore('guess', guess.DAY); assert.ok(yes < guess.DAY / 5); } finally { Object.assign(store, was); }
 });
 test('the owner’s door', async () => {
   assert.equal((await own({ id: 'x', do: 'show' }, { 'x-owner': 'wrong' })).status, 401); assert.equal((await owner.GET(at('line-owner'))).status, 401); assert.equal((await own({ id: 'gnothing1', do: 'show' })).status, 404); assert.equal((await own({ id: '../../etc', do: 'show' })).status, 404);

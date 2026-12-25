@@ -22,8 +22,8 @@ test('no page has a script written into it, which the policy would block', () =>
     assert.deepEqual(html.match(/<script(?![^>]*\bsrc=)[^>]*>/g) || [], [], `${dir}/${f}`); assert.doesNotMatch(html, /\son[a-z]+="/, `${dir}/${f}`);
   }
 });
-test('big files that never change are kept by the browser, pages are not', async () => {
-  assert.match((await get('/paper/yamnet.tflite')).headers.get('cache-control'), /immutable/); assert.match((await get('/line/fonts/anek-first.woff2')).headers.get('cache-control'), /immutable/);
-  assert.doesNotMatch((await get('/line/page.js')).headers.get('cache-control') || '', /immutable/);
+test('big files are kept by the browser for a day, pages are not', async () => {
+  for (const f of ['/paper/yamnet.tflite', '/line/fonts/anek-first.woff2']) assert.match((await get(f)).headers.get('cache-control'), /max-age=86400(?!.*immutable)/, 'a day, and not for ever: the names stay the same when the files change');
+  assert.doesNotMatch((await get('/line/page.js')).headers.get('cache-control') || '', /max-age=[1-9]/);
 });
 test('a wrong address gets a kind page', async () => { const r = await get('/nothing/here'); assert.equal(r.status, 404); assert.match(await r.text(), /Back to the start/); });

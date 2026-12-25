@@ -1,20 +1,61 @@
 // The owner's page: listen to each guess, fix its words, show it or hide it.
-const $ = id => document.getElementById(id), NAMES = { hi: 'Hindi', en: 'English', bn: 'Bangla', gu: 'Gujarati', kn: 'Kannada', ml: 'Malayalam', mr: 'Marathi', od: 'Odia', pa: 'Punjabi', ta: 'Tamil', te: 'Telugu', ur: 'Urdu' }; let key = '', player = new Audio(), playing = null;
+const $ = id => document.getElementById(id), NAMES = { hi: 'Hindi', en: 'English', bn: 'Bangla', gu: 'Gujarati', kn: 'Kannada', ml: 'Malayalam', mr: 'Marathi', od: 'Odia', pa: 'Punjabi', ta: 'Tamil', te: 'Telugu', ur: 'Urdu' };
+const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const tell = text => { $('word').textContent = text; };
+const guesses = new Map(), cards = new Map(), player = new Audio();          // guesses and their cards, by id
+let key = '', stamp = '', again = false, closed = false, playing = null;
 try { key = sessionStorage.getItem('line-owner') || ''; } catch { /* private window */ }
-const ask = (path = '', init = {}) => fetch('/api/line-owner' + path, { ...init, headers: { 'x-owner': encodeURIComponent(key), ...init.headers } }), make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const send = async (id, what, more = {}) => { const r = await ask('', { method: 'POST', body: JSON.stringify({ id, do: what, ...more }) }); $('word').textContent = r.ok ? '' : r.status === 422 ? 'Please listen and write down the words first.' : 'That didn’t work. Please try again.'; if (r.ok) await load(); };
-async function play(g, b) { if (playing === b) { player.pause(); return; } const r = await ask('?id=' + g.id); if (!r.ok) return; player.pause(); player.src = URL.createObjectURL(await r.blob()); playing = b; b.textContent = 'Stop'; const end = () => { b.textContent = 'Listen'; if (playing === b) playing = null; }; player.onended = player.onpause = end; player.play(); }
+
+const ask = (path = '', init = {}) => fetch('/api/line-owner' + path, { ...init, headers: { 'x-owner': encodeURIComponent(key), ...init.headers } }).catch(() => ({ ok: false, status: 0 }));
+
+// Only the card that changed is drawn again, so words half typed in another one stay.
+async function send(id, what, more = {}) {
+  const r = await ask('', { method: 'POST', body: JSON.stringify({ id, do: what, ...more }) });
+  if (r.ok) { const j = await r.json(); tell(''); if (j.gone) drop(id); else if (j.guess) put(j.guess); else closed = j.closed; }
+  else if (id && r.status === 404) { drop(id); tell('The person who said it has taken that one down.'); }
+  else tell(r.status === 422 ? 'Please listen and write down the words first.' : 'That didn’t work. Please try again.');
+  count(); return r.ok;
+}
+async function play(g, button) {
+  if (playing === button) return player.pause();
+  const r = await ask('?id=' + g.id); if (!r.ok) return tell('That sound didn’t load. Please try again.');
+  player.pause(); URL.revokeObjectURL(player.src); player.src = URL.createObjectURL(await r.blob()); playing = button; button.textContent = 'Stop';
+  player.onended = player.onpause = () => { button.textContent = 'Listen'; if (playing === button) playing = null; }; player.play();
+}
+
 function card(g) {
-  const text = make('input', { value: g.text, lang: g.lang }), english = make('input', { value: g.english || '' }), name = make('input', { value: g.name || '', placeholder: 'No name' }), listen = make('button', { type: 'button', textContent: 'Listen' }), on = g.state === 'shown', words = () => ({ text: text.value, english: english.value, name: name.value });
-  listen.onclick = () => play(g, listen); const main = make('button', { type: 'button', className: on ? '' : 'yes', textContent: on ? 'Hide it' : 'Yes, show it' }), save = make('button', { type: 'button', textContent: 'Save the words' }), gone = make('button', { type: 'button', className: 'no', textContent: 'Delete' });
-  main.onclick = async () => { main.disabled = true; await send(g.id, 'words', words()); await send(g.id, on ? 'hide' : 'show'); }; save.onclick = () => send(g.id, 'words', words()); gone.onclick = () => { if (gone.dataset.sure) return send(g.id, 'remove'); gone.dataset.sure = 1; gone.textContent = 'Delete for good?'; setTimeout(() => { delete gone.dataset.sure; gone.textContent = 'Delete'; }, 4000); };
-  const flags = [g.right && 'Right guess. Keep it hidden until Tuesday', g.fit === false && 'Listen carefully before showing this', g.practice && 'Practice, not a real guess', !g.text && 'No words yet: please listen and write them down. Nobody has checked whether it is right'].filter(Boolean).map(f => make('span', { className: 'flag', textContent: f }));
-  return make('article', {}, ...flags, make('p', { textContent: [NAMES[(g.lang || '').split('-')[0]] || g.lang, g.seconds + ' seconds', new Date(g.at).toLocaleString(), 'agreed: ' + (g.agreed?.how || 'unknown')].join(' · ') }), make('label', { textContent: 'What they said' }, text), make('label', { textContent: 'In English' }, english), make('label', { textContent: 'Name to show' }, name), make('div', { className: 'row' }, listen, main, save, gone));
+  const on = g.state === 'shown', field = (label, props) => { const input = make('input', props); return [input, make('label', { textContent: label }, input)]; }, button = (textContent, className, onclick) => { const b = make('button', { type: 'button', textContent, className }); b.onclick = () => onclick(b); return b; };
+  const [text, said] = field('What they said', { value: g.text, lang: g.lang }), [english, meant] = field('In English', { value: g.english || '' }), [name, who] = field('Name to show', { value: g.name || '', placeholder: 'No name' });
+  const words = () => ({ text: text.value, english: english.value, name: name.value }), busy = async (b, work) => { b.disabled = true; await work(); b.disabled = false; };
+  const flags = [g.right && 'Right guess. Keep it hidden until Tuesday', g.fit === false && 'Listen carefully before showing this', g.practice && 'Practice, not a real guess', !g.text && 'No words yet: please listen and write them down. Nobody has checked whether it is right'];
+  const facts = [NAMES[(g.lang || '').split('-')[0]] || g.lang, g.seconds + ' seconds', new Date(g.at).toLocaleString(), 'agreed: ' + (g.agreed?.how || 'unknown')];
+  return make('article', {}, ...flags.filter(Boolean).map(f => make('span', { className: 'flag', textContent: f })), make('p', { textContent: facts.filter(Boolean).join(' · ') }), said, meant, who, make('div', { className: 'row' },
+    button('Listen', '', b => play(g, b)),
+    button(on ? 'Hide it' : 'Yes, show it', on ? '' : 'yes', b => busy(b, () => send(g.id, on ? 'hide' : 'show', words()))),
+    button('Save the words', '', b => busy(b, () => send(g.id, 'words', words()))),
+    button('Delete', 'no', b => { if (b.dataset.sure) return busy(b, () => send(g.id, 'remove')); b.dataset.sure = 1; b.textContent = 'Delete for good?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Delete'; }, 4000); })));
 }
+// Waiting ones have the newest on top. Those on the page are in the order visitors hear them.
+const before = (a, b) => a.state === 'waiting' ? a.at > b.at : ((a.order ?? 0) - (b.order ?? 0) || (a.at < b.at ? -1 : 1)) < 0;
+function put(g) {
+  const old = cards.get(g.id), now = card(g), list = $(g.state); guesses.set(g.id, g); cards.set(g.id, now); now.dataset.id = g.id;
+  if (old?.parentNode === list) old.replaceWith(now); else { old?.remove(); list.insertBefore(now, [...list.children].find(c => before(g, guesses.get(c.dataset.id))) || null); }
+}
+function drop(id) { cards.get(id)?.remove(); cards.delete(id); guesses.delete(id); }
+function count() {
+  const all = [...guesses.values()], real = all.filter(g => g.state === 'shown' && !g.practice);
+  $('count').textContent = `${all.filter(g => g.state === 'waiting').length} waiting. ${real.length} on the page, in ${new Set(real.map(g => g.lang)).size} languages.`;
+  $('lineSays').textContent = closed ? 'The line is closed. Nobody can guess any more.' : 'The line is open, and people can still guess.'; $('lineDo').textContent = closed ? 'Open it again' : 'Close the line'; delete $('lineDo').dataset.sure;
+}
+
+// The first time it asks for everything, and after that only for what it hasn't got: the free plan counts every guess that is read.
 async function load() {
-  const r = await ask(); if (!r.ok) { $('word').textContent = r.status === 401 ? 'That’s not the password.' : r.status === 429 ? 'Too many tries. Wait ten minutes.' : r.status === 503 ? 'No password has been set for this site yet.' : 'Something went wrong. Try again.'; $('door').hidden = false; $('lists').hidden = true; return; }
-  try { sessionStorage.setItem('line-owner', key); } catch { /* private window */ } const { guesses, closed } = await r.json(); $('lineSays').textContent = closed ? 'The line is closed. Nobody can guess any more.' : 'The line is open, and people can still guess.'; $('lineDo').textContent = closed ? 'Open it again' : 'Close the line'; $('lineDo').onclick = () => { if (!closed && !$('lineDo').dataset.sure) { $('lineDo').dataset.sure = 1; $('lineDo').textContent = 'Close it for everyone?'; return; } delete $('lineDo').dataset.sure; send('', closed ? 'open' : 'close'); }; const wait = guesses.filter(g => g.state === 'waiting'), on = guesses.filter(g => g.state === 'shown'), real = on.filter(g => !g.practice);
-  $('door').hidden = true; $('lists').hidden = false; $('word').textContent = ''; $('count').textContent = `${wait.length} waiting. ${real.length} on the page, in ${new Set(real.map(g => g.lang)).size} languages.`; $('waiting').replaceChildren(...(wait.length ? wait.map(card) : [make('p', { textContent: 'Nobody is waiting.' })])); $('shown').replaceChildren(...(on.length ? on.map(card) : [make('p', { textContent: 'Nothing yet.' })]));
+  const first = !stamp, r = await ask(first ? '' : `?have=${[...guesses.keys()]}${again ? '' : '&since=' + encodeURIComponent(stamp)}`);
+  if (!r.ok) { if (first || r.status === 401) { $('door').hidden = false; $('lists').hidden = true; } return tell({ 401: 'That’s not the password.', 429: 'Too many tries. Wait ten minutes.', 503: 'No password has been set for this site yet.' }[r.status] || 'Something went wrong. Try again.'); }
+  try { sessionStorage.setItem('line-owner', key); } catch { /* private window */ } const j = await r.json(); tell(''); if (j.same) return;
+  again = first || stamp !== j.stamp; stamp = j.stamp; closed = j.closed;          // a guess is counted a few seconds before it is kept, so after a new one it looks once more
+  for (const id of guesses.keys()) if (!j.ids.includes(id)) drop(id); j.guesses.forEach(put); $('door').hidden = true; $('lists').hidden = false; count();
 }
-$('door').onsubmit = e => { e.preventDefault(); key = $('pass').value; load(); }; if (key) load();
-setInterval(() => { if (!$('lists').hidden && !document.hidden && !playing && !document.activeElement?.matches('input')) load(); }, 30000);
+$('door').onsubmit = e => { e.preventDefault(); key = $('pass').value; stamp = ''; load(); }; if (key) load();
+$('lineDo').onclick = e => { const b = e.currentTarget; if (closed || b.dataset.sure) return send('', closed ? 'open' : 'close'); b.dataset.sure = 1; b.textContent = 'Close it for everyone?'; };
+const look = () => { if (stamp && !document.hidden) load(); }; setInterval(look, 60000); document.addEventListener('visibilitychange', look);

@@ -7,14 +7,16 @@
 import { createHmac } from 'node:crypto';
 import { guard, json, limit, Refusal, sound } from './_http.js';
 import { hear, write, MOCK } from './_sarvam.js';
-import { hush, keep, loudness, oneMore, pack, readWav, state } from '../tools/line/book.mjs';
+import { hush, keep, loudness, oneMore, pack, readWav, same, state } from '../tools/line/book.mjs';
 
 export const SPOKEN = { hi: 'Hindi', en: 'English', bn: 'Bangla', gu: 'Gujarati', kn: 'Kannada', ml: 'Malayalam', mr: 'Marathi', od: 'Odia', pa: 'Punjabi', ta: 'Tamil', te: 'Telugu' };
 const NEAREST = { ur: 'hi', ks: 'hi', doi: 'hi', mai: 'hi', brx: 'hi', sd: 'hi', ne: 'hi', sa: 'hi', sat: 'hi', kok: 'mr', as: 'bn', mni: 'bn', or: 'od' };
 export const spoken = lang => { const l = (lang || 'hi').split('-')[0], k = SPOKEN[l] ? l : NEAREST[l] || 'en'; return k + '-IN'; };
-// Only a sentence written here can be spoken by /api/line-say.
-const secret = () => process.env.LINE_OWNER_PASSWORD || process.env.SARVAM_API_KEY || 'practice';
-export const pass = (text, lang) => createHmac('sha256', secret()).update(lang + '\n' + text).digest('base64url').slice(0, 24);
+// Only a sentence written here can be spoken by /api/line-say, today or tomorrow. Signed with the long key and never with the owner's
+// password: anyone who holds a signed sentence could try short passwords against it at home, a billion a second.
+const secret = () => process.env.SARVAM_API_KEY || 'practice', day = (ago = 0) => new Date(Date.now() - ago * 864e5).toISOString().slice(0, 10);
+export const pass = (text, lang, ago = 0) => createHmac('sha256', 'line ' + secret()).update(day(ago) + '\n' + lang + '\n' + text).digest('base64url').slice(0, 24);
+export const passes = (given, text, lang) => [0, 1].some(ago => same(given, pass(text, lang, ago)));
 
 // Who says the replies out loud. The writer is told whether it's a woman or a man, because many of these languages change their verbs with the speaker.
 export const WHO = { hi: 'kavya_hi_conversational', en: 'roopa_en_conversational', bn: 'roopa_bn_conversational', gu: 'pooja_gu_conversational', kn: 'chaitra_kn_conversation', ml: 'nimisha_ml_companion', mr: 'ishita_mr_conversational', od: 'rashmita_or_companion', pa: 'anand_pa_conversation', ta: 'thenmozhi_ta_customer', te: 'kavitha_te_conversation' };
@@ -61,7 +63,7 @@ export const DAY = Math.max(0, +(process.env.LINE_DAY || 200));
 export const POST = guard(async request => {
   const q = new URL(request.url).searchParams, wanted = q.get('keep') === '1';
   if (wanted && q.get('adult') !== '1') throw new Refusal(403, 'adults only');
-  if (!open() || (await state()).closed) throw new Refusal(503, 'not open');
+  if (!open() || (await state().catch(() => ({}))).closed) throw new Refusal(503, 'not open');          // if the store is down, people can still guess
   // Many phones in India share one address, so the limit for one address is wide and the limit for everyone is the real one.
   limit(request, 'line-guess', { times: 20, minutes: 10 }); limit(request, 'line-guess-day', { times: 120, minutes: 1440 });
   const clip = await sound(request), bytes = Buffer.from(await clip.arrayBuffer()), wav = readWav(bytes), kind = clip.type === 'audio/mpeg' ? 'mp3' : /ogg|opus/.test(clip.type) ? 'ogg' : /mp4|m4a|aac/.test(clip.type) ? 'm4a' : 'wav';

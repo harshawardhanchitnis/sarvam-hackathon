@@ -52,6 +52,7 @@ export const GET = guard(async request => {
   if (!text || new URL(request.url).search !== (stock ? `?stock=${stock}&lang=${lang}` : `?paper=${q.get('paper')}&lang=${lang}&line=${line}`))
     throw new Refusal(404, 'no such line');
   limit(request, 'paper-stock', { times: 200, minutes: 60 }); // a whole office can share one address, and each line is made only once
+  limit(null, 'paper-stock', { times: 400, minutes: 1440 }); // some requests get past the network's memory, so there is an end to it
   return speak(text, lang, line || stock, true);
 });
 const used = new Map(); // a pass is for hearing a line once, and once more if the network drops it

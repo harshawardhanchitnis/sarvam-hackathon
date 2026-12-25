@@ -28,10 +28,16 @@ export async function sound(request, { most = 4_400_000 } = {}) {
 // A soft limit that protects the credits: each running copy of the site counts on its own and forgets when it stops.
 // Addresses are scrambled with a word made up at start-up, and never written down.
 const salt = randomBytes(16), seen = new Map();
+// Without a request it counts everybody together.
 export function limit(request, what, { times, minutes }) {
-  const who = createHash('sha256').update(salt).update(request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'here').digest('base64url').slice(0, 16);
+  const who = !request ? 'everybody' : createHash('sha256').update(salt).update(request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'here').digest('base64url').slice(0, 16);
   const key = what + ' ' + who, now = Date.now(), recent = (seen.get(key) || []).filter(t => now - t < minutes * 60000);
   if (recent.length >= times) throw new Refusal(429, 'enough for now');
   recent.push(now); seen.set(key, recent);
   if (seen.size > 5000) for (const k of seen.keys()) { seen.delete(k); if (seen.size < 4000) break; }
 }
+
+// What Vercel's network may keep for the next visitor, and how to make it forget. The free plan's store allows 10,000 reads and
+// 2,000 writes a month and is shut for 30 days after that, so no visitor should cost a read that somebody else has already paid for.
+export const remember = (tag, { seconds, browser = 0, stale = 0 }) => ({ 'Cache-Control': `public, max-age=${browser}, s-maxage=${seconds}${stale ? `, stale-while-revalidate=${stale}` : ''}`, 'Vercel-Cache-Tag': tag });
+export async function forget(...tags) { try { await (await import('@vercel/functions')).dangerouslyDeleteByTag(tags); } catch (e) { console.error('could not clear the network:', e.message); } }

@@ -1,9 +1,10 @@
 // The owner listens first. Everything here needs the password kept in LINE_OWNER_PASSWORD, sent as the x-owner header.
-//   GET            every guess, waiting ones first        GET ?id=...   the sound of one
+//   GET                       every guess                GET ?id=...   the sound of one
+//   GET ?have=id,id&since=... only the guesses the page hasn't got, or { same: true } when nobody has guessed since. It asks this every minute
 //   POST {id, do}  show, hide, remove, or change its words (text, english, name, order)
 //   POST {do}      close or open the whole line
 import { guard, json, limit, Refusal } from './_http.js';
-import { all, along, change, close, read, same, sound, state, takeDown } from '../tools/line/book.mjs';
+import { along, change, close, counts, ids, mend, read, same, some, sound, state, takeDown } from '../tools/line/book.mjs';
 
 function owner(request) {
   const secret = process.env.LINE_OWNER_PASSWORD; if (!secret || secret.length < 8) throw new Refusal(503, 'no password is set');
@@ -12,9 +13,11 @@ function owner(request) {
 }
 const inside = g => ({ ...g, key: undefined, file: undefined });
 export const GET = guard(async request => {
-  owner(request); const id = new URL(request.url).searchParams.get('id');
+  owner(request); const q = new URL(request.url).searchParams, id = q.get('id');
   if (id) { const g = await read(id), b = g && await sound(g); if (!b) throw new Refusal(404, 'not here'); return new Response(b, { headers: { 'Content-Type': g.type, 'Cache-Control': 'no-store' } }); }
-  const list = (await all()).map(inside); return json({ ...await state(), guesses: [...list.filter(g => g.state === 'waiting').reverse(), ...list.filter(g => g.state !== 'waiting')] });
+  const { day, guess = 0, later = 0 } = await counts(), stamp = `${day} ${guess} ${later}`; if (q.get('since') === stamp) return json({ same: true });
+  const have = (q.get('have') || '').split(',').filter(Boolean), names = await ids(), books = await some(names.filter(n => !have.includes(n))); if (!have.length) await mend(books);
+  return json({ closed: (await state()).closed, stamp, ids: names, guesses: books.map(inside) });
 });
 export const POST = guard(async request => {
   owner(request); const ask = await request.json().catch(() => ({})), id = String(ask.id || '');
