@@ -144,7 +144,7 @@ function idle() {
   if (mode === 'open' && clock > plan.end + .9) { mode = 'home'; next = clock + .4; }
   if (mode === 'home' && closed && !told && clock > plan.end) { told = true; next = clock + 7; door?.join(); const at = plan.parts.at(-1).on(plan.parts.at(-1).length); celebrate(at); LINE.shut?.({ stage, plan, at, calm, clock: () => clock }); }          // however the opening ended
   if ((mode === 'home' || mode === 'open') && !gone && clock > askAt) { if (titled.length) asking = (asking + 1) % LINE.asks.length; title(clock + .15); }
-  if (mode !== 'home' || clock < next || !plan.parts.length || busy || LINE.hung) return;          // LINE.hung: every word is out already
+  if (mode !== 'home' || clock < next || !plan.parts.length || busy || LINE.hung || clock < (LINE.calm || 0)) return;          // LINE.hung: every word is out already. LINE.calm: until when nothing should stir
   const p = plan.parts[turn++ % plan.parts.length]; next = clock + 5.4; caption(p.voice); if (calm) return; const said = p.level(); stage.tint(p.i, said, clock); said.forEach((w, i) => stage.words.put({ ...w, voice: p.i, come: clock + .1 + i * .16, go: clock + 3.7 + i * .12, from: 'line' }));
 }
 // Everybody's words but the question fall back into the line, so that the next ones never hang across them.
