@@ -278,11 +278,27 @@ export function Engraver(gl, { face = 512, club = 1024, thing = 320, people = 12
   let used = 0;
   const put = d => {
     const i = used++,
-      at = (Math.floor(i / ROW) * ROW * 4 + (i % ROW)) * 4;
-    data.set([d.x, d.y, d.rx, d.ry], at);
-    data.set([Math.cos(d.turn || 0), Math.sin(d.turn || 0), d.z, d.rz], at + ROW * 4);
-    data.set([d.bend || 0, d.taper || 0, d.of, d.melt ?? 1], at + ROW * 8);
-    data.set([...(d.ink || [0, 0, 0]), d.tone ?? 1], at + ROW * 12);
+      a = (Math.floor(i / ROW) * ROW * 4 + (i % ROW)) * 4,
+      b = a + ROW * 4,
+      c = b + ROW * 4,
+      e = c + ROW * 4,
+      ink = d.ink;
+    data[a] = d.x;
+    data[a + 1] = d.y;
+    data[a + 2] = d.rx;
+    data[a + 3] = d.ry;
+    data[b] = Math.cos(d.turn || 0);
+    data[b + 1] = Math.sin(d.turn || 0);
+    data[b + 2] = d.z;
+    data[b + 3] = d.rz;
+    data[c] = d.bend || 0;
+    data[c + 1] = d.taper || 0;
+    data[c + 2] = d.of;
+    data[c + 3] = d.melt ?? 1;
+    data[e] = ink ? ink[0] : 0;
+    data[e + 1] = ink ? ink[1] : 0;
+    data[e + 2] = ink ? ink[2] : 0;
+    data[e + 3] = d.tone ?? 1;
   };
   const reach = d => {
     const k = d.of === LEAF ? 1.54 : 1.4, // see "r2>1.9" in the shader, and the ragged edge of leaves

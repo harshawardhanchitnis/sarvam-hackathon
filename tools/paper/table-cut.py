@@ -7,9 +7,9 @@ def feather(im):                                                     # a shadow 
     for y in range(h):
         for x in range(w): d = min(x, y, w - 1 - x, h - 1 - y); px[x, y] = 255 if d >= e else round(255 * (d / e) ** 1.5)
     im.putalpha(ImageChops.multiply(im.getchannel('A'), m)); return im
-D = sys.argv[1]; SIZE = {'chai': 430, 'plate': 580, 'marigold': 400, 'bud': 270}; W = 1024; parts = {}
+D = sys.argv[1]; SIZE = {'chai': 440, 'plate': 570, 'marigold': 400, 'bud': 270}; W = 1024; parts = {}; long = {}                                  # long: the longer side of each cut, as a part of the whole render
 for name, most in SIZE.items():
-    im = Image.open(f'{D}/{name}.png').convert('RGBA'); im = feather(im); a = im.getchannel('A').point(lambda v: 255 if v > 5 else 0); im = im.crop(a.getbbox()); k = most / max(im.size); parts[name] = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+    im = Image.open(f'{D}/{name}.png').convert('RGBA'); im = feather(im); a = im.getchannel('A').point(lambda v: 255 if v > 5 else 0); full = im.width; im = im.crop(a.getbbox()); long[name] = round(max(im.size) / full, 4); k = most / max(im.size); parts[name] = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
 x = y = shelf = 0; at = {}
 for name in sorted(parts, key=lambda n: -parts[n].height):
     im = parts[name]
@@ -18,4 +18,4 @@ for name in sorted(parts, key=lambda n: -parts[n].height):
 H = y + shelf + 4; sheet = Image.new('RGBA', (W, H)); [sheet.paste(parts[n], p) for n, p in at.items()]; sheet.save('public/paper/img/table.webp', quality=84, alpha_quality=88, method=6)
 cuts = {n: {'cut': [round(at[n][0] / W, 5), round(at[n][1] / H, 5), round(im.width / W, 5), round(im.height / H, 5)], 'w': round(im.width / max(im.size), 4), 'h': round(im.height / max(im.size), 4)} for n, im in parts.items()}
 rows = ''.join(f"  {n}: {{ cut: {c['cut']}, w: {c['w']}, h: {c['h']} }},\n" for n, c in cuts.items())
-js = open('public/paper/table.js').read(); js, n = re.subn(r'export const CUTS = \{.*?\n\};', lambda _: 'export const CUTS = {\n' + rows + '};', js, flags=re.S); assert n == 1; open('public/paper/table.js', 'w').write(js); print(W, H, cuts)
+js = open('public/paper/table.js').read(); js, n = re.subn(r'export const CUTS = \{.*?\n\};', lambda _: 'export const CUTS = {\n' + rows + '};', js, flags=re.S); assert n == 1; open('public/paper/table.js', 'w').write(js); print(W, H, {n: (c['w'], c['h'], long[n]) for n, c in cuts.items()})

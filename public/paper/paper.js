@@ -22,7 +22,7 @@ import { Actor } from './act.js';
 import { CLUB, CREW } from './crowd.js';
 import { BEAT } from '../shared/band.js';
 import { thing, WARM } from './things.js';
-import { CUTS, WIDE, NARROW } from './table.js';
+import { CUTS, WIDE, NARROW, TEA } from './table.js';
 import { WORDS } from './words.js';
 import { clamp, mix } from './draw.js';
 
@@ -56,6 +56,13 @@ const SHOTS = {
 };
 // On a wide screen there is height for the whole front page, from the masthead down to the two boxes
 const WIDER = { read: { box: [0, -10, 390, 556], turn: [-0.1, 0.05, -0.014], fill: 0.99 } };
+// The four exercises are looked at from four sides: straight on, up at the ceiling, with the page leaning on its phone, and close by
+const EXERCISES = [
+  { turn: [-0.05, 0.03, -0.012], fill: 0.97 },
+  { turn: [-0.44, 0.08, -0.03], fill: 1.02 },
+  { turn: [-0.1, -0.24, 0.085], fill: 0.95 },
+  { turn: [-0.03, 0, 0], fill: 1.03 },
+].map(q => ({ ...SHOTS.club, ...q }));
 // Each exercise of the minute has its own rays behind it
 const RAYS = [
   ['#f6901a', '#ee8412'],
@@ -390,7 +397,7 @@ export function Paper(canvas, { calm = false } = {}) {
   };
   // enough height to read a whole page by. A phone on its side has not, and slides down the page as he reads
   const wide = () => W > H * 1.15 && H - (free.top + free.bottom) * D > 600 * D;
-  const shot = name => (wide() && WIDER[name]) || SHOTS[name];
+  const shot = name => (name === 'club' && S.phase && EXERCISES[S.part]) || (wide() && WIDER[name]) || SHOTS[name];
   const aim = (name, secs = 1.1, line = S.line) => {
     S.shot = name;
     S.line = line;
@@ -1130,11 +1137,11 @@ export function Paper(canvas, { calm = false } = {}) {
       doing = live && S.phase && S.phase.kind !== 'finale' && !frozen() ? S.phase.move : '',
       warm = clamp((t - S.moved) / 0.5),
       x = beats(),
-      clapping = doing === 'clap' ? beatOf() ** 4 * warm * (S.phase.kind === 'call' ? 0.75 : 0.5) : 0,
+      clapping = doing === 'clap' ? beatOf() ** 3 * warm * (S.phase.kind === 'call' ? 1 : 0.7) : 0,
       waving = doing === 'sky' ? warm : 0,
       ringing = doing === 'phone' && x % 4 < 1.8 && x % 1 < 0.72 ? warm : 0,
       bouncing = S.zero != null && gone() && !frozen() ? thump(x) * live * quiet() : 0,
-      px = cam.x + (Math.sin(t * 71) * shake * 0.8 + jolt * 9 * Math.sin(knocked * 31) + ringing * 1.6 * Math.sin(t * 113)) * D + air * W * 0.62,
+      px = cam.x + (Math.sin(t * 71) * shake * 0.8 + jolt * 9 * Math.sin(knocked * 31) + ringing * 2.6 * Math.sin(t * 113)) * D + air * W * 0.62,
       py =
         cam.y +
         (Math.sin(t * 57 + 2) * shake * 0.7 +
@@ -1147,21 +1154,29 @@ export function Paper(canvas, { calm = false } = {}) {
         S.hidden * H * 1.05 -
         air * H * 0.62;
     const rot = [
-      cam.rx + (tilt.y * 0.1 + Math.sin(t * 0.7) * 0.008) * live + s * 0.012 * Math.sin(t * 41) * live - air * 0.55 + clapping * 0.24,
+      cam.rx + (tilt.y * 0.1 + Math.sin(t * 0.7) * 0.008) * live + s * 0.012 * Math.sin(t * 41) * live - air * 0.55 + clapping * 0.3,
       cam.ry +
         (tilt.x * 0.16 + Math.sin(t * 0.53 + 1) * 0.012) * live +
         (S.phase ? 0 : me.beat * 0.03 * Math.sin(t * 9) * live) +
         air * 0.5 +
-        waving * 0.07 * Math.sin((x * Math.PI) / 4),
+        waving * 0.1 * Math.sin((x * Math.PI) / 4),
       cam.rz +
         s * 0.008 * Math.sin(t * 43) * live +
         (S.phase ? 0 : me.beat * 0.02 * Math.sin(t * 17) * live) +
         air * 2.1 +
         jolt * 0.05 * Math.sin(knocked * 21) +
-        waving * 0.05 * Math.sin((x * Math.PI) / 2) +
-        ringing * 0.016 * Math.sin(t * 97),
+        waving * 0.085 * Math.sin((x * Math.PI) / 2) +
+        ringing * 0.024 * Math.sin(t * 97),
     ];
-    const scale = cam.s * (1 + S.lift * 0.03 + air * 0.75 - squash + held * 0.035 - jolt * 0.1 * Math.cos(knocked * 23)),
+    const scale =
+        cam.s *
+        (1 +
+          S.lift * 0.03 +
+          air * 0.75 -
+          squash +
+          held * 0.035 -
+          jolt * 0.1 * Math.cos(knocked * 23) +
+          (doing === 'belly' ? me.beat * (0.012 + 0.03 * clamp((t - S.moved) / 15)) : 0)),
       rings = new Float32Array(16).fill(-1);
     S.rings.forEach((h, i) => {
       rings[i * 2] = t - h.t;
@@ -1170,9 +1185,9 @@ export function Paper(canvas, { calm = false } = {}) {
     const puff = !gone()
       ? s * 0.85 + held * 0.2
       : doing === 'belly'
-        ? (0.16 + 0.5 * clamp((t - S.moved) / 15)) * (0.25 + 0.75 * me.beat)
+        ? (0.3 + 0.75 * clamp((t - S.moved) / 15)) * (0.2 + 0.8 * me.beat)
         : me.beat * (S.phase ? 0.12 : 0.22);
-    const use = (q, fold = S.fold - clapping * 0.5) => {
+    const use = (q, fold = S.fold - clapping * 0.8) => {
       gl.useProgram(q.p);
       const u = q.u;
       gl.uniform2f(u.uPage, PAGE.w, PAGE.h);
@@ -1186,7 +1201,7 @@ export function Paper(canvas, { calm = false } = {}) {
         gl.uniform1f(u.uPuff, puff);
         gl.uniform1f(u.uShake, (s + me.beat * 0.3) * live);
         gl.uniform1f(u.uFold, fold);
-        gl.uniform1f(u.uWave, (S.wave + waving * 0.3) * live);
+        gl.uniform1f(u.uWave, (S.wave + waving * 0.45) * live);
         gl.uniform2fv(u.uHa, rings);
       }
       if (u.uInk) gl.uniform1f(u.uInk, S.ink);
@@ -1252,7 +1267,7 @@ export function Paper(canvas, { calm = false } = {}) {
       gl.uniform1f(v.uShow, S.served);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, pics.table);
-      table.forEach(([name, x, y, size, turn = 0, when], i) => {
+      table.forEach(([name, x, y, size, when], i) => {
         const c = CUTS[name],
           shut = smooth(clamp(S.fold / 1.2)),
           crowded =
@@ -1267,7 +1282,7 @@ export function Paper(canvas, { calm = false } = {}) {
           far = S.away * S.away * (x < PAGE.w / 2 ? -420 : 420);
         gl.uniform4f(v.uBox, x - w / 2 + far, y - (size * c.h) / 2, w, size * c.h);
         gl.uniform4f(v.uCut, ...c.cut);
-        gl.uniform2f(v.uHop, turn + h * 0.1 * (i % 2 ? 1 : -1), h);
+        gl.uniform2f(v.uHop, h * 0.1 * (i % 2 ? 1 : -1), h);
         mesh1(mesh.one);
       });
     }
@@ -1318,10 +1333,10 @@ export function Paper(canvas, { calm = false } = {}) {
       u = use(P.shadow, 0);
       const high = S.lift + puff * 0.4 + air * 2.4;
       gl.uniform1f(u.uDust, since / 0.85);
-      gl.uniform1f(u.uSoft, 20 + high * 46);
+      gl.uniform1f(u.uSoft, 9 + high * 42);
       gl.uniform1f(u.uDark, Math.max(0.14, 0.6 - high * 0.14));
       gl.uniform1f(u.uNear, Math.max(0, 0.6 - high * 0.55));
-      gl.uniform2f(u.uDrop, 7 + high * 16, 11 + high * 30);
+      gl.uniform2f(u.uDrop, 8.4 + high * 21, 11 + high * 27.5); // the way the sun throws it: see lit() in shaders.js
       gl.uniform1f(u.uTall, mix(PAGE.h, PAGE.crease, smooth(clamp((S.fold - 0.6) / 1.2))));
       mesh1(mesh.one);
     };
@@ -1624,14 +1639,14 @@ export function Paper(canvas, { calm = false } = {}) {
     type('giants');
     type('crew', engraver.pictures.crew);
     type('loose');
-    const cup = table.find(q => q[0] === 'chai' && (q[5] == null || q[5] < 0 === S.fold > 0.6)),
+    const cup = table.find(q => q[0] === 'chai' && (q[4] == null || q[4] < 0 === S.fold > 0.6)),
       clear = S.shot !== 'cover' || table === WIDE || (cam.y + (cup[2] - cup[3] * 0.5 - PAGE.h / 2) * cam.s) / D - free.top + 34 > 8;
     if (clear && S.served > 0 && S.away < 1 && live) {
       const v = use(P.steam, 0),
-        z = cup[3];
+        z = cup[3] * TEA.wide;
       still(v);
       gl.uniform1f(v.uShow, S.served * (1 - S.away) * (S.wet > 300 ? 0.55 : 1));
-      gl.uniform4f(v.uBox, cup[1] - z * 0.42, cup[2] - z * 1.52, z * 0.8, z * 1.45);
+      gl.uniform4f(v.uBox, cup[1] + TEA.x * cup[3] - z * 0.75, cup[2] + TEA.y * cup[3] - z * 2.6, z * 1.5, z * 2.7);
       mesh1(mesh.one);
     }
     if (S.press > 0.001) {
@@ -1820,7 +1835,9 @@ export function Paper(canvas, { calm = false } = {}) {
           glide('spread', 1, 0.9, u => u * u);
         }
       }
+      const next = move !== S.phase?.move;
       S.phase = kind && { kind, move, at: from == null || S.zero == null ? S.t : S.zero + from * BEAT };
+      if (next && S.shot === 'club') aim('club', 0.9);
     },
     join,
     // the last picture of the minute: a flash, and they hold still. Then marigolds, and dancing for as long as the band plays
