@@ -40,6 +40,8 @@ npm test
 
 It needs Node 22 or newer, and nothing to install for the pages. Without a key it answers with samples, and says so on the page. For real answers, copy `.env.example` to `.env` and add a Sarvam key.
 
+`node tools/bench/bad-luck.mjs paper` (or `line`) opens a page under 21 kinds of bad luck, such as no 3D, blocked storage or a silent server, and says whether a visitor could still use it.
+
 ## People's voices
 
 **The secret.** A guess is kept only if the person says they're 18 or older and that their voice can be public. The builder listens first, and nothing shows until then. Anyone can take their own guess down from the phone they used, which deletes the sound and the words. A voice note sent to the builder goes in only with a written yes, and comes out again when they ask.
