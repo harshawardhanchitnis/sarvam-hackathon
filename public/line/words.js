@@ -6,11 +6,11 @@
 //   words.put({ text, x, y, em, ... })                                                        // lies straight on the bare floor
 //   words.put({ text, d, leaf: { x, y, right }, ... })                                        // stands out from the line at d (see hang.js)
 //
-// `wind` blows a word away when it goes, instead of letting it fall into the line. `slots` is how many words can be about at once.
+// `wind` carries a word off when it goes, letter by letter from where the wind comes from, instead of letting it fall into the line. `slots` is how many words can be about at once.
 // Indian scripts are written hanging from a headline. Here the kolam line is that headline: it runs through the top
 // stroke of Devanagari, Bangla and Gurmukhi, and just above the letters of every other script.
 import { NEVER } from './powder.js';
-const SEG = 18, GRAINS = 640, PAD = 12;
+const SEG = 18, GRAINS = 640, PAD = 12, WINDS = 26;                       // WINDS: how fast it goes, in floor units a second
 export const FONT = 'Anek, "Noto Sans", system-ui, sans-serif';
 const SCRIPTS = [[/[\u0900-\u097f]/, 'क', 1], [/[\u0980-\u09ff]/, 'ক', 1], [/[\u0a00-\u0a7f]/, 'ਕ', 1], [/[\u0a80-\u0aff]/, 'ક'], [/[\u0b00-\u0b7f]/, 'କ'], [/[\u0b80-\u0bff]/, 'க'], [/[\u0c00-\u0c7f]/, 'క'], [/[\u0c80-\u0cff]/, 'ಕ'], [/[\u0d00-\u0d7f]/, 'ക'], [/[\u0600-\u08ff]/, 'ا'], [/[A-Z]/, 'H'], [/[bdfhkl]/, 'h'], [/./, 'x']];
 export const script = text => SCRIPTS.find(([re]) => re.test(text)) || SCRIPTS.at(-1);
@@ -58,9 +58,9 @@ export function openWords(paint, shape, { px = 72, slots = 56 } = {}) {
       const al = Math.hypot(ax, ay) || 1; ax /= al; ay /= al;
       for (const s of spots) { let x = s[2] * lean + ax * (1 - lean), y = s[3] * lean + ay * (1 - lean); const l = Math.hypot(x, y) || 1; s[4] = x / l; s[5] = y / l; }  // letters lean with the curve, but not as far
       const place = (u, y) => { const f = Math.max(0, Math.min(SEG - 1e-3, u * SEG)), i = Math.floor(f), q = f - i, a = spots[i], b = spots[i + 1], at = j => a[j] + (b[j] - a[j]) * q, down = (y - PAD - px * .50 - hang) * k, stem = leaf && shape.at(d + (u - .5) * W * .3); return [at(0) - at(5) * down, at(1) + at(4) * down, stem ? stem.x : at(0), stem ? stem.y : at(1)]; };
-      const quad = new Float32Array(SEG * 6 * 12), when = u => come + u * .16 * rush, leave = go;
+      const quad = new Float32Array(SEG * 6 * 12), when = u => come + u * .16 * rush, lag = wind ? W * (ax * wind[0] + ay * wind[1]) / WINDS : 0, late = new Float32Array(GRAINS);
       for (let i = 0, o = 0; i < SEG; i++) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [0, 1], [1, 0], [1, 1]]) {
-        const u = (i + a) / SEG, [qx, qy] = place(u, b * tall), s = spots[i + a]; quad.set([qx, qy, u0 + du * u, v0 + dv * b, when(u), leave, u, voice, s[4], s[5], -s[5], s[4]], o); o += 12;
+        const u = (i + a) / SEG, [qx, qy] = place(u, b * tall), s = spots[i + a]; quad.set([qx, qy, u0 + du * u, v0 + dv * b, when(u), go + (u - .5) * lag, wind ? u + 8 : u, voice, s[4], s[5], -s[5], s[4]], o); o += 12;
       }
       paint.putWord(slot * SEG * 6, quad);
 
@@ -70,20 +70,20 @@ export function openWords(paint, shape, { px = 72, slots = 56 } = {}) {
         const X = Math.floor(rnd() * wide), Y = Math.floor(rnd() * tall); if (ink[Y * wide + X] < 130) continue;
         const u = X / wide, [px_, py_, lx, ly] = place(u, Y), id = rnd(), s = .009 + .015 * rnd() ** 2, jx = (rnd() - .5) * .10, jy = (rnd() - .5) * .10, up = from === 'line', far = up ? .42 : .26;
         fly.set([up ? lx + jx : px_, up ? ly + jy : py_, px_, py_, up ? .22 + rnd() * .3 : .5 + rnd() * .5, s, id, 0, when(u) + id * .16 - far * .86, far, up ? 1 : 0, voice], n * 24);
-        const [ex, ey] = wind ? [px_ + wind[0] * (.8 + rnd() * 3.4), py_ + wind[1] * (.8 + rnd() * 3.4) + (rnd() - .5) * 1.2] : free && !leaf ? [px_ + right[0] * (1.1 + rnd() * 1.6) * em, py_ + right[1] * em + (rnd() - .72) * em] : [lx + jx, ly + jy];                          // into the line, or off on the wind
-        fly.set([px_, py_, ex, ey, .10 + rnd() * .22, s, id, 0, leave + u * .18 + id * .42, .34 + rnd() * .22, 1, voice], n * 24 + 12); n++;
+        const blown = 1.6 + 9 * rnd() ** 1.8, [ex, ey] = wind ? [px_ + wind[0] * blown, py_ + wind[1] * blown + (rnd() - .5) * 1.4] : free && !leaf ? [px_ + right[0] * (1.1 + rnd() * 1.6) * em, py_ + right[1] * em + (rnd() - .72) * em] : [lx + jx, ly + jy];                          // into the line, or off on the wind
+        late[n] = wind ? (u - .5) * lag + id * .16 : u * .18 + id * .42; fly.set([px_, py_, ex, ey, .10 + rnd() * .22, s, id, 0, go + late[n], wind ? .28 + rnd() * .44 : .34 + rnd() * .22, wind ? 2 : 1, voice], n * 24 + 12); n++;
       }
       for (; n < GRAINS; n++) { fly[n * 24 + 8] = -NEVER; fly[n * 24 + 9] = 1; fly[n * 24 + 20] = -NEVER; fly[n * 24 + 21] = 1; }
       paint.putGrains(slot * GRAINS * 2, fly);
-      const w = { slot, text, d, W, way, voice, come, go, place, wide, tall, fly, quad }; live[slot] = w; slot = (slot + 1) % slots; if (go < NEVER) until = Math.max(until, go + 1.4); else until = Math.max(until, come + 1.5); return w;
+      const w = { slot, text, d, W, way, voice, come, go, place, wide, tall, fly, quad, lag, late }; live[slot] = w; slot = (slot + 1) % slots; if (go < NEVER) until = Math.max(until, go + 1.4); else until = Math.max(until, come + 1.5); return w;
     },
     // Take back a word that hasn't come yet.
     drop(w) { if (live[w.slot] !== w) return; live[w.slot] = null; for (let i = 5; i < w.quad.length; i += 12) w.quad[i] = -NEVER; for (let i = 8; i < w.fly.length; i += 12) { w.fly[i] = -NEVER; w.fly[i + 1] = 1; } paint.putWord(w.slot * SEG * 6, w.quad); paint.putGrains(w.slot * GRAINS * 2, w.fly); },
     // Let go of a word earlier or later than was planned.
     release(w, at) {
-      if (live[w.slot] !== w) return; const was = w.go; w.go = at; until = Math.max(until, at + 1.4);
-      for (let i = 5; i < w.quad.length; i += 12) w.quad[i] = at;
-      for (let i = 0; i < GRAINS; i++) if (w.fly[i * 24 + 21] !== 1) w.fly[i * 24 + 20] += at - was;
+      if (live[w.slot] !== w) return; w.go = at; until = Math.max(until, at + 1.4);
+      for (let i = 5; i < w.quad.length; i += 12) w.quad[i] = at + (w.quad[i + 1] % 8 - .5) * w.lag;
+      for (let i = 0; i < GRAINS; i++) if (w.fly[i * 24 + 21] !== 1) w.fly[i * 24 + 20] = at + w.late[i];
       paint.putWord(w.slot * SEG * 6, w.quad); paint.putGrains(w.slot * GRAINS * 2, w.fly);
     },
   };

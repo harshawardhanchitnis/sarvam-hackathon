@@ -8,7 +8,7 @@
 // A voice is { words: [{ text, start, end }], seconds, loud: [0..1 every 20 ms] }, in seconds from its own beginning.
 import { NEVER } from './powder.js';
 import { arrange } from './arrange.js';
-import { apart, hang, lap, spread } from './hang.js';
+import { apart, disorder, hang, lap, spread } from './hang.js';
 export { hang, spread };
 const HOP = .02, READ = 1.55, FALL = .55;                              // a word can be read for this long at least, its landing included; and how long it takes to fall
 export const COLOURS = ['#ff4f95', '#ffc02e', '#8fa6ff', '#a2da52'], DEEP = ['#b01350', '#d98c0c', '#2a3ea6', '#2f7d36'];   // rani pink, turmeric, neel, leaf: bright for words, deep for the ground
@@ -37,10 +37,10 @@ export function closings(shape, ink) {
   return loops(shape).map(f => { let at = -NEVER, by = 0; for (const i of f.points) if (ink[i * 4] > at) { at = ink[i * 4]; by = ink[i * 4 + 2]; } return { ...f, at, by }; });
 }
 
-export function makePlan(shape, voices, { starts = null, begin = 0, rate = 1, gap = .35, measure, close = false, most = 1.12, hold = 1.5, big = .70, fill = .93, soak = .25, plain = false, level = () => false, weight = () => 1, was = null } = {}) {
+export function makePlan(shape, voices, { starts = null, begin = 0, rate = 1, gap = .35, measure, close = false, most = 1.12, hold = 1.5, big = .70, fill = .93, plain = false, many = 1, level = () => false, weight = () => 1, was = null } = {}) {
   const want = voices.map(v => needs(v, measure)), sum = want.reduce((a, b) => a + b, 0) || 1, wrap = d => ((d % shape.length) + shape.length) % shape.length;
   const per = close ? shape.length / sum : Math.min(most, shape.length * fill / sum), em = Math.min(big, per * .88);         // floor units for each letter width
-  const old = was?.shape === shape && was.parts.length === voices.length && was.per === per ? was : null, places = old ? old.places : arrange(shape, voices.map((v, i) => { const W = v.words.map(w => measure(w.text, .5, 0) + .42), all = W.reduce((a, b) => a + b, 0) || 1; let c = 0; return { length: want[i] * per, level: level(i), weight: weight(i), back: /[\u0600-\u06ff]/.test(v.words[0]?.text || ''), words: W.map(w => { c += w; return { at: (c - w / 2) / all, wide: w }; }) }; }));
+  let choices = null; const old = was?.shape === shape && was.parts.length === voices.length && was.per === per ? was : null, found = old ? old.places : arrange(shape, voices.map((v, i) => { const W = v.words.map(w => measure(w.text, .5, 0) + .42), all = W.reduce((a, b) => a + b, 0) || 1; let c = 0; return { length: want[i] * per, level: level(i), weight: weight(i), back: /[\u0600-\u06ff]/.test(v.words[0]?.text || ''), words: W.map(w => { c += w; return { at: (c - w / 2) / all, wide: w }; }) }; }), { many }), places = many > 1 && !old ? (choices = found)[0] : found;
   const parts = []; let clock = begin;
   voices.forEach((voice, i) => {
     const { from, dir, roll } = places[i], length = want[i] * per, start = starts ? starts[i] : clock, r = typeof rate === 'function' ? rate(i) : rate, seconds = Math.max(.3, voice.seconds) / r, n = Math.max(2, Math.ceil(voice.seconds / HOP)), sofar = new Float32Array(n + 1);
@@ -66,21 +66,27 @@ export function makePlan(shape, voices, { starts = null, begin = 0, rate = 1, ga
   // Nobody's words hang across somebody else's. The earlier ones fall in time for the later ones; if they have only just come, the later ones wait a moment.
   parts.forEach((p, j) => { for (const w of p.words) for (const q of parts.slice(0, j)) if (there(q, p) || q.end + 4 > w.come) for (const v of q.words) if (v.go + FALL > w.come && lap(v, w) > .1) { v.go = Math.max(v.come + READ, Math.min(v.go, w.come - FALL)); w.come = Math.max(w.come, v.go + FALL); w.go = Math.max(w.go, w.come + READ); } });
   const drawn = want.reduce((a, b) => a + b, 0) * per * (voices.length ? 1 : 0), plan = {
-    shape, parts, em, per, drawn, places, ends: { a: places.a ?? 0, b: places.b ?? 0 }, whole: drawn >= shape.length - shape.step * 2, end: parts.length ? parts.at(-1).end : begin,
+    shape, parts, em, per, drawn, places, choices, ends: { a: places.a ?? 0, b: places.b ?? 0 }, whole: drawn >= shape.length - shape.step * 2, end: parts.length ? parts.at(-1).end : begin,
     at: d => parts.find(p => wrap((d - p.from) * p.dir) < p.length) || null,
     now(t) { let k = -1; while (k + 1 < parts.length && parts[k + 1].start <= t) k++; return k; },
     hand(t) { const k = plan.now(t); return k < 0 ? parts[0]?.from ?? 0 : parts[k].on(parts[k].far(t)); },
     write(ink) {
       const { n } = shape; for (let i = 0; i < n; i++) { ink[i * 4] = ink[i * 4 + 3] = NEVER; ink[i * 4 + 1] = 0; ink[i * 4 + 2] = 0; }
       for (const p of parts) for (let k = 0; k < p.count; k++) {
-        const d = p.into(k), left = p.length - d, t = p.when(d), near = p.words.reduce((best, w) => { const e = Math.max(0, Math.abs(w.at - d) - w.wide / 2); return e < best[0] ? [e, w, w.at - d] : best; }, [1e9, null, 0]);
+        const d = p.into(k), left = p.length - d, t = p.when(d);
         const lift = Math.min(1, .80 + d * .5, .80 + left * .5) * (plan.whole ? 1 : .08 + .92 * ease(Math.min(wrap(plan.ends.a - p.on(d)), wrap(p.on(d) - plan.ends.b)) / 1.3));          // the hand comes down and lifts off; where the line stops for now, it runs out to a point
-        ink.set([t, heap(p.soft((t - p.start) * (p.voice.seconds / Math.max(1e-3, p.end - p.start)))) * lift, p.i, near[1] ? near[1].go + .30 + clamp(.5 - near[2] / near[1].wide * .5) * .15 + near[0] * soak : p.end + .8], p.index(k) * 4);
+        ink.set([t, heap(p.soft((t - p.start) * (p.voice.seconds / Math.max(1e-3, p.end - p.start)))) * lift, p.i, NEVER], p.index(k) * 4);
       }
       return ink;
     },
   };
   return plan;
+}
+// The same with more patience, for films: hangs the words of the voices that matter most (see `weight`) in many good arrangements, and keeps the best.
+export function bestPlan(shape, voices, options, tries = 40) {
+  const { weight = () => 1 } = options, first = makePlan(shape, voices, { ...options, plain: true, many: Math.max(2, tries) }), as = places => ({ shape, per: first.per, places, parts: voices.map(() => ({})) }); let best = null;
+  for (const places of first.choices) { let bad = places.cost * .02; for (const p of makePlan(shape, voices, { ...options, plain: true, was: as(places) }).parts) if (weight(p.i) > 1) p.level(p.roll || 1e-3).forEach((w, i, W) => { bad += (i ? disorder(W[i - 1], w) : 0) + (w.leaf ? .22 + .05 * w.cross : 0) + (1 - w.em / w.full); }); if (!best || bad < best.bad) best = { bad, places }; }
+  return makePlan(shape, voices, { ...options, was: as(best.places) });
 }
 // A smooth path for the camera, looking both back and ahead of the hand: x, y, and how far to turn.
 // What goes on around a moment, evened out. `of` gives a list of numbers for any moment, which may jump only where somebody begins:

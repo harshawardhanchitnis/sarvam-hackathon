@@ -38,7 +38,7 @@ function measureUp() {
   const H = innerHeight, W = innerWidth, said = getComputedStyle($('said')), text = parseFloat(said.minHeight) || 0; stage.paint.resize(W * sharp, H * sharp);
   const form = $('start'), top = form?.getBoundingClientRect(); rest = wide() ? W * .42 : top?.height ? top.top - 26 : H - parseFloat(said.bottom) - text - Math.max(18, text * .46); ledge ||= rest;
   home = stage.whole(shape, wide() ? { left: .455, right: .985, top: .045, bottom: .955 } : { left: .03, right: .97, top: ($('ask').getBoundingClientRect().bottom + 12) / H, bottom: (rest - 12) / H }); home.tilt = .15; for (const p of plan.parts) p.view = null; home.top = ($('ask').getBoundingClientRect().bottom + 12) / H; plain = { ...home, tilt: 0 }; cam ||= { ...home };
-  diya = { ...stage.beside(shape, { room: 1.7 }), size: clamp(shape.radius * .44, 2.8, 4.4), turn: -.35, on: diya?.on || 0 };
+  diya = { ...shape.lamp, on: diya?.on || 0 };
   put(flour, $('bowl')); for (const k in cups) put(cups[k], $(k).querySelector('i'));
 }
 // Where the step ends now, in CSS pixels. It comes up a little when there is more to read on it.

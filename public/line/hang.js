@@ -40,6 +40,8 @@ const strain = r => r > .86 ? 0 : .86 - r + (r < .7 ? (.7 - r) * 6 : 0), against
 export function lap(a, b) {
   let s = 0; for (const p of body(a)) for (const q of body(b)) { const x = p[0] - q[0], y = p[1] - q[1], near = p[2] + q[2]; if (x * x + y * y < near * near) s += 1 - Math.hypot(x, y) / near; } return s;
 }
+// The same for a word and something round that stands on the ground.
+export function over(w, x, y, r) { let s = 0; for (const p of body(w)) { const far = Math.hypot(p[0] - x, p[1] - y), near = p[2] + r; if (far < near) s += 1 - far / near; } return s; }
 function body(w) {
   const { shape, from, dir, right } = w.line, was = w.body; if (was && was.at === w.at && was.em === w.em) return was;
   if (w.leaf) { const { x, y, right: h } = w.leaf, n = Math.max(1, Math.round(w.wide / w.em / .45)), out = []; for (let k = 0; k <= n; k++) { const e = ((k + .5) / (n + 1) - .5) * w.wide; for (const [down, r] of [[.56, .44], [-.14, .30]]) out.push([x + h[0] * e - h[1] * w.em * down, y + h[1] * e + h[0] * w.em * down, r * w.em]); } out.at = w.at; out.em = w.em; return w.body = out; }
@@ -54,7 +56,7 @@ function through({ line: { shape }, leaf: { x, y, right: h }, wide, em }) {
   return s * 2 * step / em;
 }
 // Whether b follows a the way people read: to its right on the same row, or below it.
-function disorder(a, b) {
+export function disorder(a, b) {
   const { right: r } = a.line, mid = w => { const h = w.leaf?.right || [w.tx, w.ty]; return [w.x - h[1] * .35 * w.em, w.y + h[0] * .35 * w.em]; }, [ax, ay] = mid(a), [bx, by] = mid(b), dx = ((bx - ax) * r[0] + (by - ay) * r[1]) * (a.back ? -1 : 1), dy = (by - ay) * r[0] - (bx - ax) * r[1], half = (a.wide + b.wide) / 2;
   return dy > .65 * a.em ? 0 : dx > .55 * half ? dy > -.9 * a.em ? 0 : .3 : 1;
 }
@@ -84,7 +86,7 @@ const foot = w => w.leaf ? .62 * w.em : w.wide / 2 + .07 * w.em;
 // words it gives for a word count, instead of all of them.
 function untangle(all, rounds, length, about = () => all) {
   const mind = w => { w.body = null; w.r = reads(w.line, w.at, w.wide, w.em); w.lean = reads.lean; w.level = reads.level; w.way = reads.way; w.leaf = reads.steep || strain(w.r) > LEAF ? leaf(w.line, w.at, w.wide, w.em, w.turned) : null; w.cross = 0; if (w.leaf) { w.r = .80; w.cross = through(w); } const p = w.leaf || w.line.shape.at(w.line.from + w.line.dir * w.at); w.x = p.x; w.y = p.y; if (!w.leaf) { w.tx = p.tx * w.way; w.ty = p.ty * w.way; } };
-  const clash = w => { let s = 0; for (const o of about(w)) { if (o === w) continue; const r = (w.wide + o.wide) / 2 + 1.1 * (w.em + o.em); if ((w.x - o.x) ** 2 + (w.y - o.y) ** 2 < r * r) s += lap(w, o); } return s; }, cost = w => 4 * clash(w) + (w.leaf ? LEAF + .16 * w.cross : 1.4 * strain(w.r)) + against(w.level) + Math.abs(w.at - w.said) / w.em * .05 + out(w) + (w.before ? disorder(w.before, w) : 0) + (w.after ? disorder(w, w.after) : 0);
+  const clash = w => { let s = 0; for (const o of about(w)) { if (o === w) continue; const r = (w.wide + o.wide) / 2 + 1.1 * (w.em + o.em); if ((w.x - o.x) ** 2 + (w.y - o.y) ** 2 < r * r) s += lap(w, o); } for (const [x, y, r] of w.line.shape.keep) if ((w.x - x) ** 2 + (w.y - y) ** 2 < (w.wide / 2 + 1.2 * w.em + r) ** 2) s += over(w, x, y, r); return s; }, cost = w => 4 * clash(w) + (w.leaf ? LEAF + .16 * w.cross : 1.4 * strain(w.r)) + against(w.level) + Math.abs(w.at - w.said) / w.em * .05 + out(w) + (w.before ? disorder(w.before, w) : 0) + (w.after ? disorder(w, w.after) : 0);
   const out = w => { if (!w.leaf) return 0; const { half } = w.line.shape, room = w.margin ?? .3, [hx, hy] = w.leaf.right, far = Math.max(Math.abs(w.x) + Math.abs(hx) * w.wide / 2, Math.abs(w.y) + Math.abs(hy) * w.wide / 2) - half - room; return far > 0 ? .4 + far * 2.5 : 0; };          // nobody should have to look for a word outside the drawing
   const fits = w => (w.before ? w.at - w.before.at >= foot(w.before) + foot(w) : w.at >= foot(w) + .03) && (w.after ? w.after.at - w.at >= foot(w) + foot(w.after) : w.at <= length(w) - foot(w) - .03);
   for (const w of all) mind(w);

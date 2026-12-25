@@ -4,6 +4,8 @@
 //   shape.at(d)                          // { x, y, tx, ty } at distance d along the line
 //   shape.points, shape.n, shape.step    // x, y, tx, ty for n points, `step` apart, the last joining the first
 //   shape.dots                           // [x, y, ring]: the dots the line goes around. The middle one comes first
+//   shape.lamp                           // { x, y, size, turn, spots }: where the lamp stands, up and to the left of the line
+//   shape.keep                           // [x, y, radius]: the first dot, the lamp and its flame. No word may hang across them
 //
 // Distances are in half-gaps: two neighbouring dots are 2 apart.
 import './kolam.js';
@@ -67,7 +69,14 @@ export function shapeFrom(f, size) {
     },
     nearest(x, y) { let best = 0, d = 1e9; for (let i = 0; i < n; i++) { const e = (points[i * 4] - x) ** 2 + (points[i * 4 + 1] - y) ** 2; if (e < d) { d = e; best = i; } } return { d: best * step, away: Math.sqrt(d) }; },
   };
+  shape.lamp = lampBy(shape); shape.keep = [[0, 0, .2], ...shape.lamp.spots];
   shape.faces = facesOf(shape); return shape;
+}
+
+// The lamp stands as near as it can without touching the line. `spots` are the clay and the flame, as circles on the ground.
+function lampBy({ radius, nearest }) {
+  let r = radius * .62; while (nearest(-r * Math.SQRT1_2, -r * Math.SQRT1_2).away <= 1.7) r += .1;
+  const x = -r * Math.SQRT1_2, size = Math.max(2.8, Math.min(4.4, radius * .44)), turn = -.35, c = Math.cos(turn), s = Math.sin(turn); return { x, y: x, size, turn, spots: [[x, x, .21 * size], [x + (.05 * c - .26 * s) * size, x + (.05 * s + .26 * c) * size, .12 * size]] };
 }
 
 // The loops the line makes: every patch of ground that ends up with flour all round it. The largest walk round the outside is left out.

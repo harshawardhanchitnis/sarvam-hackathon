@@ -33,7 +33,7 @@ int round_(int i){ i %= uN; return i < 0 ? i+uN : i; }
 ivec2 cell(int i){ i = round_(i); return ivec2(i%${WIDE}, i/${WIDE}); }
 `;
 const LIGHT = `
-uniform sampler2D uGrain, uLeaves, uCloud, uLoops, uFills; uniform vec3 uSun, uSunCol, uSky, uGlow, uLamp, uLampCol, uPool, uDiyaCol; uniform vec4 uDiya, uBird; uniform float uDapple, uGrainPx, uVignette, uG, uReach; uniform vec2 uPix, uFoot;          // uG: the width of one grain
+uniform sampler2D uGrain, uLeaves, uCloud, uLoops, uFills; uniform vec3 uSun, uSunCol, uSky, uGlow, uLamp, uLampCol, uPool, uDiyaCol; uniform vec4 uDiya, uBird; uniform float uDapple, uGrainPx, uVignette, uG, uReach, uDiyaFar; uniform vec2 uPix, uFoot;          // uG: the width of one grain
 const vec3 EAST = vec3(.36, -.74, .57);                                // the side the day comes from
 vec4 grainAt(vec2 p){ vec4 g = texture(uGrain, p/(uG*${GRAINS}.)); g.xy = g.xy*2.-1.; return g; }
 vec4 cloud(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return texture(uCloud, (i+f+.5)/256.); }          // four soft noises for the price of one look
@@ -46,7 +46,7 @@ float bird(vec2 p){ if(uBird.w == 0.) return 1.; float c = cos(uBird.z), s = sin
 float leaves(vec2 p){ if(uDapple <= 0.) return 1.; vec2 s = vec2(sin(uT*.61)+.6*sin(uT*.93+1.), cos(uT*.47)+.5*sin(uT*1.21))*.012;
   float a = textureLod(uLeaves, p*.027+s+.3, 1.1).r, b = textureLod(uLeaves, p.yx*vec2(-.021,.021)+s*1.7+.71, 2.6).r; float m = dot(p-uPool.xy, vec2(.50, .866))/(uPool.z*1.05); return bird(p)*(1.-uDapple*clamp(a*.85+b*.5, 0., 1.))*(.55+.70*exp(-m*m)); }                // palm shadows, and a broad band of sun
 float pool(vec2 p){ vec2 d = p-uPool.xy; float r = dot(d, d)/(uPool.z*uPool.z); return 1./(1.+r*(.55+r*.75)); }                       // the lamp lights the work, and little else
-vec3 diya(vec3 N, vec3 P, float soft){ if(uDiya.w <= 0.) return vec3(0.); vec3 l = uDiya.xyz-P; float d = dot(l, l); return uDiyaCol*(uDiya.w*max(0., (dot(N, l*inversesqrt(d))+soft)/(1.+soft))/(.8+d*.42)); }
+vec3 diya(vec3 N, vec3 P, float soft){ if(uDiya.w <= 0.) return vec3(0.); vec3 l = uDiya.xyz-P; float d = dot(l, l); return uDiyaCol*(uDiya.w*max(0., (dot(N, l*inversesqrt(d))+soft)/(1.+soft))/(.8+d*.42*uDiyaFar)); }
 vec3 lit(vec3 tint, vec3 N, vec3 P, float open, float soft){           // soft: how much light goes round a corner
   vec3 l = uLamp-P; float d = dot(l, l), nl = max(0., (dot(N, l*inversesqrt(d))+soft)/(1.+soft)), ns = max(0., (dot(N, uSun)+soft)/(1.+soft));
   return tint*(mix(uSky*.55, uSky*1.2+uGlow, .5+.5*dot(N, EAST))*open+uSunCol*ns*leaves(P.xy)+uLampCol*nl*pool(P.xy)+diya(N, P, soft)); }
@@ -112,7 +112,7 @@ void main(){ vec3 P = at((vN-uShift)/uLens.xy, 0.);
   vec2 down = turned(vec2(0., 1.)); vec3 eye = normalize(vec3(down*(uTurn.z+.34)+(uCam.xy-P.xy)/uCam.z*.9, uTurn.w)), R = reflect(-eye, N); float gloss = (.14+.86*damp)*uSheen, edge = pow(1.-max(0., dot(N, eye)), 3.);
   c += gloss*((uSky*.10+uGlow*.55*pow(max(0., dot(R, normalize(vec3(EAST.xy, .34)))), 5.))*(.55+4.*edge)+uSunCol*leaves(P.xy)*.05*pow(max(0., dot(N, normalize(uSun+eye))), 22.));
   c += uLampCol*gloss*pool(P.xy)*(.034*pow(max(0., dot(N, normalize(normalize(uLamp-P)+eye))), 14.)+.060*pow(max(0., dot(N, normalize(normalize(uLamp-P)+eye))), 70.));
-  if(uDiya.w > 0.){ vec3 l = uDiya.xyz-P; float s = max(0., dot(N, normalize(normalize(l)+eye))); c += uDiyaCol*uDiya.w*gloss*(.05*pow(s, 24.)+.12*pow(s, 110.))/(.8+dot(l, l)*.42); }
+  if(uDiya.w > 0.){ vec3 l = uDiya.xyz-P; float s = max(0., dot(N, normalize(normalize(l)+eye))); c += uDiyaCol*uDiya.w*gloss*(.05*pow(s, 24.)+.12*pow(s, 110.))/(.8+dot(l, l)*.42*uDiyaFar); }
   if(uFootOf.z > 0.) c *= 1.-.80*smoothstep(1.15, .30, length(P.xy-uFootOf.xy)/uFootOf.z);          // the shadow the lamp stands in
   // the figure, chalked in advance, and the loops that are already closed
   vec2 m = P.xy/(2.*uReach)+.5; if(uReach > 0. && all(greaterThan(m, vec2(0.))) && all(lessThan(m, vec2(1.)))){
@@ -130,7 +130,7 @@ vec3 stone(vec2 px, vec2 q, float t, vec3 P){
   vec4 big = cloud(q*.29+3.), mid = cloud(q*1.6), few = cloud(q*5.7+1.), s = grainAt(q.yx*.47+.7), g = mix(texture(uStone, q/6.7), texture(uStone, q.yx/7.9+.37), smoothstep(.42, .58, big.y)); float lip = 1.-smoothstep(0., .44, t+(few.z-.5)*.16); vec2 out_ = turned(-uLedge.xy);
   vec3 tint = mix(uStoneA, uStoneB, clamp(.25+.35*big.x+.20*(mid.x-.4), 0., 1.))*(.40+1.05*g.r*g.r+.40*g.r);          // two samples of one slab, so that it never repeats
   vec3 N = normalize(vec3((mid.yz-.5)*.10+(g.ba-.5)*.55, 1.)); N = normalize(mix(N, vec3(out_*1.15+N.xy*2., .62), lip*lip)); vec3 c = lit(tint*(1.+.25*lip), N, P, 1., .10), R = reflect(vec3(0., 0., -1.), N);
-  c += (uSky*.55+uGlow*1.1+uSunCol*.35)*(.02+.30*lip)*pow(max(0., dot(R, EAST)), 5.); vec3 l = uDiya.xyz-P; c += uDiyaCol*uDiya.w*(.02+.10*lip*lip)*pow(max(0., dot(R, normalize(l))), 10.)/(.8+dot(l, l)*.42);
+  c += (uSky*.55+uGlow*1.1+uSunCol*.35)*(.02+.30*lip)*pow(max(0., dot(R, EAST)), 5.); vec3 l = uDiya.xyz-P; c += uDiyaCol*uDiya.w*(.02+.10*lip*lip)*pow(max(0., dot(R, normalize(l))), 10.)/(.8+dot(l, l)*.42*uDiyaFar);
   for(int i = 0; i < 3; i++) if(uBowls[i].z > 0.){ float r = length(px-uBowls[i].xy)/uBowls[i].z, much = .62*exp(-(r-1.)*(i == 0 ? 3.2 : 4.6))*(.15+1.7*mid.w*few.z); c = mix(c, lit(uSpill[i]*(.75+.4*fract(s.a*37.)), normalize(vec3(s.xy*.5, 1.)), P, 1., .3), step(s.a, much)*smoothstep(.30, .55, s.b)); }          // what was spilled round the bowls
   return c; }
 void main(){ vec2 px = vec2(gl_FragCoord.x, 1./uPix.y-gl_FragCoord.y), q = px*uLedge.w; float e = dot(q, vec2(-uLedge.y, uLedge.x)), t = dot(q, uLedge.xy)-uLedge.z*uLedge.w;
@@ -180,7 +180,7 @@ void main(){ float q = length(vC), age = uT-vDot.z; if(age < 0.) discard; float 
 void main(){ vUv = aPlace.zw; vTime = aTime; vFrame = aFrame; vVoice = texelFetch(uVoices, ivec2(int(aTime.w+.5), 0), 0); vec2 p = aPlace.xy; if(uUnder > .5) p += uCast.xy*uCast.z*.020; vPos = vec3(p, uUnder > .5 ? .0015 : .003); gl_Position = uOwn >= 0 && (abs(aTime.w-210.) < .5) != (uOwn > 0) ? vec4(9., 9., 9., 1.) : project(vPos); }`, HEAD + LIGHT + `
 in vec2 vUv; in vec3 vPos; in vec4 vTime, vFrame; flat in vec4 vVoice; out vec4 o; uniform sampler2D uGlyphs; uniform vec2 uGlyphPx; uniform float uUnder, uDark;
 float ink(vec2 u, float l){ return textureLod(uGlyphs, u, l).r; }
-void main(){ vec4 g = grainAt(vPos.xy); float come = uT-vTime.x-g.a*.16, go = uT-vTime.y-g.a*.42-vTime.z*.18; if(come < 0. || go > .0) discard;
+void main(){ vec4 g = grainAt(vPos.xy); float come = uT-vTime.x-g.a*.16, go = uT-vTime.y-(vTime.z > 4. ? g.a*.16 : g.a*.42+vTime.z*.18); if(come < 0. || go > .0) discard;
   if(uUnder > .5){ float s = max(ink(vUv, 2.6), ink(vUv, 1.6)*.9); o = vec4(.045, .008, .012, uDark*.85*smoothstep(.08, .7, s)*smoothstep(0., .2, come)); return; }
   float a = ink(vUv, 0.), b = ink(vUv, 1.5), c = ink(vUv, 2.8); if(b < .02) discard; vec2 e = 1.8/uGlyphPx; vec2 d = vec2(ink(vUv-vec2(e.x, 0), 1.7)-ink(vUv+vec2(e.x, 0), 1.7), ink(vUv-vec2(0, e.y), 1.7)-ink(vUv+vec2(0, e.y), 1.7));
   float near = smoothstep(.9, 2.6, uGrainPx), edge = smoothstep(.36, .62, mix(a, b, .55)+(g.b-.42)*.30*near), h = edge*(.35+.65*smoothstep(.35, .95, c+.18)); vec2 slope = (d.x*vFrame.xy+d.y*vFrame.zw)*1.8;
@@ -204,12 +204,12 @@ void main(){ vec2 p = vC/mix(1., .955, uFeel.y); float r = length(p), px = fwidt
     b *= 1.+uFeel.x*uFeel.y*.35; float in2 = smoothstep(1.+px, 1.-px, r); c = mix(c, b, in2); a = mix(a, 1., in2); }
   c = 1.-exp(-c*1.35); o = vec4(pow(c, vec3(.4545)), a*uFeel.z); }`],
 
-  // Grains on the move: out of the hand, between the letters and the line, or blown away.
+  // Grains on the move: out of the hand (aC.z 0), between the letters and the line (1), or carried off by the broom (2).
   flight: [HEAD + `layout(location=0) in vec4 aA; layout(location=1) in vec4 aB; layout(location=2) in vec4 aC; uniform sampler2D uVoices; uniform float uPx; uniform int uOwn; out vec3 vPos; out float vId, vShow; flat out vec4 vVoice;
 void main(){ float t = (uT-aC.x)/aC.y, id = fract(aB.z*77.7); vId = aB.z; vVoice = texelFetch(uVoices, ivec2(int(aC.w+.5), 0), 0); if(t < 0. || t > 1. || uOwn >= 0 && (abs(aC.w-210.) < .5) != (uOwn > 0)){ gl_Position = vec4(9., 9., 9., 1.); gl_PointSize = 0.; return; }
-  float e = t*t*(3.-2.*t); vec2 a = aA.xy, b = aA.zw, d = b-a; float hop = aB.x; vec3 P = vec3(mix(a, b, aC.z > .5 ? e : 1.), 0.);
-  if(aC.z > .5){ vec2 turn = vec2(-d.y, d.x)*(id-.5)*1.5+vec2(hash(aB.z*911.)-.5, hash(aB.z*417.)-.5)*.16; P.xy += turn*sin(3.1416*t); P.z = hop*4.*t*(1.-t); } else { P.xy += (vec2(id, hash(aB.z*713.))-.5)*.10*(1.-t); P.z = hop*(1.-t*t); }
-  vShow = aC.z > .5 ? 1. : smoothstep(0., .25, t); vPos = P; gl_Position = project(P); gl_PointSize = max(1.6, aB.y*uPx/gl_Position.w); }`, HEAD + LIGHT + `
+  float off = step(1.5, aC.z), e = mix(t*t*(3.-2.*t), 1.-pow(1.-t, 2.6), off); vec2 a = aA.xy, b = aA.zw, d = b-a; float hop = aB.x; vec3 P = vec3(mix(a, b, aC.z > .5 ? e : 1.), 0.);
+  if(aC.z > .5){ vec2 turn = vec2(-d.y, d.x)*(id-.5)*mix(1.5, .3, off)+vec2(hash(aB.z*911.)-.5, hash(aB.z*417.)-.5)*.16; P.xy += turn*sin(3.1416*t); P.z = hop*4.*t*(1.-t); } else { P.xy += (vec2(id, hash(aB.z*713.))-.5)*.10*(1.-t); P.z = hop*(1.-t*t); }
+  vShow = aC.z > .5 ? 1.-off*smoothstep(.4, 1., t) : smoothstep(0., .25, t); vPos = P; gl_Position = project(P); gl_PointSize = max(1.6, aB.y*uPx/gl_Position.w); }`, HEAD + LIGHT + `
 in vec3 vPos; in float vId, vShow; flat in vec4 vVoice; out vec4 o; void main(){ vec2 q = gl_PointCoord*2.-1.; float r = dot(q, q); if(r > 1.) discard; vec3 N = normalize(vec3(q, 1.1-r)); vec3 rice = vec3(.93, .87, .76), tint = mix(vVoice.rgb*(.8+.4*fract(vId*37.)), rice, step(.9, fract(vId*91.)));
   o = finish(lit(tint, N, vPos, 1., .4)*min(1., vVoice.a), vShow*smoothstep(1., .72, r)); }`],
 
@@ -329,7 +329,7 @@ export function openPowder(canvas, { fine = true, glyphs = 2048, grain = .021 } 
         const px = W * l.sx / 2, grainPx = px * grain; gl.useProgram(q.p); const u = q.u, f1 = (n, a) => u[n] !== undefined && gl.uniform1f(u[n], a), f2 = (n, a, b) => u[n] !== undefined && gl.uniform2f(u[n], a, b), f3 = (n, v) => u[n] !== undefined && gl.uniform3f(u[n], v[0], v[1], v[2]), f4 = (n, a, b, c, d) => u[n] !== undefined && gl.uniform4f(u[n], a, b, c, d), i1 = (n, a) => u[n] !== undefined && gl.uniform1i(u[n], a);
         f4('uCam', c.x, c.y, l.D, 0); f4('uTurn', l.cr, l.sr, l.st, l.ct); f4('uLens', l.sx, l.sy, 0, 0); f2('uShift', l.px, l.py); f1('uT', time); f4('uSweep', ...(sweep || [1, 0, 0, 0]));
         i1('uN', shape?.n || 1); f3('uSun', look.sun); f3('uSunCol', look.sunCol); f3('uSky', look.sky); f3('uGlow', look.glow || [0, 0, 0]); f1('uReach', shape ? reach : 0); f3('uLamp', lamp); f3('uLampCol', look.lampCol); f3('uPool', look.pool); f1('uDapple', look.dapple || 0); f1('uGrainPx', grainPx); f1('uG', grain); f1('uVignette', look.vignette ?? .8); f2('uPix', 1 / W, 1 / H); f2('uFoot', ...(foot || [.1, 0]));
-        f3('uCast', [cx / cl, cy / cl, .62 * low]); f1('uDark', look.shadow ?? .8); f4('uDiya', tip[0], tip[1], diya ? diya.size * .42 : 1, lit); f3('uDiyaCol', look.diya || [5.2, 2.6, .95]); f4('uBird', ...(bird || [0, 0, 0, 0])); f1('uPx', px); f1('uSpan', c.span); return { f1, f2, f3, f4, i1 };
+        f3('uCast', [cx / cl, cy / cl, .62 * low]); f1('uDark', look.shadow ?? .8); f4('uDiya', tip[0], tip[1], diya ? diya.size * .42 : 1, lit); f3('uDiyaCol', look.diya || [5.2, 2.6, .95]); f1('uDiyaFar', diya?.far || 1); f4('uBird', ...(bird || [0, 0, 0, 0])); f1('uPx', px); f1('uSpan', c.span); return { f1, f2, f3, f4, i1 };
       };
       const beyond = ledge && Math.round(ledge.at + .6 / ledge.unit), within = on => { if (!ledge) return; gl.enable(gl.SCISSOR_TEST); const m = Math.round(3.2 / ledge.unit); ledge.way[1] ? (on ? gl.scissor(0, 0, W, Math.max(0, H - beyond + m)) : gl.scissor(0, H - beyond, W, beyond)) : (on ? gl.scissor(0, 0, Math.max(0, m - beyond), H) : gl.scissor(-beyond, 0, W, H)); };          // nothing is painted twice
       gl.bindVertexArray(empty); gl.disable(gl.BLEND); within(false);

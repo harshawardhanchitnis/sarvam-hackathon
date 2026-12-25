@@ -30,9 +30,14 @@ export function sparrow(u, { from = [-17, -9], to = [17, 5], seconds = 1.7 } = {
   if (u < 0 || u > seconds) return null; const k = u / seconds, dx = to[0] - from[0], dy = to[1] - from[1], sway = 1.1 * Math.sin(k * 5), glides = ease((k - .34) / .08) * (1 - ease((k - .60) / .08)), wing = (.62 + .38 * Math.cos(u * 2 * Math.PI * 9)) * (1 - glides) + .86 * glides;
   return [from[0] + dx * k - dy / 34 * sway, from[1] + dy * k + dx / 34 * sway, Math.atan2(dy, dx) + .16 * Math.cos(k * 5), Math.max(.18, wing)];
 }
+// A broom takes three strokes to cross the floor. `stroke`: how far across it is at part u of its time. `broomAt`: when it gets to each spot.
+export const stroke = u => u > 0 && u < 1 ? u - .042 * Math.sin(6 * Math.PI * u) : u;
+export function broomAt(shape, from, seconds, [a, b]) {
+  const half = shape.radius + 2.4; return (x, y) => { const p = (x * a + y * b + half) / (2 * half); let lo = p - .05, hi = p + .05; for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; stroke(m) < p ? lo = m : hi = m; } return from + (p > 0 && p < 1 ? lo : p) * seconds; };
+}
 export function openStage(canvas, { px, glyphs, grain, slots, small = false } = {}) {
   const paint = openPowder(canvas, { fine: !small, glyphs: glyphs || 2048, grain }); if (!paint) return null; const stage = makeStage(paint, { px: px || (small ? 54 : 80), slots });
-  stage.ground = new Promise(ok => { const i = new Image(); i.onload = () => { paint.setGround(i); ok(true); }; i.onerror = () => ok(false); i.src = new URL('ground.webp', import.meta.url).href; }); { const i = new Image(); i.onload = () => paint.setLamp(i); i.src = new URL('lamp.webp', import.meta.url).href; } return stage;
+  const load = (name, then) => new Promise(ok => { const i = new Image(); i.onload = () => { then(i); ok(true); }; i.onerror = () => ok(false); i.src = new URL(name, import.meta.url).href; }); stage.ground = load('ground.webp', i => paint.setGround(i)); stage.lamp = load('lamp.webp', i => paint.setLamp(i)); return stage;
 }
 export function makeStage(paint, { px, slots }) {
   const words = openWords(paint, null, { px, slots });
@@ -71,8 +76,6 @@ export function makeStage(paint, { px, slots }) {
       const half = shape.half + .35, span = Math.max(2 * half / (right - left), 2 * half / ((bottom - top) * paint.height / paint.width));
       return { x: 0, y: 0, span, tilt, roll: 0, px: left + right - 1, py: 1 - (top + bottom) };
     },
-    // Beside the figure, up and to the left, as near as the lamp can stand without touching the line.
-    beside(shape, { x = -1, y = -1, room = 1.5 } = {}) { const l = Math.hypot(x, y); for (let r = shape.radius * .5; ; r += .1) { const p = { x: x / l * r, y: y / l * r }; if (shape.nearest(p.x, p.y).away > room && Math.hypot(p.x, p.y) > shape.radius * .62) return p; } },
     // The flour jumps as something runs along the line: from `at`, starting at time `from`, once round in `seconds`.
     hop(at, from, seconds, { grains = 5000, high = .7, voice = null } = {}) {
       const { shape } = plan, put = new Float32Array(grains * 12); let seed = 41; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, start = Math.round(at / shape.step);
@@ -81,10 +84,10 @@ export function makeStage(paint, { px, slots }) {
     },
     // A broom crosses the floor from one side to the other. Gives the `sweep` for draw(), and sends the flour flying.
     broom(from, seconds = .9, { dir = [.94, .34], grains = 5200 } = {}) {
-      const { shape } = plan, half = shape.radius + 2.4, speed = 2 * half / seconds, put = []; let seed = 77; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, inkOf = i => paint.ink.subarray(i * 4, i * 4 + 4);
-      const full = closings(shape, paint.ink).filter(l => paint.filled(l.id) < from); for (let k = 0; k < grains; k++) { const l = full.length && k % 3 === 0 ? full[Math.floor(r() * full.length)] : null, i = Math.floor(r() * shape.n), ink = inkOf(i); if (!l && ink[0] > from) continue; const w = l ? Math.sqrt(l.area) * .42 : ink[1], x = (l ? l.x : shape.points[i * 4]) + (r() - .5) * 2 * w, y = (l ? l.y : shape.points[i * 4 + 1]) + (r() - .5) * 2 * w, at = from + (x * dir[0] + y * dir[1] + half) / speed + (r() - .3) * .10, far = 1.2 + r() ** 2 * 6; put.push(x, y, x + dir[0] * far + (r() - .5) * 1.5, y + dir[1] * far + (r() - .5) * 1.5, .10 + r() * .55, .012 + .022 * r() ** 2, r(), 0, at, .45 + r() * .5, 1, l ? DYE + l.dye : FLOUR); }
+      const { shape } = plan, half = shape.radius + 2.4, reaches = broomAt(shape, from, seconds, dir), put = []; let seed = 77; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, inkOf = i => paint.ink.subarray(i * 4, i * 4 + 4);
+      const full = closings(shape, paint.ink).filter(l => paint.filled(l.id) < from); for (let k = 0; k < grains; k++) { const l = full.length && k % 3 === 0 ? full[Math.floor(r() * full.length)] : null, i = Math.floor(r() * shape.n), ink = inkOf(i); if (!l && ink[0] > from) continue; const w = l ? Math.sqrt(l.area) * .42 : ink[1], x = (l ? l.x : shape.points[i * 4]) + (r() - .5) * 2 * w, y = (l ? l.y : shape.points[i * 4 + 1]) + (r() - .5) * 2 * w, at = reaches(x, y) + (r() - .3) * .10, far = 1.6 + r() ** 1.8 * 10; put.push(x, y, x + dir[0] * far + (r() - .5) * 1.5, y + dir[1] * far + (r() - .5) * 1.5, .10 + r() * .55, .012 + .022 * r() ** 2, r(), 0, at, .30 + r() * .5, 2, l ? DYE + l.dye : FLOUR); }
       words.loose(new Float32Array(put));
-      return t => t < from ? null : [dir[0], dir[1], -half - .8 + clamp((t - from) / seconds, 0, 1.2) * (2 * half + 1.6), 1.1];
+      return t => t < from ? null : [dir[0], dir[1], -half - .8 + clamp(stroke((t - from) / seconds), 0, 1.2) * (2 * half + 1.6), 1.1];
     },
     draw(t, { cam, dawn = 0, look = null, lampAt = null, pulse = null, chalk, ledge = null, diya = null, own = null, bird = null, sweep = null, motes = 70, live = null, stream = true, bowls = [], foot = null, into = null } = {}) {
       if (t < last - .001) for (const w of queue) w.put = false; last = t;

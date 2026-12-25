@@ -10,7 +10,7 @@
 // `at` is the middle of a word as a part of the stretch, 0 to 1. `roll` is how far to turn the camera to level the words;
 // it stays 0 for a voice marked `level`, when the camera won't turn for it.
 const TURN = .62;                                                      // the most the camera may turn, in radians
-export function arrange(shape, wants, { starts = 120, beam = 26, near = null } = {}) {
+export function arrange(shape, wants, { starts = 120, beam = 26, near = null, many = 1 } = {}) {          // many: gives that many good arrangements, the best first
   const { n, step, points, length: all } = shape, wrap = d => ((d % all) + all) % all, index = d => Math.floor(wrap(d) / step) % n * 4;
   // How badly these words would read here. Best is a hand that goes the way the script is read; then one that comes down, so that
   // the words stand one below the other; then one that climbs. Worst is one that goes backwards.
@@ -22,7 +22,7 @@ export function arrange(shape, wants, { starts = 120, beam = 26, near = null } =
     return [cost, roll];
   }
   for (const w of wants) w.total = w.words.reduce((s, x) => s + x.wide, 0) || 1;
-  let best = null;
+  const good = [];
   for (let k = 0; k < starts; k++) {
     const s0 = k * all / starts; let states = [{ a: s0, b: s0, at: near ?? s0, cost: 0, pick: null, was: null }];
     for (const want of wants) {
@@ -33,9 +33,10 @@ export function arrange(shape, wants, { starts = 120, beam = 26, near = null } =
       }
       next.sort((x, y) => x.cost - y.cost); states = next.slice(0, beam);
     }
-    if (!best || states[0].cost < best.cost) best = states[0];
+    good.push(...states.slice(0, many > 1 ? 3 : 1));
   }
-  const out = []; for (let s = best; s?.pick; s = s.was) out.push({ ...s.pick, from: wrap(s.pick.from) }); return Object.assign(out.reverse(), { a: best.a, b: best.b, cost: best.cost });
+  const trace = best => { const out = []; for (let s = best; s?.pick; s = s.was) out.push({ ...s.pick, from: wrap(s.pick.from) }); return Object.assign(out.reverse(), { a: best.a, b: best.b, cost: best.cost }); }; good.sort((x, y) => x.cost - y.cost);
+  return many > 1 ? good.slice(0, many).map(trace) : trace(good[0]);
 }
 // The better end for one more voice, when nobody knows yet what will be said.
 export function nextEnd(shape, a, b, length = 8) {

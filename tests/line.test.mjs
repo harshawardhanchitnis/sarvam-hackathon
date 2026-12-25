@@ -5,7 +5,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 process.env.DATA_DIR = await mkdtemp(path.join(tmpdir(), 'line-')); process.env.SARVAM_MOCK = '1'; process.env.LINE_ANSWER = 'a paper boat'; process.env.LINE_OWNER_PASSWORD = 'correct horse battery';
-const { makeShape, SIZES } = await import('../public/line/shape.js'), { follow, makePlan, needs } = await import('../public/line/plan.js'), { hang, lap, spread } = await import('../public/line/hang.js'), { practice } = await import('../public/line/practice.js');
+const { makeShape, SIZES } = await import('../public/line/shape.js'), { follow, makePlan, needs } = await import('../public/line/plan.js'), { hang, lap, over, spread } = await import('../public/line/hang.js'), { practice } = await import('../public/line/practice.js');
 const guess = await import('../api/line-guess.js'), speak = await import('../api/line-say.js'), voices = await import('../api/line-voices.js'), owner = await import('../api/line-owner.js');
 const { wav, fakeSpeech } = await import('../api/_sample.js'), book = await import('../tools/line/book.mjs');
 const measure = t => [...t].length * .5, at = (p, init) => new Request('http://x/api/' + p, init);
@@ -58,12 +58,12 @@ test('every word can hang at once, each on its own stretch, and hardly any on an
 test('most words of a guess follow one another to the right or downwards, as people read', () => {
   for (const n of [12, 24, 36]) { const s = makeShape(n), p = makePlan(s, practice(n), { measure: real, close: true }); let good = 0, all = 0; for (const q of p.parts) q.words.forEach((w, i) => { if (!i) return; const a = q.words[i - 1]; all++; if (w.x - a.x > .3 || w.y - a.y > .4) good++; }); assert.ok(good / all > .7, `${n} voices: ${Math.round(100 * good / all)}%`); }
 });
-test('every word can be read: nearly level, long enough, and never across somebody else’s', () => {
+test('every word can be read: nearly level, long enough, and never across somebody else’s or the lamp', () => {
   for (const n of [5, 12, 24, 40]) for (const close of [true, false]) {
     const s = makeShape(n), p = makePlan(s, practice(n), { measure: real, close, gap: .32, hold: 1.5 }), waits = [];
     p.parts.forEach((q, j) => { const right = [Math.cos(q.roll), Math.sin(q.roll)]; q.words.forEach((w, i) => {
       let x = 0, y = 0; for (let k = 0; k <= 12; k++) { const a = s.at(w.d + w.way * (k / 12 - .5) * w.wide); x += a.tx * w.way; y += a.ty * w.way; } const [a, b] = w.leaf ? w.leaf.right : [x / Math.hypot(x, y), y / Math.hypot(x, y)];
-      assert.ok(a * right[0] + b * right[1] > Math.cos(40 / 57.3), `${w.text}: turned by ${Math.round(57.3 * Math.acos(a * right[0] + b * right[1]))} degrees`); assert.ok(w.go - w.come >= 1.5 - 1e-6, w.text + ' is gone too soon'); waits.push(w.come - q.start - q.voice.words[i].start);
+      assert.ok(a * right[0] + b * right[1] > Math.cos(40 / 57.3), `${w.text}: turned by ${Math.round(57.3 * Math.acos(a * right[0] + b * right[1]))} degrees`); assert.ok(w.go - w.come >= 1.5 - 1e-6, w.text + ' is gone too soon'); for (const [x, y, r] of s.lamp.spots) assert.ok(over(w, x, y, r) < .1, `${n} voices: ${w.text} hangs across the lamp`); waits.push(w.come - q.start - q.voice.words[i].start);
       for (const o of p.parts.slice(0, j)) for (const v of o.words) if (v.go + .5 > w.come) assert.ok(lap(v, w) <= .1, `${n} voices: ${v.text} and ${w.text} lie on one another`); }); });
     assert.ok(waits.filter(t => t > .6).length <= Math.max(2, waits.length * .05), 'hardly any word waits for another to go'); assert.ok(Math.max(...waits) < 1.6);
   }
