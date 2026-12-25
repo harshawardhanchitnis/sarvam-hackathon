@@ -34,7 +34,9 @@ export const LOUD = {
   haha: 0.3,
   hohoMade: 0.56, // when there is no recording of it
   stamp: 0.5,
-  press: 0.7,
+  press: 0.95,
+  chunk: 0.42, // one stroke of it
+  cut: 0.46, // and the knife that sets the sheet free
   clatter: 0.3, // the headline's lead letters coming down
   tok: 0.26, // one of the club lands on the page
   shutter: 0.4, // the group picture
@@ -98,6 +100,29 @@ export function openSound({ off = false } = {}) {
       return y;
     };
   };
+  // One layer of a sound, exactly as loud as it is asked to be at its loudest. And something heavy that lands: a note that falls and dies away
+  const layer = (x, r, peak, fn) => {
+      const y = new Float32Array(x.length);
+      let top = 1e-9;
+      for (let i = 0; i < y.length; i++) top = Math.max(top, Math.abs((y[i] = fn(i / r))));
+      for (let i = 0; i < y.length; i++) x[i] += (y[i] * peak) / top;
+    },
+    thump = (r, low, more, falls, dies) => {
+      let p = 0;
+      return t => {
+        p += (2 * Math.PI * (low + more * Math.exp(-t * falls))) / r;
+        return Math.sin(p) * Math.exp(-t * dies);
+      };
+    };
+  // The end of a sound that goes round is folded into its beginning, so that nobody hears the seam
+  const LAP = 0.08,
+    seamless = (x, n) => {
+      const from = x.length - n;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * (Math.PI / 2);
+        x[i] = x[i] * Math.sin(a) + x[from + i] * Math.cos(a);
+      }
+    };
   const MAKE = {
     rustle: () =>
       render(0.55, (x, r) => {
@@ -150,14 +175,56 @@ export function openSound({ off = false } = {}) {
         }
       }),
     press: () =>
-      render(1, (x, r) => {
-        const f = tuned(r, 760, 500),
-          g = tuned(r, 190, 120);
-        for (let i = 0; i < x.length; i++) {
-          const t = i / r,
-            hit = Math.exp(-((t * 4) % 1) * 16) * (Math.floor(t * 4) % 2 ? 0.55 : 1);
-          x[i] = (f(noise()) * hit * 0.8 + g(noise()) * 0.3) * 0.55;
+      render(1.6, (x, r) => {
+        // the machine under the strokes: a motor, the teeth of its gears, and paper running through
+        const motor = tuned(r, 92, 60),
+          gear = tuned(r, 1280, 360),
+          sheet = tuned(r, 4100, 3000);
+        let e = 0,
+          tooth = -1;
+        layer(x, r, 0.34, () => motor(noise()));
+        layer(x, r, 0.4, t => {
+          if (Math.floor(t * 25) !== tooth) {
+            tooth = Math.floor(t * 25);
+            e = (tooth % 5 ? 0.55 : 1) * (0.75 + 0.25 * Math.random());
+          }
+          e *= 1 - 190 / r;
+          return gear(noise() * e);
+        });
+        layer(x, r, 0.11, () => sheet(noise()));
+        seamless(x, Math.round(r * LAP));
+      }),
+    chunk: () =>
+      render(0.44, (x, r) => {
+        // the type meets the paper, the iron answers, and a ratchet takes the next tooth
+        const ratchet = tuned(r, 2350, 260),
+          sheet = tuned(r, 3700, 2600);
+        layer(x, r, 0.7, thump(r, 47, 88, 44, 17));
+        for (const [hz, width, loud] of [
+          [213, 22, 0.3],
+          [439, 28, 0.26],
+          [977, 40, 0.2],
+          [1690, 55, 0.13],
+        ]) {
+          const iron = tuned(r, hz, width);
+          layer(x, r, loud, t => iron(noise() * Math.exp(-t * 480)));
         }
+        layer(x, r, 0.13, t => sheet(noise()) * Math.min(1, t * 60) * Math.exp(-t * 13));
+        layer(x, r, 0.2, t => ratchet(t > 0.2 ? noise() * Math.exp(-(t - 0.2) * 420) : 0));
+      }),
+    cut: () =>
+      render(0.5, (x, r) => {
+        // a long blade comes down through the sheet and meets the wood
+        const AT = 0.085,
+          thin = tuned(r, 5300, 2600),
+          mid = tuned(r, 2200, 900),
+          wood = tuned(r, 236, 80),
+          drop = thump(r, 52, 120, 52, 22),
+          blade = t => (t < AT ? (t / AT) ** 2 : Math.exp(-(t - AT) * 75));
+        layer(x, r, 0.34, t => thin(noise() * blade(t)));
+        layer(x, r, 0.3, t => mid(noise() * blade(t)));
+        layer(x, r, 0.75, t => (t > AT ? drop(t - AT) : 0));
+        layer(x, r, 0.4, t => wood(t > AT ? noise() * Math.exp(-(t - AT) * 300) : 0));
       }),
     clatter: () =>
       render(1.9, (x, r) => {
@@ -402,6 +469,7 @@ export function openSound({ off = false } = {}) {
           g = ctx.createGain();
         s.buffer = get('press');
         s.loop = true;
+        s.loopEnd = s.buffer.duration - LAP;
         g.gain.value = 0;
         s.connect(g).connect(out);
         s.start();

@@ -19,6 +19,13 @@ float wet(vec2 p){
   float n=(n2(p*.045)+.5*n2(p*.11)+.25*n2(p*.31)-.87)*min(uWet*.35,70.);
   return smoothstep(-1.5,2.5,uWet-d-n);
 }
+uniform vec2 uNip;
+vec3 fresh(vec3 c,vec2 p){                                           // ink just off the rollers is still wet, and shines where the sheet comes up round the cylinder. uNip: the line that is leaving them, and how much
+  float up=uNip.x-p.y; if(uNip.y<=0.||up>190.) return c;
+  float ink=1.-smoothstep(.12,.40,c.g), n=n2(p*vec2(.021,.05)), m=n2(p*1.7);
+  float bright=.62*exp(-pow((up-34.-26.*n)/13.,2.))+.17*exp(-pow((up-88.-30.*n)/20.,2.))+.11*smoothstep(190.,10.,up);
+  return (c+ink*bright*(.62+.5*m)*vec3(.90,.95,1.))*mix(1.,mix(.66,1.,smoothstep(-4.,30.,up)),uNip.y);
+}
 uniform sampler2D uLight;
 float morning(vec2 p){ return uSunny<=0.?1.:mix(1.,texture(uLight,(p-vec2(${LAMP.x}.,${LAMP.y}.))/vec2(${LAMP.w}.,${LAMP.h}.)).r*1.25,uSunny); }      // painted small, once for everything it falls on: see light
 float gently(float light,float k){ return light>1.?light:mix(light,1.-(1.-light)*.46,k); }           // bright paper throws softer shadows
@@ -167,7 +174,7 @@ in vec2 p; in vec3 n; out vec4 o; uniform sampler2D uGrey,uTint,uFibre; uniform 
 void main(){
   float zig=abs(fract(p.x/4.4)-.5)*3.6; if(p.y<zig||p.y>uPage.y-zig) discard;
   vec2 t=p/uPage; float k=wet(p), e=k*(1.-k)*4., f=texture(uFibre,p/150.).r+texture(uFibre,p.yx/331.+.37).r-1.; vec3 g=vec3(0), c=g;      // f: fibres, and thin places
-  if(k<1.) g=mix(vec3(.866,.847,.8),texture(uGrey,t,-.6).rgb,smoothstep(uInk+3.,uInk-3.,p.y))*(1.+.17*f)*morning(p);
+  if(k<1.) g=fresh(mix(vec3(.866,.847,.8),texture(uGrey,t,-.6).rgb,smoothstep(uInk+3.,uInk-3.,p.y))*(1.+.17*f)*morning(p),p);
   if(k>0.){ c=texture(uTint,t,-.6).rgb*(1.+.07*f); c=mix(mix(c,vec3(1.,.965,.88),.42),c,smoothstep(.16,.30,paperGrain(p))); }                                          // solid ink never covers old paper completely
   o=vec4(mix(g,c,k)*(1.-.35*e)*gently(lit(n),k),1);
 }`,
@@ -213,7 +220,7 @@ void main(){
   vec2 t=(p-uBox.xy)/uBox.zw; float grain=paperGrain(p); vec3 g=k<1.?inBlack(uPic,t,grain)*morning(p):vec3(0), c=k>0.?inColour(uPic,t,1./uBox.zw,grain):g;
   vec2 b=min(p-uBox.xy,uBox.xy+uBox.zw-p); float rim=1.-smoothstep(.9,1.5,min(b.x,b.y)); g=mix(g,vec3(.11,.1,.09),rim); c=mix(c,uFrame,rim);
   if(pr<1.&&k<1.) g=mix(vec3(.866,.847,.8)*morning(p),g,pr);
-  o=vec4(mix(g,c,k)*gently(lit(n),k),1);
+  o=vec4(mix(fresh(g,p),c,k)*gently(lit(n),k),1);
 }`,
 ];
 

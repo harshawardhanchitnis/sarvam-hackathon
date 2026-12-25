@@ -30,7 +30,8 @@ import { LOUD } from './sound.js';
 import { nearest } from './news.js';
 
 const PRESS = 5000,
-  LATE = 11500; // the press always runs five seconds; after LATE a ready-made paper is read instead
+  LATE = 11500, // the press always runs five seconds; after LATE a ready-made paper is read instead
+  LAST = 900; // its last two strokes, the knife, and a breath
 export const EXAMPLES = ['Salt went into the tea', 'The keys were in the fridge', 'Ten minutes in the lift, and nobody had pressed the button'];
 let spare = null,
   hint = 'hi',
@@ -119,8 +120,17 @@ export async function talk() {
   }
   print({ wav: clip.wav, lang: hint });
 }
+let struck = 0;
 export function hear(dt) {
-  // once a frame while somebody is talking
+  // once a frame. Every stroke of the press is heard
+  if (paper.S.strokes !== struck) {
+    struck = paper.S.strokes;
+    if (struck && now.scene !== 'sorry') {
+      now.sound?.hum('chunk', { rate: struck % 2 ? 1 : 0.93 });
+      navigator.vibrate?.(7);
+    }
+  }
+  // and while somebody is talking, the rollers turn with them
   const h = hearing;
   if (!h?.mic) return;
   const loud = h.mic.level();
@@ -316,7 +326,7 @@ export async function print(story) {
   show('press');
   paper.listen(false);
   now.sound.press(1);
-  paper.glide('feed', 1, 4.3, u => (u < 0.5 ? 2 * u * u : 1 - (2 - 2 * u) ** 2 / 2));
+  paper.roll(1, 3.9, 9, 0.13);
   paper.look(0.3, 0.8);
   try {
     const heard = await within(job.get('heard'), left(LATE));
@@ -352,8 +362,14 @@ export async function print(story) {
     paper.slip();
     $('pressSay').textContent = 'Front page.';
     if (!(await within(job.get('lead'), left(LATE)))) return late(told(), job.why);
-    await rest(Math.max(900, left(PRESS)));
+    await rest(Math.max(0, left(PRESS) - LAST));
+    paper.roll(1, 0.46, 2);
+    await rest(LAST * 0.58);
     now.sound.press(0);
+    now.sound.hum('cut');
+    navigator.vibrate?.(30);
+    paper.cut();
+    await rest(LAST * 0.42);
     round(job.news, job).then(ended).catch(oops);
   } catch (e) {
     if (!(e instanceof Over)) oops(e);
@@ -376,10 +392,15 @@ async function late({ text, lang }, why) {
   await paper.set(news, news.lang, { keep: true });
   paper.S.seen = 0;
   paper.glide('seen', 1, 0.7);
-  paper.glide('feed', 1, 1.2);
+  paper.roll(1, 1.2, 3);
   paper.drop('headline');
-  await quiet(rest(why === 'full' ? 3400 : 1900)); // long enough to read why
+  await quiet(rest(1300));
   now.sound.press(0);
+  if (now.scene === 'press') {
+    now.sound.hum('cut');
+    paper.cut();
+  }
+  await quiet(rest(why === 'full' ? 2100 : 600)); // long enough to read why
   if (now.scene === 'press') round(news).then(ended).catch(oops);
 }
 

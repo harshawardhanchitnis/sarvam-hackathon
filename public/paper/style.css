@@ -731,6 +731,9 @@ body.bright .pick select {
     min-height: 330px;
     align-content: end;
   }
+  main > #end .big {
+    font-size: clamp(42px, 3.9vw, 150px);
+  }
   #press .quote {
     font-size: clamp(26px, 2.5vw, 42px);
   }
@@ -830,6 +833,15 @@ body.bright .pick select {
     font-size: clamp(14px, 0.92vw, 19px);
     max-width: 34vw;
   }
+  .imprint {
+    font-size: clamp(14px, 0.86vw, 19px);
+  }
+  #tomorrow {
+    font-size: clamp(15px, 0.98vw, 22px);
+  }
+  #tomorrow span {
+    font-size: 1.17em;
+  }
 }
 @media (orientation: landscape) and (max-height: 640px) {
   :root {
@@ -865,6 +877,7 @@ body.bright .pick select {
     width: 46vw;
   }
   main > section .big,
+  main > #end .big,
   main > section:is(#tell, #ask, #sorry) .big {
     font-size: clamp(26px, 8.4vh, 44px);
   }

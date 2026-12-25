@@ -122,6 +122,8 @@ export function Paper(canvas, { calm = false } = {}) {
   const START = {
     press: 0,
     feed: 0,
+    strokes: 0, // how often the press has pulled, and when it did last
+    struck: -9,
     seen: 1,
     served: 0,
     away: 0,
@@ -188,7 +190,30 @@ export function Paper(canvas, { calm = false } = {}) {
       moving.delete(key);
     } else moving.set(key, { from: S[key], to, at: S.t, secs, shape });
   };
+  // The press takes a sheet in strokes: a pull, a knock and a short rest. It gets going, runs, and then only inches forward for as long
+  // as the writing takes. fed: how far it is after so many seconds, 0 to 1, and which stroke that is
+  let rolling = null;
+  const pull = u => smooth(clamp(u / 0.72)),
+    fed = (secs, { run, strokes, rest }) => {
+      const u = Math.min(1, secs / run),
+        k = u < 1 ? strokes * mix(u, smooth(u), 0.5) : strokes + (secs - run) / 0.85,
+        i = Math.floor(k);
+      if (i < strokes) return [((i + pull(k - i)) / strokes) * (1 - rest), i + 1];
+      const left = rest * 0.8 ** (i - strokes);
+      return rest ? [1 - left + left * 0.2 * pull(k - i), i + 1] : [1, strokes];
+    };
+  const roll = () => {
+    const [way, n] = fed(S.t - rolling.at, rolling);
+    S.feed = mix(rolling.from, rolling.to, way);
+    if (n === rolling.n) return;
+    rolling.n = n;
+    S.strokes++;
+    S.struck = S.t;
+    S.wave = 0.13;
+    glide('wave', 0, 0.42, out);
+  };
   const run = () => {
+    if (rolling) roll();
     for (const [key, m] of moving) {
       const u = clamp((S.t - m.at) / m.secs);
       S[key] = mix(m.from, m.to, m.shape(u));
@@ -510,6 +535,7 @@ export function Paper(canvas, { calm = false } = {}) {
     for (const k in START) if (!['x', 'y', 's', 'rx', 'ry', 'rz', 'shot', 't', 'served', 'away'].includes(k)) S[k] = START[k];
     for (const k of ['fold', 'leak', 'soft', 'push', 'clock', 'lift', 'wave', 'hidden', 'toss', 'card', 'hark', 'press', 'feed', 'seen'])
       moving.delete(k);
+    rolling = null;
     S.sweep = false;
     S.high = false;
     S.rings = [];
@@ -956,8 +982,8 @@ export function Paper(canvas, { calm = false } = {}) {
       lying = null;
       return null;
     }
-    const tall = Math.min(aside.h * 0.94, aside.w * 0.9, 560),
-      to = [aside.x + Math.min(aside.w * 0.5, tall * 0.62), aside.y + aside.h * 0.5, tall];
+    const tall = Math.min(aside.h * 0.88, aside.w * 0.9, 560),
+      to = [aside.x + Math.min(aside.w * 0.5, tall * 0.62), aside.y + aside.h * 0.47, tall];
     lying ||= { now: [...to], at: S.t };
     lying.now = lying.now.map((v, i) => v + (to[i] - v) * (1 - Math.exp(-dt * 6)));
     return lying;
@@ -1236,6 +1262,7 @@ export function Paper(canvas, { calm = false } = {}) {
         gl.uniform2fv(u.uHa, rings);
       }
       if (u.uInk) gl.uniform1f(u.uInk, S.ink);
+      if (u.uNip) gl.uniform2f(u.uNip, S.feed * PAGE.h, S.press);
       return u;
     };
     const mesh1 = (m, n) => {
@@ -1267,7 +1294,12 @@ export function Paper(canvas, { calm = false } = {}) {
     const at = turned([MOUTH.x - PAGE.w / 2, PAGE.h / 2 - MOUTH.y, 0], ...rot),
       wood = turned([MOUTH.x - PAGE.w / 2, PAGE.h / 2 - MOUTH.y, 0], floor.rx, floor.ry, floor.rz),
       shock = t - S.thump,
-      jolted = shock < 0.4 ? Math.exp(-shock * 11) * Math.sin(shock * 62) * 3.2 * D * live : 0;
+      hummed = S.shot === 'press' ? t - S.struck : 9,
+      jolted =
+        ((shock < 0.4 ? Math.exp(-shock * 11) * Math.sin(shock * 62) * 3.2 : 0) +
+          (hummed < 0.3 ? Math.exp(-hummed * 17) * Math.sin(hummed * 88) * 1.5 : 0)) *
+        D *
+        live;
     gl.uniform2f(u.uRes, W, H);
     gl.uniform2f(u.uAt, px + at[0] * scale, H - py - at[1] * scale);
     gl.uniform1f(u.uS, scale);
@@ -1736,7 +1768,10 @@ export function Paper(canvas, { calm = false } = {}) {
     size,
     reset,
     aim,
-    glide,
+    glide(key, ...how) {
+      if (key === 'feed') rolling = null;
+      glide(key, ...how);
+    },
     burst,
     laugh,
     ring,
@@ -1831,6 +1866,19 @@ export function Paper(canvas, { calm = false } = {}) {
     },
     hold(v) {
       S.want = v;
+    },
+    // the press pulls the sheet as far as `to` in so many seconds and strokes. rest: what it only inches through while he is still writing
+    roll(to, secs, strokes, rest = 0) {
+      moving.delete('feed');
+      rolling = { from: S.feed, to, at: S.t, run: secs, strokes, rest, n: 0 };
+    },
+    // and the knife cuts it free
+    cut() {
+      S.knock = S.thump = S.t;
+      S.power = 0.32;
+      S.wave = 0.6;
+      glide('wave', 0, 0.9, out);
+      ring(0.3);
     },
     slip(k = 1) {
       S.kick = S.t;
