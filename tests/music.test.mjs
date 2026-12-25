@@ -22,8 +22,13 @@ test('it hears how high a voice is, and hears nothing in silence', () => {
 });
 test('a voice that rises makes a tune that rises, always inside the raga, and it ends on a note of rest', () => {
   const tones = [130, 146, 165, 0, 196], words = tones.map((_, i) => ({ start: i * 0.5, end: i * 0.5 + 0.4 }));
-  for (let turn = 0; turn < 9; turn++) { const m = melody(sound(voice(tones)), words, turn); assert.equal(m.length, 5); assert.ok(m[2].step > m[0].step); assert.ok([0, 2, 3].includes(((m.at(-1).step % 5) + 5) % 5)); for (const n of m) { const semis = Math.round(12 * Math.log2(pitch(n.step) / SA)); assert.ok(RAGA.includes(((semis % 12) + 12) % 12)); } }
+  for (let turn = 0; turn < 9; turn++) { const m = melody(sound(voice(tones)), words, turn); assert.deepEqual(m.map(n => n.word), [0, 1, 2, 3, 4]); assert.ok(m[2].step > m[1].step && m[1].step > m[0].step && m[4].step > m[2].step); assert.ok([0, 2, 3].includes(((m.at(-1).step % 5) + 5) % 5)); for (const n of m) { const semis = Math.round(12 * Math.log2(pitch(n.step) / SA)); assert.ok(RAGA.includes(((semis % 12) + 12) % 12)); } }
   assert.equal(melody(sound(new Float32Array(R)), [{ start: 0, end: 0.4 }]).length, 1);          // a whisper still gets a note
+});
+test('a calm voice and an excited one both make a tune worth hearing, and a long word gets more than one note', () => {
+  const span = m => Math.max(...m.map(n => n.step)) - Math.min(...m.map(n => n.step)), words = [0, 1, 2, 3].map(i => ({ start: i * 0.5, end: i * 0.5 + 0.4 }));
+  const calm = melody(sound(voice([118, 124, 115, 121])), words), wild = melody(sound(voice([130, 200, 105, 165])), words); assert.ok(span(calm) >= 2 && span(calm) <= 6, `calm ${span(calm)}`); assert.ok(span(wild) >= 4 && span(wild) <= 9, `wild ${span(wild)}`);
+  const long = melody(sound(voice([140, 170])), [{ start: 0, end: 1 }]); assert.equal(long.length, 2); assert.ok(long.every(n => n.word === 0) && long[1].at > 0.4 && long[1].step > long[0].step);
 });
 test('every sound the players ask for is there', () => {
   for (const n of ['burst', 'vamp', 'minute', 'minute-more', 'finale', 'tick', 'tock', 'swell', 'slip1', 'slip2', 'slip3', 'slip4', 'quiet']) assert.ok(existsSync(new URL(`../public/paper/music/${n}.mp3`, import.meta.url)), n);

@@ -5,7 +5,7 @@
 //   door.dawn(true)                          // the morning: a drone, sparrows, a temple bell far away. false: it fades
 //   door.pour(level)                         // flour running from a hand, 0 to 1. Call it every frame, 0 when nothing is poured
 //   door.land(pan)  door.broom()  door.bowl(true | false)  door.bell()
-//   door.sing(melody(buffer, words, i), when)     // plucked strings under a voice: a deep note, then one note a word, following its melody
+//   door.sing(melody(buffer, words, i), when)     // plucked strings under a voice: a deep note, then a tune that follows the voice
 //   door.join()                              // the line closes: the string climbs home and the bell rings
 //   door.still(true)                         // absolute silence, at once. Use it before the visitor's microphone opens, or it records us
 //   door.levels.sing = 0.8                   // every loudness is in LEVELS, below
@@ -28,18 +28,24 @@ export function voiced(x, rate, from, to) {
     const c = new Float32Array(hi + 1); let top = 0; for (let l = lo; l <= hi; l++) { let a = 0, e = 0; for (let i = 0; i < n; i++) { a += s[i] * s[i + l]; e += s[i + l] * s[i + l]; } c[l] = a / Math.sqrt(e0 * e + 1e-12); top = Math.max(top, c[l]); }
     if (top < 0.55) continue; for (let l = lo + 1; l < hi; l++) if (c[l] > top * 0.88 && c[l] >= c[l - 1] && c[l] >= c[l + 1]) { got.push(r / l); break; }          // the first good peak, or it hears an octave too low
   }
-  return got.length > 1 ? middle(got) : null;
+  const m = got.length > 1 ? middle(got) : 0; return m && got.filter(f => Math.abs(12 * Math.log2(f / m)) < 2).length >= got.length * 0.5 ? m : null;          // no clear tone, no guess
 }
-// One note for every word. The voice decides where the tune goes up and down; the raga decides which notes there are.
+// The tune under a voice: one note for a short word, up to three for a long one. The voice decides where it goes up and down, and how far
+// compared with its own calmest and most excited moments; the raga decides which notes there are. Gives [{ word, at, step, loud }].
 // turn: which voice this is, so that the song climbs from guess to guess and always comes to rest on a note that can end a line.
-const CLIMB = [0, 1, 2, 2, 3, 4, 5, 3], REST = [0, 2, 3];
+const CLIMB = [0, 1, 2, 2, 3, 4, 5, 3], REST = [0, 2, 3], REACH = 3.4, PART = 0.62;
+const rests = step => REST.includes(((step % 5) + 5) % 5);
 export function melody(buf, words, turn = 0) {
-  const x = buf.getChannelData(0), tones = words.map(w => voiced(x, buf.sampleRate, w.start, w.end)), known = tones.filter(Boolean); const home = CLIMB[turn % CLIMB.length], own = known.length ? middle(known) : 0; let last = home;
-  return words.map((w, i) => {
-    let step = tones[i] ? home + Math.max(-4, Math.min(4, Math.round((12 * Math.log2(tones[i] / own)) / 1.9))) : last; step = Math.max(-3, Math.min(9, Math.max(last - 3, Math.min(last + 3, step))));
-    if (i === words.length - 1) for (const d of [0, 1, -1, 2, -2]) if (REST.includes((((step + d) % 5) + 5) % 5)) { step += d; break; }
-    last = step; return { at: w.start, step, loud: i ? 0.8 : 1 };
+  const x = buf.getChannelData(0), bits = words.flatMap((w, word) => { const n = Math.max(1, Math.min(3, Math.round((w.end - w.start) / PART))), d = (w.end - w.start) / n; return Array.from({ length: n }, (_, k) => ({ word, at: w.start + k * d, loud: k ? 0.6 : word ? 0.85 : 1, hz: voiced(x, buf.sampleRate, w.start + k * d, w.start + (k + 1) * d) })); }).filter((b, i, all) => b.hz || !i || all[i - 1].word !== b.word);
+  const known = bits.filter(b => b.hz).map(b => b.hz), own = known.length ? middle(known) : 0, home = CLIMB[turn % CLIMB.length]; for (const b of bits) { while (b.hz > own * 1.68) b.hz /= 2; while (b.hz && b.hz < own / 1.68) b.hz *= 2; b.up = b.hz ? 12 * Math.log2(b.hz / own) : null; }          // nobody jumps that far in one breath: it was heard an octave off
+  const far = Math.max(0, ...bits.map(b => Math.abs(b.up ?? 0))), stretch = Math.max(0.5, Math.min(1.7, REACH / Math.max(far, 0.1))); let last = home, was = 0;
+  bits.forEach((b, i) => {
+    let step = b.up == null ? last : home + Math.round(b.up * stretch); if (i && step === last && b.up != null && Math.abs(b.up - was) > 0.3) step += Math.sign(b.up - was);          // it moved, so the tune moves
+    if (i) step = Math.max(last - 4, Math.min(last + 4, step)); step = Math.max(-3, Math.min(9, step));
+    if (i === bits.length - 1 && !rests(step)) { const way = b.up != null && b.up < was ? -1 : 1; for (const d of [way, -way, 2 * way, -2 * way]) if (rests(step + d) && step + d >= -3 && step + d <= 9) { step += d; break; } }
+    b.step = last = step; if (b.up != null) was = b.up;
   });
+  return bits.map(({ word, at, step, loud }) => ({ word, at, step, loud }));
 }
 
 export function openDoorstep(ctx, out, base = new URL('../line/sound/', import.meta.url).href) {
