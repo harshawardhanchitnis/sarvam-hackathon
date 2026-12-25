@@ -731,6 +731,22 @@ body.bright .pick select {
     min-height: 330px;
     align-content: end;
   }
+  #press .quote {
+    font-size: clamp(26px, 2.5vw, 42px);
+  }
+  .desks {
+    gap: 14px;
+  }
+  .desks li {
+    max-width: 170px;
+    padding: 13px 10px 9px;
+    border-width: 3px;
+    font-size: 16px;
+  }
+  .desks b {
+    margin-top: 5px;
+    font-size: 27px;
+  }
   main > section {
     right: auto;
     width: min(43vw, 600px);

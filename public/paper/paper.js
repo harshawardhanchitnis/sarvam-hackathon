@@ -92,6 +92,7 @@ export function Paper(canvas, { calm = false } = {}) {
   const MOST = 1100,
     cards = new Float32Array(MOST * 16);
   let P,
+    sunlight, // the small picture of the light in the room
     mesh,
     pics,
     buffer,
@@ -196,8 +197,15 @@ export function Paper(canvas, { calm = false } = {}) {
   };
 
   function boot() {
-    P = Object.fromEntries(Object.entries(GLSL).map(([k, v]) => [k, program(gl, ...v)]));
+    P = Object.fromEntries(
+      Object.entries(GLSL)
+        .filter(([, v]) => Array.isArray(v))
+        .map(([k, v]) => [k, program(gl, ...v)]),
+    );
     mesh = { half: grid(gl, 40, 34), one: grid(gl, 1, 1), pic: grid(gl, 18, 18), card: grid(gl, 4, 1) };
+    sunlight = { at: -1, w: Math.round(GLSL.LAMP.w * GLSL.LAMP.fine), h: Math.round(GLSL.LAMP.h * GLSL.LAMP.fine), on: texture(gl), frame: gl.createFramebuffer() };
+    gl.bindTexture(gl.TEXTURE_2D, sunlight.on);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, sunlight.w, sunlight.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     buffer = gl.createBuffer();
     gl.bindVertexArray(mesh.card.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -1208,6 +1216,7 @@ export function Paper(canvas, { calm = false } = {}) {
       gl.uniform1f(u.uT, calm ? 3 : t);
       gl.uniform1f(u.uWet, S.wet);
       gl.uniform1f(u.uSunny, S.sun);
+      if (u.uLight) gl.uniform1i(u.uLight, 3);
       if (u.uView) {
         gl.uniform4f(u.uView, (2 * scale) / W, (2 * scale) / H, (px / W) * 2 - 1, 1 - (py / H) * 2);
         gl.uniform3f(u.uRot, ...rot);
@@ -1226,9 +1235,24 @@ export function Paper(canvas, { calm = false } = {}) {
       else gl.drawElementsInstanced(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0, n);
     };
 
-    gl.viewport(0, 0, W, H);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
+    const beat12 = Math.floor((calm ? 3 : t) * 12);
+    if (beat12 !== sunlight.at) {
+      sunlight.at = beat12;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sunlight.frame);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sunlight.on, 0);
+      gl.viewport(0, 0, sunlight.w, sunlight.h);
+      gl.useProgram(P.light.p);
+      gl.uniform1f(P.light.u.uT, calm ? 3 : t);
+      gl.bindVertexArray(mesh.one.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, sunlight.on);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.viewport(0, 0, W, H);
     let u = use(P.room);
     const hub = [mix(MOUTH.x, PAGE.w / 2, S.clock), mix(MOUTH.y, PAGE.h / 2, S.clock)];
     const at = turned([MOUTH.x - PAGE.w / 2, PAGE.h / 2 - MOUTH.y, 0], ...rot),

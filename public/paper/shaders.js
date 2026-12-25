@@ -4,25 +4,23 @@ const TOP = `#version 300 es
 precision highp float; precision highp int;
 uniform vec2 uPage,uMouth; uniform float uT,uWet,uSunny;`;
 
+// The part of the table the sun can fall on, in page units, and how fine it is painted
+export const LAMP = { x: -220, y: -250, w: 780, h: 922, fine: 0.34 };
 // wet(p): 0 where the page is still ink, 1 where the colour from his mouth has reached. morning(p): the light in the room.
-const INKS = `
+const NOISE = `
 float h1(vec2 p){ p=fract(p*vec2(123.34,345.45)); p+=dot(p,p+34.345); return fract(p.x*p.y); }
-float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }
+float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }`;
+const INKS =
+  NOISE +
+  `
 float wet(vec2 p){
   if(uWet<=0.) return 0.; if(uWet>=1999.) return 1.;
   float d=distance(p,uMouth); if(d>uWet*1.45+4.) return 0.;
   float n=(n2(p*.045)+.5*n2(p*.11)+.25*n2(p*.31)-.87)*min(uWet*.35,70.);
   return smoothstep(-1.5,2.5,uWet-d-n);
 }
-float morning(vec2 p){                                               // sun through a barred window, with a branch moving outside it
-  if(uSunny<=0.) return 1.;
-  vec2 q=mat2(.90,.40,-.34,.94)*(p-vec2(170.,210.))/118.; q.x+=.03*sin(uT*.21);
-  float patchy=smoothstep(-2.5,-2.05,q.x)*smoothstep(2.35,1.9,q.x)*smoothstep(-2.6,-2.1,q.y)*smoothstep(3.1,2.4,q.y);
-  float bars=smoothstep(.74,.97,abs(fract(q.x*1.15+.18)-.5)*2.), cross=smoothstep(.90,.99,abs(fract(q.y*.40+.33)-.5)*2.);
-  vec2 sway=vec2(sin(uT*.43)*.10+sin(uT*1.1)*.03,cos(uT*.31)*.08);
-  float leaf=n2(q*2.3+sway*2.)*.6+n2(q*5.7+sway*4.+7.)*.4; leaf=smoothstep(.36,.56,leaf+.20*smoothstep(-1.2,1.6,q.x+q.y*.6));
-  return mix(1.,.56+.56*patchy*(1.-.42*max(bars,cross))*mix(.42,1.,leaf),uSunny);
-}
+uniform sampler2D uLight;
+float morning(vec2 p){ return uSunny<=0.?1.:mix(1.,texture(uLight,(p-vec2(${LAMP.x}.,${LAMP.y}.))/vec2(${LAMP.w}.,${LAMP.h}.)).r*1.25,uSunny); }      // painted small, once for everything it falls on: see light
 float gently(float light,float k){ return light>1.?light:mix(light,1.-(1.-light)*.46,k); }           // bright paper throws softer shadows
 float lit(vec3 n){ vec3 L=normalize(vec3(-.42,.55,.86)); float d=dot(normalize(n),L)-L.z; return clamp(1.+d*1.55,.42,1.2); }`;
 
@@ -56,6 +54,22 @@ const SCREEN =
   TOP +
   `
 out vec2 q; void main(){ q=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(q*2.-1.,0,1); }`;
+
+// The light in the room, painted into a small picture a few times a second. Everything it falls on looks it up there
+export const light = [
+  SCREEN,
+  `#version 300 es
+precision highp float; in vec2 q; out vec4 o; uniform float uT;${NOISE}
+float morning(vec2 p){                                               // sun through a barred window, with a branch moving outside it
+  vec2 q=mat2(.90,.40,-.34,.94)*(p-vec2(170.,210.))/118.; q.x+=.03*sin(uT*.21);
+  float patchy=smoothstep(-2.5,-2.05,q.x)*smoothstep(2.35,1.9,q.x)*smoothstep(-2.6,-2.1,q.y)*smoothstep(3.1,2.4,q.y);
+  float bars=smoothstep(.74,.97,abs(fract(q.x*1.15+.18)-.5)*2.), cross=smoothstep(.90,.99,abs(fract(q.y*.40+.33)-.5)*2.);
+  vec2 sway=vec2(sin(uT*.43)*.10+sin(uT*1.1)*.03,cos(uT*.31)*.08);
+  float leaf=n2(q*2.3+sway*2.)*.6+n2(q*5.7+sway*4.+7.)*.4; leaf=smoothstep(.36,.56,leaf+.20*smoothstep(-1.2,1.6,q.x+q.y*.6));
+  return .56+.56*patchy*(1.-.42*max(bars,cross))*mix(.42,1.,leaf);
+}
+void main(){ o=vec4(morning(vec2(${LAMP.x}.,${LAMP.y}.)+q*vec2(${LAMP.w}.,${LAMP.h}.))/1.25); }`,
+];
 
 // The table, and what it turns into. In the one minute the sun is a clock: 60 rays, and the ones you laughed through stay lit.
 export const room = [
@@ -152,10 +166,10 @@ export const sheet = [
 in vec2 p; in vec3 n; out vec4 o; uniform sampler2D uGrey,uTint,uFibre; uniform float uInk;
 void main(){
   float zig=abs(fract(p.x/4.4)-.5)*3.6; if(p.y<zig||p.y>uPage.y-zig) discard;
-  vec2 t=p/uPage; vec3 g=mix(vec3(.866,.847,.8),texture(uGrey,t,-.6).rgb,smoothstep(uInk+3.,uInk-3.,p.y)); float k=wet(p), e=k*(1.-k)*4.;
-  float f=texture(uFibre,p/150.).r+texture(uFibre,p.yx/331.+.37).r-1.; g*=1.+.17*f;                                 // newsprint: fibres, and thin places
-  vec3 c=texture(uTint,t,-.6).rgb*(1.+.07*f); c=mix(mix(c,vec3(1.,.965,.88),.42),c,smoothstep(.16,.30,paperGrain(p)));     // solid ink never covers old paper completely
-  o=vec4(mix(g*morning(p),c,k)*(1.-.35*e)*gently(lit(n),k),1);
+  vec2 t=p/uPage; float k=wet(p), e=k*(1.-k)*4., f=texture(uFibre,p/150.).r+texture(uFibre,p.yx/331.+.37).r-1.; vec3 g=vec3(0), c=g;      // f: fibres, and thin places
+  if(k<1.) g=mix(vec3(.866,.847,.8),texture(uGrey,t,-.6).rgb,smoothstep(uInk+3.,uInk-3.,p.y))*(1.+.17*f)*morning(p);
+  if(k>0.){ c=texture(uTint,t,-.6).rgb*(1.+.07*f); c=mix(mix(c,vec3(1.,.965,.88),.42),c,smoothstep(.16,.30,paperGrain(p))); }                                          // solid ink never covers old paper completely
+  o=vec4(mix(g,c,k)*(1.-.35*e)*gently(lit(n),k),1);
 }`,
 ];
 
@@ -196,9 +210,10 @@ export const print = [
 in vec2 p; in vec3 n; out vec4 o; uniform sampler2D uPic; uniform vec4 uBox; uniform float uInk; uniform vec3 uFrame;
 void main(){
   float pr=smoothstep(uInk+3.,uInk-3.,p.y), k=wet(p); if(pr<.01&&k<.01) discard;
-  vec2 t=(p-uBox.xy)/uBox.zw; float grain=paperGrain(p); vec3 g=inBlack(uPic,t,grain), c=k>0.?inColour(uPic,t,1./uBox.zw,grain):g;
+  vec2 t=(p-uBox.xy)/uBox.zw; float grain=paperGrain(p); vec3 g=k<1.?inBlack(uPic,t,grain)*morning(p):vec3(0), c=k>0.?inColour(uPic,t,1./uBox.zw,grain):g;
   vec2 b=min(p-uBox.xy,uBox.xy+uBox.zw-p); float rim=1.-smoothstep(.9,1.5,min(b.x,b.y)); g=mix(g,vec3(.11,.1,.09),rim); c=mix(c,uFrame,rim);
-  o=vec4(mix(mix(vec3(.866,.847,.8),g,pr)*morning(p),c,k)*gently(lit(n),k),1);
+  if(pr<1.&&k<1.) g=mix(vec3(.866,.847,.8)*morning(p),g,pr);
+  o=vec4(mix(g,c,k)*gently(lit(n),k),1);
 }`,
 ];
 
