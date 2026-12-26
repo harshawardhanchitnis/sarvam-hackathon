@@ -189,6 +189,7 @@ function leave() {
 const hurry = () => { if (mode === 'open') { mode = 'home'; next = plan.end + 4; } };          // the opening is short: it finishes by itself while the visitor goes on
 
 async function listenAll() {
+  await opened;
   if (mode === 'listen') return leave(); if (busy || !plan.parts.length) return; busy = true; wake(); hurry(); hush(); say($('said'), 'One moment…'); const bufs = await Promise.all(voices.map(sound)); busy = false;
   const go = clock; mode = 'listen'; stopping = false; lull(); say($('listen').lastElementChild, 'Stop'); $('listen').classList.add('on'); say($('said'), '');
   if (closed) told = false; LINE.swept?.(go, .85); if (!calm) { broom = stage.broom(go, .85, { grains: 3600 }); door.broom(); while (clock < go + .95) await wait(16); }
@@ -202,7 +203,7 @@ const started = {}, ear = openEar(); const words = text => { $('micWord').textCo
 async function allow(kept) {
   keep = kept; words('Your browser is asking. Please allow the microphone.');
   try { mic = await openMic({ ctx: wake() }); } catch (e) { words(!navigator.mediaDevices?.getUserMedia ? 'This app’s own browser has no microphone. Open the page in Chrome or Safari, or send a voice note.' : e?.name === 'NotFoundError' ? 'There’s no microphone here. You can send a voice note instead.' : 'The microphone is blocked here. Allow it in your browser’s settings, or send a voice note.'); return; }
-  words(''); $('agree').close('yes'); hurry(); leave(); mode = 'ready'; say($('hold'), LINE.hold); tell(LINE.ready);
+  await opened; words(''); $('agree').close('yes'); hurry(); leave(); mode = 'ready'; say($('hold'), LINE.hold); tell(LINE.ready);
 }
 function begin(from) {
   if (busy || mode === 'speak' || mode === 'wait' || broom) return; leave(); if (live) before.push(live); live = null; sent = null; if ($('send')) $('send').hidden = true; if (spare() < 9) forget(); const left = spare();          // when the visitor's own stretches have used up the free ground, they go and there is room again
@@ -278,7 +279,7 @@ async function sendNote(file) {
     const x = to16k(mono, b.sampleRate); for (let i = 0; i < x.length; i += 320) { let e = 0; const end = Math.min(i + 320, x.length); for (let j = i; j < end; j++) e += x[j] * x[j]; levels.push(loudness(Math.sqrt(e / (end - i)))); }
     clip = { wav: toWav(x, 16000), seconds: x.length / 16000 }; levels = quiet(levels);
   } catch { if (file.size > 4_300_000) return words('That file is too big. A voice note of up to 30 seconds works best.'); clip = { wav: new Blob([file], { type: /^audio\//.test(file.type) ? file.type : 'audio/ogg' }), seconds: 3 }; levels = Array.from({ length: 150 }, (_, i) => .35 + .3 * Math.abs(Math.sin(i * .31))); }
-  words(''); $('agree').close('yes'); hurry(); leave(); let first = levels.findIndex(v => v > .2), t0 = null; first = Math.max(0, first - 5); const lastLoud = levels.findLastIndex(v => v > .2) + 8;
+  await opened; words(''); $('agree').close('yes'); hurry(); leave(); let first = levels.findIndex(v => v > .2), t0 = null; first = Math.max(0, first - 5); const lastLoud = levels.findLastIndex(v => v > .2) + 8;
   const src = { clip, level: () => { t0 ??= clock; const i = first + Math.floor((clock - t0) / .02); if (i >= Math.min(levels.length, lastLoud) || i * .02 > BREATH) queueMicrotask(finish); return levels[Math.min(levels.length - 1, i)] || 0; } };
   begin(src); zero = clock - first * .02;
 }
@@ -288,7 +289,7 @@ const mine = { get all() { try { return JSON.parse(localStorage.getItem('line-mi
 const remember = g => { mine.all = [...mine.all, g]; };
 function row(text, small, label, act) { const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('small'), k = document.createElement('button'); b.textContent = text; s.textContent = small; k.type = 'button'; k.textContent = label; k.addEventListener('click', () => act(k, li)); li.append(b, k, s); return li; }
 function openMore() {
-  $('list').replaceChildren(...(plan.parts.length ? plan.parts.map(p => row(p.voice.text, [p.voice.english, p.voice.name, language(p.voice.lang)].filter(Boolean).join(' · '), 'Play', () => { $('more').close(); leave(); play(p); })) : [Object.assign(document.createElement('li'), { textContent: 'None yet. Yours could be the first.' })]));
+  $('list').replaceChildren(...(plan?.parts.length ? plan.parts.map(p => row(p.voice.text, [p.voice.english, p.voice.name, language(p.voice.lang)].filter(Boolean).join(' · '), 'Play', () => { $('more').close(); leave(); play(p); })) : [Object.assign(document.createElement('li'), { textContent: 'None yet. Yours could be the first.' })]));
   const all = mine.all; $('mine').hidden = !all.length; $('mineList').replaceChildren(...all.map(g => row(g.text, 'Kept on this page or waiting to be heard', 'Take down', async (k, li) => { k.disabled = true; k.textContent = 'Taking down…'; try { const r = await fetch(LINE.voices, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: g.id, key: g.key }) }); if (!r.ok) throw 0; mine.all = mine.all.filter(q => q.id !== g.id); li.remove(); $('mine').hidden = !mine.all.length; } catch { k.disabled = false; k.textContent = 'Try again'; } }))); $('more').showModal();
 }
 
@@ -306,8 +307,8 @@ function hands() {
   // The question is laid out again when the screen turns, and when a phone that slept gives the page its graphics back.
   let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(relay, 140); }); stage.paint.onrestored = relay;
 }
-function relay() { ledge = 0; measureUp(); for (const w of titled) stage.words.release(w, clock); if (titled.length) { askAt = 1e9; setTimeout(() => title(clock + .1), 500); } }
-function tap(e) { if (mode === 'play') return leave(); if (mode === 'speak' || mode === 'wait' || mode === 'listen' || busy || (wide() ? e.clientX < ledge : e.clientY > ledge)) return; const [x, y] = stage.paint.toFloor(cam, e.clientX * sharp, e.clientY * sharp), { d, away } = shape.nearest(x, y), p = away < Math.max(.5, 24 * cam.span / innerWidth) && plan.at(d); if (p && p.end < clock) play(p); }
+function relay() { if (!plan) return; ledge = 0; measureUp(); for (const w of titled) stage.words.release(w, clock); if (titled.length) { askAt = 1e9; setTimeout(() => title(clock + .1), 500); } }
+function tap(e) { if (!cam) return; if (mode === 'play') return leave(); if (mode === 'speak' || mode === 'wait' || mode === 'listen' || busy || (wide() ? e.clientX < ledge : e.clientY > ledge)) return; const [x, y] = stage.paint.toFloor(cam, e.clientX * sharp, e.clientY * sharp), { d, away } = shape.nearest(x, y), p = away < Math.max(.5, 24 * cam.span / innerWidth) && plan.at(d); if (p && p.end < clock) play(p); }
 // A phone that takes its graphics away usually gives them back at once. If it doesn't, the page goes on with the plain drawing.
 async function plainly() {
   if (!stage.paint.lost) return; if (document.hidden) return setTimeout(plainly, 1500); const was = stage.paint.ink, c = document.createElement('canvas'); c.id = 'floor'; c.ariaHidden = 'true'; await flat(c); canvas.replaceWith(c); canvas = c; c.addEventListener('click', tap);
@@ -315,11 +316,12 @@ async function plainly() {
 }
 async function flat(c) { const { openFlat } = await import('./flat.js'); stage = openFlat(c); body.classList.add('flat'); }
 
+let open; const opened = new Promise(r => { open = r; });
 async function start() {
-  const got = gather(); stage = openStage(canvas, { small: Math.min(innerWidth, innerHeight) < 700 });
-  if (!stage) await flat(canvas);
-  voices = await Promise.race([got, wait(2500).then(() => null)]); if (!voices) { const empty = LINE.empty; LINE.empty = LINE.slow; voices = []; got.then(v => late(v, empty)); } await Promise.race([Promise.all([document.fonts.load('800 40px AnekFirst', 'क्या').catch(() => {}), stage.words.ready(LINE.asks[0] + voices.slice(0, 4).map(v => v.text).join('')), stage.ground]), wait(2800)]);
-  pour(.12); if (closed) stage.words.hold(voices.reduce((s, v) => s + v.words.length, 24)); body.classList.toggle('closed', closed); $('listen').hidden = !voices.length; if (!voices.length) tell(...LINE.empty); measureUp(); hands(); stage.ready();
+  const got = gather(); stage = openStage(canvas, { quick: true, small: Math.min(innerWidth, innerHeight) < 700 });
+  if (!stage) await flat(canvas); hands();          // the bowl answers from here on, while the rest is still coming
+  voices = await Promise.race([got, wait(1500).then(() => null)]); if (!voices) { const empty = LINE.empty; LINE.empty = LINE.slow; voices = []; got.then(v => late(v, empty)); } await Promise.race([Promise.all([document.fonts.load('800 40px AnekFirst', 'क्या').catch(() => {}), stage.ground]), wait(1200)]);
+  pour(.12); if (closed) stage.words.hold(voices.reduce((s, v) => s + v.words.length, 24)); body.classList.toggle('closed', closed); $('listen').hidden = !voices.length; if (!voices.length) tell(...LINE.empty); measureUp(); open(); setTimeout(() => { stage.ready(); stage.sharpen?.(); }, 900);          // the fonts of the guesses and the sharp ground come after the first pictures
   if (calm) { clock = plan.end + 9; light = 1; mode = 'home'; }
   body.classList.add('on'); facts.first = performance.now(); report(document.querySelector('h1 small, #lead'), facts); requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); }); title(calm ? -9 : .3);
   window.line = { get mode() { return mode; }, get clock() { return clock; }, get plan() { return plan; }, get stage() { return stage; }, get live() { return live; }, get cam() { return cam; }, get card() { return sent; }, hurry, jump(s) { for (; s > 0; s -= .04) step(.04); }, write(text) { LINE.asks = [text]; asking = 0; measureUp(); title(clock + .35); } };             // for looking at from the console

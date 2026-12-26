@@ -35,9 +35,10 @@ export const stroke = u => u > 0 && u < 1 ? u - .042 * Math.sin(6 * Math.PI * u)
 export function broomAt(shape, from, seconds, [a, b]) {
   const half = shape.radius + 2.4; return (x, y) => { const p = (x * a + y * b + half) / (2 * half); let lo = p - .05, hi = p + .05; for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; stroke(m) < p ? lo = m : hi = m; } return from + (p > 0 && p < 1 ? lo : p) * seconds; };
 }
-export function openStage(canvas, { px, glyphs, grain, slots, small = false } = {}) {
+// quick: begins with a small copy of the ground, and stage.sharpen() fetches the real one later.
+export function openStage(canvas, { quick = false, px, glyphs, grain, slots, small = false } = {}) {
   const paint = openPowder(canvas, { fine: !small, glyphs: glyphs || 2048, grain }); if (!paint) return null; const stage = makeStage(paint, { px: px || (small ? 54 : 80), slots });
-  const load = (name, then) => new Promise(ok => { const i = new Image(); i.onload = () => { then(i); ok(true); }; i.onerror = () => ok(false); i.src = new URL(name, import.meta.url).href; }); stage.ground = load('ground.webp', i => paint.setGround(i)); stage.lamp = load('lamp.webp', i => paint.setLamp(i)); return stage;
+  const load = (name, then) => new Promise(ok => { const i = new Image(); i.onload = () => { then(i); ok(true); }; i.onerror = () => ok(false); i.src = new URL(name, import.meta.url).href; }); const large = i => { if (i.width === 1536) return i; const c = document.createElement('canvas'); c.width = 1536; c.height = 1024; c.getContext('2d').drawImage(i, 0, 0, 1536, 1024); return c; }, full = () => load('ground.webp', i => paint.setGround(i)); let sharp = !quick; stage.ground = quick ? load('ground-small.webp', i => { if (!sharp) paint.setGround(large(i)); }) : full(); stage.sharpen = () => { if (!sharp) { sharp = true; full(); } }; stage.lamp = load('lamp.webp', i => paint.setLamp(i)); return stage;
 }
 export function makeStage(paint, { px, slots }) {
   const words = openWords(paint, null, { px, slots });

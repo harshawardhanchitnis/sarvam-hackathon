@@ -133,6 +133,10 @@ test('nothing on the page needs a phone newer than 2022', async () => {
   const { readdir, readFile } = await import('node:fs/promises'), dir = path.resolve(import.meta.dirname, '../public/line'), late = /\.(toReversed|toSorted|toSpliced|findLast|isSubsetOf|union|difference)\(|AbortSignal\.(timeout|any)|(Object|Map)\.groupBy|Promise\.withResolvers|Array\.fromAsync|URL\.canParse/;
   for (const f of (await readdir(dir)).filter(f => /\.(js|html)$/.test(f))) { const found = late.exec(await readFile(path.join(dir, f), 'utf8')); assert.ok(!found, `${f}: ${found?.[0]}`); }
 });
+test('the page asks for all its files at once', async () => {
+  const { readFile } = await import('node:fs/promises'), root = path.resolve(import.meta.dirname, '../public/line'), html = await readFile(path.join(root, 'index.html'), 'utf8'), asked = [...html.matchAll(/modulepreload" href="([^"]+)"/g)].map(m => path.join(root, m[1])).sort(), need = new Set(), walk = async f => { if (need.has(f)) return; need.add(f); for (const [, from] of (await readFile(f, 'utf8')).matchAll(/^\s*(?:import|export)\s(?:[^;]*?from\s*)?'(\.[^']+)'/gm)) await walk(path.join(path.dirname(f), from)); };
+  await walk(path.join(root, 'page.js')); assert.deepEqual(asked, [...need].sort());
+});
 test('the page finds its files at /line as well as at /line/', async () => {
   const { readFile } = await import('node:fs/promises'), html = await readFile(path.resolve(import.meta.dirname, '../public/line/index.html'), 'utf8'), base = html.indexOf('<base href="/line/">'); assert.ok(base > 0); assert.ok(base < html.search(/ (href|src)="(?!data:|\/line\/)/));
 });
