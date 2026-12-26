@@ -3,8 +3,8 @@
 // (one call that did everything), the new reply was better in twelve and worse in two. An AI assistant compared them, not people.
 //
 // None of this is ever told what is being made. So no clever guess can get it out of the page, and nothing here may point at it.
-import { decide, soon, write } from './_sarvam.js';
-import { ours } from './_likely.js';
+import { decide, MOCK, soon, write } from './_sarvam.js';
+import { ours, seen } from './_likely.js';
 
 export const SPOKEN = { hi: 'Hindi', en: 'English', bn: 'Bangla', gu: 'Gujarati', kn: 'Kannada', ml: 'Malayalam', mr: 'Marathi', od: 'Odia', pa: 'Punjabi', ta: 'Tamil', te: 'Telugu' };
 const text = { type: 'string' }, object = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
@@ -95,8 +95,9 @@ export const inEnglish = (joke, hint) => [joke ? 'No. ' + joke : 'No, it isn’t
 
 // guess: their words. l: the language of the reply. wrong: a promise that says whether the guess is wrong, because a right one needs no joke
 export async function answerBack(guess, l, hint, { man = false, wrong = true } = {}) {
+  if (MOCK) { const [joke, clue, says, ends] = ALOUD[l] || ALOUD.hi, english = inEnglish(joke, clue), en = l === 'en'; return { english: '', fit: true, reply: en ? english : says + ' ' + ends, replyEnglish: en ? '' : english, joke }; }          // practice, without a key
   const tries = Array.from({ length: Date.now() - crowded < 6e4 ? 2 : SETS }, (_, go) => soon(three(guess, go), 2500).catch(e => { if (e.status === 429) crowded = Date.now(); return {}; })), { english, fit, touchy } = await soon(meaning(guess, l), 4000);
-  if (!(await wrong)) return { english, fit, reply: '', replyEnglish: '' };
+  if (seen(english || guess) !== 'no' || !(await wrong)) return { english, fit, reply: '', replyEnglish: '' };
   if (touchy === 'sorry') return { english, fit, reply: SORRY[l], replyEnglish: l === 'en' ? '' : SORRY.en };
   const byHand = ours(english || guess), lines = touchy === 'yes' || !fit ? [] : [...new Set([byHand, ...(await Promise.all(tries)).flatMap(t => [t.home, t.thing, t.already])])].filter(line => line && line.length < 110);
   const joke = lines.length ? await soon(best(english || guess, lines, byHand), 1500).catch(() => '') : '', replyEnglish = inEnglish(joke, hint);

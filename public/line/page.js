@@ -16,6 +16,8 @@ import { melody, openDoorstep } from '../shared/doorstep.js';
 const $ = id => document.getElementById(id), body = document.body, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const BREATH = 14, ROOM = 17, MINE = 200, TITLE = 210;                 // seconds in one bowl; floor kept free for a visitor; colour slots
 const LANGUAGES = { hi: 'Hindi', en: 'English', bn: 'Bangla', gu: 'Gujarati', kn: 'Kannada', ml: 'Malayalam', mr: 'Marathi', od: 'Odia', or: 'Odia', pa: 'Punjabi', ta: 'Tamil', te: 'Telugu', ur: 'Urdu', as: 'Assamese', ne: 'Nepali', kok: 'Konkani', mai: 'Maithili', sa: 'Sanskrit', sd: 'Sindhi', ks: 'Kashmiri', doi: 'Dogri', mni: 'Manipuri', sat: 'Santali', brx: 'Bodo' };
+// Every one of the eleven that Bulbul can answer in, by the name it has at home
+const TONGUES = { hi: 'हिन्दी', en: 'English', bn: 'বাংলা', mr: 'मराठी', te: 'తెలుగు', ta: 'தமிழ்', gu: 'ગુજરાતી', kn: 'ಕನ್ನಡ', od: 'ଓଡ଼ିଆ', ml: 'മലയാളം', pa: 'ਪੰਜਾਬੀ' };
 const ASK = ['क्या बन रहा है?', 'என்ன உருவாகிறது?', 'কী তৈরি হচ্ছে?', 'What’s being made?', 'ఏం తయారవుతోంది?', 'काय बनतंय?', 'શું બની રહ્યું છે?', 'ಏನು ತಯಾರಾಗ್ತಿದೆ?', 'എന്താണ് ഉണ്ടാക്കുന്നത്?', 'ਕੀ ਬਣ ਰਿਹਾ ਹੈ?', 'କ’ଣ ତିଆରି ହେଉଛି?'];
 // What this page says and asks. Anything set in window.LINE before this file loads is used instead.
 const LINE = window.LINE = { voices: '/api/line-voices', guess: '/api/line-guess', asks: ASK, judged: true, hold: 'Hold and guess', again: 'Guess again', empty: ['Nobody has guessed yet.', 'Yours could be the first.'], wait: 'Listening to your guess…', kept: 'Shown once the builder has listened.', full: 'That’s enough guesses for now. Come back in a little while.', later: ['Your guess is kept.', 'A person will listen to it and write down the words.', 'The answer comes on Tuesday.'], tomorrow: ['There are no hints right now.', 'This guess wasn’t kept, but the answer comes on Tuesday.'], missing: ['The other guesses can’t be shown right now.', 'You can still add yours.'], slow: ['The other guesses are on their way.', 'You can already add yours.'], ready: 'Hold the bowl and say what you think it is.', ...window.LINE };
@@ -198,6 +200,18 @@ async function listenAll() {
   current = { step() { const k = plan.now(clock); if (k !== shown && k >= 0) { shown = k; caption(plan.parts[k].voice); sing(k + 1); } if (clock > plan.end + 4) leave(); } };
 }
 
+// ---------- the language you'll speak ----------
+// Saaras can tell the language of a sentence, but hardly ever that of one word, because a kite is “patang” in four of them. So people can say which.
+// Until they do, the language of their phone counts for a word or two, and not for a sentence.
+let tongue = '', chosen = false; try { const t = localStorage.getItem('line-tongue'); chosen = t !== null; tongue = TONGUES[t] ? t : ''; } catch { /* private window */ }
+if (!chosen) tongue = (navigator.languages || []).map(l => l.slice(0, 2).replace('or', 'od')).find(l => l !== 'en' && TONGUES[l]) || '';
+const how = text => { const p = $('how'); p.classList.toggle('told', !!text); say(p.querySelector('span') || p, text || 'One breath, ' + (tongue ? 'in ' + TONGUES[tongue] : 'any language')); };
+const speaks = clip => chosen || (clip.loud && quiet(clip.loud).filter(l => l > .16).length < 65) ? tongue : '';
+function tongues() {
+  const all = document.querySelectorAll('select.tongue'); if (!all.length) return; how();
+  for (const s of all) { s.replaceChildren(...[['', 'any language'], ...Object.entries(TONGUES)].map(([l, name]) => Object.assign(new Option(name, l), { lang: l === 'od' ? 'or' : l || 'en' }))); s.value = tongue; s.addEventListener('change', () => { tongue = s.value; chosen = true; try { localStorage.setItem('line-tongue', tongue); } catch { /* private window */ } for (const o of all) o.value = tongue; how(); }); }
+}
+
 // ---------- guessing ----------
 const started = {}, ear = openEar(); const words = text => { $('micWord').textContent = text; };
 async function allow(kept) {
@@ -229,7 +243,7 @@ function nothing(why) { live.clear(clock); if (ends[live.dir > 0 ? 'a' : 'b'] ==
 async function ask(clip, mine, z) {
   let heard = null, verdict = null, kept = null, hung = [], sample = false, failed = '', speech = null, later = false, landed = 0;
   try {
-    const r = await fetch(LINE.guess + (LINE.guess.includes('?') ? '&' : '?') + new URLSearchParams({ keep: keep ? 1 : 0, adult: $('adult').checked ? 1 : 0 }), { method: 'POST', headers: { 'Content-Type': clip.wav.type || 'audio/wav' }, body: clip.wav, signal: within(40000) }); if (!r.ok) { failed = r.status === 429 ? 'full' : 'lost'; throw 0; }
+    const r = await fetch(LINE.guess + (LINE.guess.includes('?') ? '&' : '?') + new URLSearchParams({ keep: keep ? 1 : 0, adult: $('adult').checked ? 1 : 0, ...(speaks(clip) && { lang: speaks(clip) }) }), { method: 'POST', headers: { 'Content-Type': clip.wav.type || 'audio/wav' }, body: clip.wav, signal: within(40000) }); if (!r.ok) { failed = r.status === 429 ? 'full' : 'lost'; throw 0; }
     const reader = r.body.pipeThrough(new TextDecoderStream()).getReader(); let rest = '';
     for (;;) {
       const { done, value } = await reader.read(); if (done) break; rest += value; const lines = rest.split('\n'); rest = lines.pop();
@@ -245,7 +259,7 @@ async function ask(clip, mine, z) {
     mode = 'answer'; while (clock < landed && mode === 'answer') await wait(40); if (!heard) tell(''); body.classList.add('answered'); $('reply').hidden = false; say($('hint'), LINE.later[0]); say($('hintEnglish'), LINE.later[heard ? 2 : 1]); see(mine); offer(mine, hung, heard?.text || '', ''); await wait(3600); mine.release(hung, clock + .2); if (mode === 'answer') settle(sent ? 16 : 10); return; }
   if (failed === 'nothing') return nothing('I couldn’t catch any words. One more time?');
   if (!heard || (LINE.judged && !verdict)) { settle(6); say($('hold'), LINE.again); body.classList.remove('answered'); return tell(failed === 'full' ? LINE.full : 'Your stretch is drawn, but the words got lost on the way. Try once more?'); }
-  if (kept) { remember({ id: kept.id, key: kept.key, text: heard.text }); say($('how'), LINE.kept); setTimeout(() => say($('how'), 'One breath, any language'), 12000); }
+  if (kept) { remember({ id: kept.id, key: kept.key, text: heard.text }); how(LINE.kept); setTimeout(how, 12000); }
   if (!verdict) { await wait(3200); mine.release(hung, clock + .2); await wait(1500); if (mode === 'answer') settle(5); return say($('hold'), LINE.again); }
   while (clock < landed && mode === 'answer') await wait(40);          // their own words first, then the reply
   body.classList.add('answered'); $('reply').hidden = false; say($('hint'), verdict.reply); say($('hintEnglish'), verdict.replyEnglish || ''); if (!verdict.right) offer(mine, hung, heard.text, [verdict.english, sample && 'practice words'].filter(Boolean).join(' · ')); see(mine); if (verdict.right) { door?.bell(); celebrate(); }
@@ -298,6 +312,7 @@ function openMore() {
 function press_(e) { e.preventDefault(); if (tapped) { tapped = false; return finish(); } if (!mic) return; started.at = performance.now(); begin(mic); }
 function lift() { if (mode !== 'speak' || source !== mic) return; if (performance.now() - started.at < 280) { tapped = true; say($('hold'), 'Tap when you’re done'); return; } finish(); }
 function hands() {
+  tongues();
   const b = $('bowl'); b.addEventListener('pointerdown', e => { if (e.button) return; try { b.setPointerCapture(e.pointerId); } catch { /* already lifted */ } press_(e); }); b.addEventListener('pointerup', lift); b.addEventListener('pointercancel', lift); b.addEventListener('contextmenu', e => e.preventDefault());
   b.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && mic) press_(e); else if (e.repeat && mic) e.preventDefault(); }); b.addEventListener('keyup', e => { if ((e.key === ' ' || e.key === 'Enter') && mic) { e.preventDefault(); lift(); } });
   b.addEventListener('click', () => { if (!mic && mode !== 'speak' && mode !== 'wait') { wake(); $('agree').showModal(); } }); $('listen').addEventListener('click', listenAll); $('sound').addEventListener('click', sounds); $('about').addEventListener('click', openMore); $('send')?.addEventListener('click', send);

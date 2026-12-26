@@ -10,7 +10,7 @@
 //   POST {do: 'bring', guess, sound}    a guess from the builder's own computer, sound in base64: see tools/line/sync.mjs
 import { guard, json, limit, Refusal } from './_http.js';
 import { hear, MOCK } from './_sarvam.js';
-import { DAY, judge, KIND, kindOf, spoken } from './line-guess.js';
+import { DAY, judge, KIND, kindOf, spoken, truly } from './line-guess.js';
 import { meaning, SPOKEN } from './_wit.js';
 import { rude } from '../tools/line/polite.mjs';
 import { along, bring, change, close, counts, gone, hush, IN_ALL, ids, keep, loudness, mend, oneMore, pack, read, readWav, same, some, sound, state, takeDown } from '../tools/line/book.mjs';
@@ -24,7 +24,7 @@ function owner(request) {
 async function heard(bytes, kind, loud) {
   const h = await hear(new Blob([bytes], { type: KIND[kind] }), { name: 'note.' + kind, mode: 'transcribe' }), text = h.text.slice(0, 400); if (!text) return null;
   const timed = h.words.length && h.words.every(w => w.end > w.start), [j, a] = await Promise.all([process.env.LINE_ANSWER ? judge(text, process.env.LINE_ANSWER) : { right: null }, meaning(text, spoken(h.lang).slice(0, 2))]);
-  return { lang: h.lang, text, words: timed ? h.words.map(w => [w.text, w.start, w.end]) : along(text.split(/\s+/), loud), right: j.right, english: a.english, fit: rude(text) ? false : a.fit };
+  return { lang: h.lang, text, words: timed ? h.words.map(w => [w.text, w.start, w.end]) : along(text.split(/\s+/), loud), right: truly(j.right, a.english || text), english: a.english, fit: rude(text) ? false : a.fit };
 }
 // The language somebody chose, or else the one its letters belong to.
 const LANGS = Object.keys(SPOKEN).concat('ur'), LETTERS = [[/[\u0980-\u09ff]/, 'bn'], [/[\u0a00-\u0a7f]/, 'pa'], [/[\u0a80-\u0aff]/, 'gu'], [/[\u0b00-\u0b7f]/, 'od'], [/[\u0b80-\u0bff]/, 'ta'], [/[\u0c00-\u0c7f]/, 'te'], [/[\u0c80-\u0cff]/, 'kn'], [/[\u0d00-\u0d7f]/, 'ml'], [/[\u0600-\u06ff]/, 'ur'], [/[\u0900-\u097f]/, 'hi']];

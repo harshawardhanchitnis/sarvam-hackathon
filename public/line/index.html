@@ -52,18 +52,19 @@
     <button id="bowl" type="button" aria-describedby="how"><span id="hold">Hold and guess</span></button>
     <button id="about" class="side" type="button"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6.4" r="1.7"/><path d="M10.4 10.2h3.2v8.3h-3.2z"/></svg></i><span>About</span></button>
   </nav>
-  <p id="how">One breath, any language</p>
+  <p id="how"><span>One breath, any language</span><select class="tongue" aria-label="The language you’ll speak"></select></p>
   <button id="sound" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.4l4.6 4V5.5l-4.6 4z"/><path class="go" d="M15 9.2a4 4 0 0 1 0 5.6M17.4 6.8a7.4 7.4 0 0 1 0 10.4"/><path class="halt" d="M15.4 9.8l4.6 4.6M20 9.8l-4.6 4.6"/></svg><span>Sound off</span></button>
 </main>
 
 <dialog id="agree" aria-labelledby="agreeTitle">
   <form method="dialog">
-    <h2 id="agreeTitle">Before you guess</h2>
+    <h2 id="agreeTitle" tabindex="-1" autofocus>Before you guess</h2>
     <ul>
       <li>People will hear your voice here, and maybe in a video on Tuesday.</li>
       <li>The builder listens first. Nothing shows until they say yes.</li>
       <li>You can take your guess down from this page at any time.</li>
     </ul>
+    <label class="speak"><span>I’ll say it in</span> <select class="tongue"></select></label>
     <label class="tick"><input type="checkbox" id="adult"> <span>I’m 18 or older, and my voice can be public here.</span></label>
     <button id="openMic" class="main" type="button" disabled>Open the microphone</button>
     <label class="main second" id="noteLabel"><input type="file" id="note" accept="audio/*,.opus,.ogg,.oga,.m4a,.mp3,.wav,.aac,.amr" disabled> <span>Send a voice note instead</span></label>
@@ -84,7 +85,7 @@
     <h3>The drawing</h3>
     <p>This is a kolam: one unbroken line around a grid of dots, in rice flour, on the ground outside a front door. It’s a daily art kept mostly by women in Tamil Nadu. This is its season too. In the month of Margazhi, the biggest ones are drawn before sunrise. <a href="https://www.sahapedia.org/significance-of-kolam-tamil-culture" rel="noopener">Read about kolam at Sahapedia</a></p>
     <h3>The voices</h3>
-    <p>Three models by Sarvam do the listening and talking. Saaras writes down your guess and times every word. Sarvam 105B decides whether you’re right and writes the hint. Bulbul says it back in your language. It never copies anyone’s voice.</p>
+    <p>Four models by Sarvam do the listening and talking. Saaras writes down your guess and times every word. Sarvam 105B decides whether you’re right, and if you aren’t, it thinks of fifteen jokes. Prism picks one. Bulbul says it back in your language. It never copies anyone’s voice.</p>
     <p>Your voice is kept only if you said yes and the builder approved it. You can take it down here, on the phone you used.</p>
     <button class="close" value="no" aria-label="Close">×</button>
   </form>

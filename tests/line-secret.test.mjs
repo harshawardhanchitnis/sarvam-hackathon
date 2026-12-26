@@ -5,19 +5,19 @@ import http from 'node:http';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-const SECRET = 'a paper boat', asked = []; let says = 'क्या यह नाव है', right = false, writes = 'नहीं।', heard = '', touchy = 'no', dull = false, busy = false;
+const SECRET = 'a paper boat', asked = []; let says = 'क्या यह नाव है', right = false, writes = 'नहीं।', heard = '', touchy = 'no', dull = false, busy = false, means = 'Is it a boat';
 const nameOf = b => b.response_format?.json_schema.name || 'prism', since = async does => { const n = asked.length; const got = await does(); return [asked.slice(n), got]; };
 const stand = http.createServer(async (q, s) => {
   const parts = []; for await (const c of q) parts.push(c); const raw = Buffer.concat(parts).toString('utf8'), out = b => { s.writeHead(200, { 'Content-Type': 'application/json' }); s.end(JSON.stringify(b)); };
   if (q.url === '/speech-to-text') { heard = raw; return out({ transcript: says, words: says ? says.split(' ').map((text, i) => ({ text, start: i * .3, end: i * .3 + .25 })) : [], language_code: 'hi-IN', language_probability: 1 }); }
   const b = JSON.parse(raw); asked.push(b); if (q.url === '/v2/systemone') return out({ answers: Object.fromEntries(Object.entries(b.questions).map(([id, x]) => [id, { noul: id.startsWith('smile') && /crows/.test(x.instructions) ? .9 : .1 }])) });
   const kind = nameOf(b), n = asked.filter(x => nameOf(x) === kind).length; if (busy && kind === 'jokes') { s.writeHead(429); return s.end(); }
-  out({ choices: [{ message: { content: JSON.stringify({ judged: { right }, meaning: { english: 'Is it a boat', fit: true, touchy }, jokes: { home: `Joke ${n}.`, thing: n % 5 || dull ? '' : 'The crows have refused.', already: '' }, reply: { says: writes, ends: writes && 'इशारा।' } }[kind]) } }] });
+  out({ choices: [{ message: { content: JSON.stringify({ judged: { right }, meaning: { english: means, fit: true, touchy }, jokes: { home: `Joke ${n}.`, thing: n % 5 || dull ? '' : 'The crows have refused.', already: '' }, reply: { says: writes, ends: writes && 'इशारा।' } }[kind]) } }] });
 });
 await new Promise(r => stand.listen(0, r)); test.after(() => stand.close());
 Object.assign(process.env, { SARVAM_BASE_URL: `http://127.0.0.1:${stand.address().port}`, SARVAM_API_KEY: 'k', LINE_ANSWER: SECRET, LINE_OWNER_PASSWORD: 'correct horse battery', LINE_HINTS: 'It floats. | It is folded.', DATA_DIR: await mkdtemp(path.join(tmpdir(), 'line-')) }); delete process.env.SARVAM_MOCK;
-const { EXAMPLES, inEnglish } = await import('../api/_wit.js'), { LIKELY, ours } = await import('../api/_likely.js'), { GET, POST, pass } = await import('../api/line-guess.js'), { wav, fakeSpeech } = await import('../api/_sample.js'), clip = wav(fakeSpeech('kya yeh naav hai', 1, 16000), 16000);
-const send = () => POST(new Request('http://x/api/line-guess?keep=0', { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: clip })), go = async () => (await send()).text(), verdict = async () => JSON.parse((await go()).trim().split('\n')[1]).verdict;
+const { EXAMPLES, inEnglish } = await import('../api/_wit.js'), { LIKELY, ours, seen } = await import('../api/_likely.js'), { GET, POST, pass } = await import('../api/line-guess.js'), { wav, fakeSpeech } = await import('../api/_sample.js'), clip = wav(fakeSpeech('kya yeh naav hai', 1, 16000), 16000);
+const send = (more = '') => POST(new Request('http://x/api/line-guess?keep=0' + more, { method: 'POST', headers: { 'content-type': 'audio/wav', 'x-forwarded-for': 'visitor ' + asked.length }, body: clip })), go = async () => (await send()).text(), verdict = async () => JSON.parse((await go()).trim().split('\n')[1]).verdict;
 
 test('only the judge is told the answer', async () => {
   const [calls, text] = await since(go), judge = calls.find(b => nameOf(b) === 'judged'), writer = calls.find(b => nameOf(b) === 'reply'), others = calls.filter(b => b !== judge);
@@ -28,6 +28,15 @@ test('a right guess always gets the same sentence, never one from the model, and
 });
 test('if the model writes nothing, there is still a reply', async () => { writes = ''; const v = await verdict(); assert.ok(v.reply.length > 10); assert.ok(v.replyEnglish); writes = 'नहीं।'; });
 test('the joke Prism likes best is the one they hear, and its English is ours', async () => { const [calls, v] = await since(verdict), told = JSON.parse(calls.find(b => nameOf(b) === 'reply').messages.at(-1).content); assert.equal(told.joke, 'The crows have refused.'); assert.match(v.replyEnglish, /^No\. The crows have refused\. A hint: it (floats|is folded)\.$/); assert.equal(v.reply, 'नहीं। इशारा।'); });
+test('whoever names only what everybody can see is told so, and asked again', async () => {
+  for (const [english, judged, is] of [['A rangoli?', true, false], ['Some kind of pattern', false, false], ['The very same rangoli', true, true], ['The very same rangoli', false, false]]) {
+    means = english; right = judged; const [calls, v] = await since(verdict); assert.equal(v.right, is, english); assert.ok(!calls.some(b => ['prism', 'reply'].includes(nameOf(b))), english); assert.match(v.replyEnglish, is ? /^Exactly right/ : /^Yes, we can all see that\./); assert.equal(v.pass, pass(v.reply, 'hi-IN'));
+  }
+  means = 'Is it a boat'; right = false;
+  for (const guess of ['Kolam?', 'A Diwali rangoli?', 'It’s a kolam', 'You’re drawing a kolam with rice flour on the doorstep', 'A website.', 'Lines and dots.', 'Rangoli, obviously', 'Looks like a rangoli to me']) assert.equal(seen(guess), 'yes', guess);
+  for (const guess of ['The same drawing', 'The very same rangoli']) assert.equal(seen(guess), 'maybe', guess);
+  for (const guess of ['A picture of Ganesha', 'A rangoli competition', 'A machine that draws kolams', 'A drawing of a peacock', 'A T-shirt design', 'A new house for Diwali', 'Nothing at all', 'A line of ants', 'either a rangoli or a cake', '']) assert.equal(seen(guess), 'no', guess);
+});
 test('a joke of ours goes in among Sarvam’s, and is told when nothing better comes', async () => { dull = true; const v = await verdict(); dull = false; assert.match(v.replyEnglish, /^No\. There is nowhere to park it\. A hint/); });
 test('a joke of ours is about the thing itself, or isn’t told at all', () => {
   for (const [guess, words] of [['A tree house?', /crows/], ['A robot dog?', /sofa/], ['A birthday cake', /children|tasted/], ['Something with AI, obviously', /uncle|mother/], ['New curtains for the house?', /curtain|climbed/], ['I am not sure', /father/]]) assert.match(ours(guess), words, guess);
@@ -39,7 +48,10 @@ test('nobody jokes about a god, and nobody jokes with somebody who is grieving',
   touchy = 'sorry'; [calls, v] = await since(verdict); assert.ok(!calls.some(b => ['prism', 'reply'].includes(nameOf(b)))); assert.match(v.reply, /दुख हुआ/); assert.ok(!/hint/i.test(v.replyEnglish)); touchy = 'no';
 });
 test('our example jokes are short, end in a full stop and name no day', () => { assert.ok(EXAMPLES.length >= 12); for (const [guess, ...lines] of EXAMPLES) { assert.equal(lines.length, 3, guess); for (const line of lines) { assert.ok(line.split(' ').length <= 14, line); assert.match(line, /\.$/); assert.ok(!/day\b/i.test(line.replace(/every day|all day|a day/g, '')), line); } } assert.equal(inEnglish('', ''), 'No, it isn’t that. Please try again.'); });
-test('words are asked for in the speaker’s own script', async () => { await go(); assert.match(heard, /name="mode"\r\n\r\ntranscribe/); });
+test('words are asked for in the speaker’s own script, and in the language they said they would speak', async () => {
+  await go(); assert.match(heard, /name="mode"\r\n\r\ntranscribe/); assert.match(heard, /name="language_code"\r\n\r\nunknown/);
+  for (const [lang, asks] of [['ta', 'ta-IN'], ['od', 'od-IN'], ['xx', 'unknown'], ['constructor', 'unknown'], ['', 'unknown']]) { await (await send('&lang=' + lang)).text(); assert.ok(heard.includes(`name="language_code"\r\n\r\n${asks}\r\n`), lang); }
+});
 test('no guessing until the answer and the owner’s password are both set', async () => {
   for (const name of ['LINE_ANSWER', 'LINE_OWNER_PASSWORD']) { const was = process.env[name]; delete process.env[name]; assert.equal((await send()).status, 503); assert.equal((await (await GET(new Request('http://x/api/line-guess'))).json()).open, false); process.env[name] = was; } assert.equal((await (await GET(new Request('http://x/api/line-guess'))).json()).open, true);
 });

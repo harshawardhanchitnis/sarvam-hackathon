@@ -15,7 +15,7 @@ import { copyFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { hear, MOCK } from '../../api/_sarvam.js';
-import { judge, spoken } from '../../api/line-guess.js';
+import { judge, spoken, truly } from '../../api/line-guess.js';
 import { meaning } from '../../api/_wit.js';
 import { fit } from '../../api/line-owner.js';
 import { speaking } from '../../public/line/note.js';
@@ -31,7 +31,7 @@ const table = g => { console.log(`\n${g.id}   ${g.state}${g.practice ? '   PRACT
 const asks = o.hear || !!process.env.SARVAM_MOCK;                      // nothing is spent unless somebody says so
 async function write() {
   const wait = (await all()).filter(g => !g.text && !g.practice); if (MOCK && !process.env.SARVAM_MOCK) stop('There is no Sarvam key here.'); console.log(`${wait.length} notes are waiting for their words.`);
-  for (const g of wait) { const h = await hear(new Blob([await sound(g)], { type: g.type }), { mode: 'transcribe' }); if (!h.text) { console.log(`${g.id}: Saaras heard no words.`); continue; } const loud = [...Buffer.from(g.loud, 'base64')].map(v => v / 255), ok = h.words.length && h.words.every(w => w.end > w.start), a = await meaning(h.text, spoken(h.lang).slice(0, 2)).catch(() => ({ english: '', fit: null })), right = process.env.LINE_ANSWER ? (await judge(h.text, process.env.LINE_ANSWER).catch(() => ({ right: null }))).right : null; table(await change(g.id, { text: h.text, lang: h.lang, words: ok ? h.words.map(w => [w.text, w.start, w.end]) : along(h.text.split(/\s+/), loud), english: a.english, fit: a.fit, right, practice: MOCK || undefined })); }
+  for (const g of wait) { const h = await hear(new Blob([await sound(g)], { type: g.type }), { mode: 'transcribe' }); if (!h.text) { console.log(`${g.id}: Saaras heard no words.`); continue; } const loud = [...Buffer.from(g.loud, 'base64')].map(v => v / 255), ok = h.words.length && h.words.every(w => w.end > w.start), a = await meaning(h.text, spoken(h.lang).slice(0, 2)).catch(() => ({ english: '', fit: null })), right = process.env.LINE_ANSWER ? truly((await judge(h.text, process.env.LINE_ANSWER).catch(() => ({ right: null }))).right, a.english || h.text) : null; table(await change(g.id, { text: h.text, lang: h.lang, words: ok ? h.words.map(w => [w.text, w.start, w.end]) : along(h.text.split(/\s+/), loud), english: a.english, fit: a.fit, right, practice: MOCK || undefined })); }
 }
 async function add(file) {
   const raw = ff('-i', file, '-vn', '-ac', '1', '-ar', '16000', '-af', 'highpass=f=70', '-f', 'f32le', '-'), pcm = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + (raw.length & ~3)));
@@ -42,7 +42,7 @@ async function add(file) {
   const heard = o.words ? { text: o.words, lang: o.lang || 'hi-IN', words: along(o.words.trim().split(/\s+/), loud) } : !asks ? { text: '', lang: o.lang || '', words: [] } : await hear(new Blob([wav], { type: 'audio/wav' }), { mode: 'transcribe', ...(o.lang && { lang: o.lang }) }).then(h => ({ text: h.text, lang: h.lang, words: h.words.map(w => [w.text, w.start, w.end]) }));
   if (!heard.text && asks) return console.error(`${file}: Saaras heard no words. Listen to it, and give them with --words.`);
   if (heard.text && heard.words.length === 0) heard.words = along(heard.text.split(/\s+/), loud); const untimed = heard.words.filter(([, a, b]) => !(b > a)).length; if (untimed) heard.words = along(heard.words.map(w => w[0]), loud);
-  const back = o.english !== undefined || !asks ? { english: o.english || '', fit: asks ? true : null } : await meaning(heard.text, spoken(heard.lang).slice(0, 2)).catch(() => ({ english: '', fit: true })), right = !asks ? null : process.env.LINE_ANSWER && !o.practice ? (await judge(heard.text, process.env.LINE_ANSWER).catch(() => ({ right: false }))).right : false;
+  const back = o.english !== undefined || !asks ? { english: o.english || '', fit: asks ? true : null } : await meaning(heard.text, spoken(heard.lang).slice(0, 2)).catch(() => ({ english: '', fit: true })), right = !asks ? null : process.env.LINE_ANSWER && !o.practice ? truly((await judge(heard.text, process.env.LINE_ANSWER).catch(() => ({ right: false }))).right, back.english || heard.text) : false;
   const { id, key } = await keep({ sound: mp3, type: 'audio/mpeg', state: o.shown ? 'shown' : 'waiting', lang: heard.lang, text: heard.text, english: back.english, words: heard.words, seconds: +(clean.length / 16000).toFixed(2), loud: pack(hush(loud)), name: o.name || '', right, fit: back.fit, how: 'note', order: o.order ? +o.order : undefined, practice: o.practice || (asks && MOCK && !o.words) || undefined, agreed: { public: true, adult: true, at: new Date().toISOString(), how: o.agreed } });
   if (!o.practice) { await mkdir('kit/notes', { recursive: true }); await copyFile(file, path.join('kit/notes', id + path.extname(file))); }
   table(await read(id)); if (untimed) console.log(`  ${untimed} words had no times, so all of them were laid along the sound.`); if (asks && MOCK && !o.words) console.log('  These are NOT the real words: there is no Sarvam key here, so practice hearing answered.'); if (!o.practice && !o.quiet) console.log(`  If they ever ask, this takes it down: --remove ${id}   (their own key: ${key})`);

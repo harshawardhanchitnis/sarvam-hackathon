@@ -6,7 +6,7 @@ One is a newspaper nobody may laugh at. The other is a secret until Tuesday.
 
 ## The secret: क्या बन रहा है? (What's being made?)
 
-Hold a bowl of rice flour and say, on one breath and in your own language, what you think it is. Your voice pours the next stretch of a kolam, one unbroken line around a grid of dots, and your words hang from it. A voice then tells you, in your language, whether you're right. If you're wrong, it takes your guess completely seriously (a flying auto? “It would still ask for double the fare”) and gives you a hint.
+Hold a bowl of rice flour and say, on one breath and in your own language, what you think it is. Your voice pours the next stretch of a kolam, one unbroken line around a grid of dots, and your words hang from it. A voice then tells you, in your language, whether you're right. If you're wrong, it takes your guess completely seriously (a flying auto? “It would still ask for double the fare”) and gives you a hint. If you only name what everybody can see, it says so.
 
 `public/line` · `api/line-*.js` · `tools/line`
 
@@ -33,6 +33,8 @@ Tell it something small that happened at home. A very serious editor reads it to
 | Sarvam's latest TTS model | Performed the Editor's cough, the moment his voice cracks, and his laugh. We recorded them once, so the page never calls it | [`public/paper/clips`](public/paper/clips) |
 
 The API key stays on the server. The page only ever talks to the functions in `api/`.
+
+**One word is harder than a sentence.** Left to itself, Saaras knows the language of a sentence. But *patang* is a kite in four languages, and *cake* is a cake in all of them. We had a computer voice say 39 single words in eleven languages, and 10 came back in the right language. Told which language to expect, Saaras wrote 35 of the 39 exactly as they were said. So the doorstep lets you choose, and for a word or two it goes by your phone's own language until you do.
 
 ## Run it
 

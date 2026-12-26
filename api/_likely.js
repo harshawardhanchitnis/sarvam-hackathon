@@ -92,13 +92,24 @@ export const LIKELY = [
 ].map(([words, ...jokes]) => [new RegExp(`\\b(${words})\\b`, 'gi'), jokes]);
 
 // Words that say nothing about the thing itself. A guess with more to it than its name gets Sarvam's jokes only, which are about all of it.
-const SMALL = /\b(is|it|it’s|it's|this|that|you|you’re|you're|i|think|guess|maybe|perhaps|probably|must|be|are|being|made|making|make|building|build|a|an|the|some|sort|kind|type|of|new|big|huge|large|small|little|giant|nice|good|beautiful|really|just|like|looks|will|going|to|your|my|our|or|us|there|here|what|else|obviously|honestly|so)\b/gi;
+const SMALL = /\b(is|it[’']s|it|this|that|you[’']re|you|i[’']m|i|me|think|guess|maybe|perhaps|probably|must|be|are|being|made|making|make|building|build|a|an|the|some|sort|kind|type|of|new|big|huge|large|small|little|giant|nice|good|beautiful|really|just|like|looks|will|going|to|your|my|our|or|us|there|here|what|else|obviously|honestly|so)\b/gi;
+const tidy = guess => guess.replace(/[^\p{L}\p{M}’'\s-]/gu, ' ');
 const REST = /\b(of|for|that|which|who|with|about|to|from|on|in|where)\b/i, NOT = /^(no|not|isn[’']t|never)$/i;
 export function ours(guess, roll = Math.random()) {
-  const said = guess.replace(/[^\p{L}\p{M}’'\s-]/gu, ' ').replace(/\b(for|at|in) (the |my |our |your )?(house|home)\b/gi, ' ').replace(/^.*\bsomething (with|about|for)\b/i, ' ');
+  const said = tidy(guess).replace(/\b(for|at|in) (the |my |our |your )?(house|home)\b/gi, ' ').replace(/^.*\bsomething (with|about|for)\b/i, ' ');
   const all = LIKELY.flatMap(([words, jokes]) => [...said.matchAll(words)].map(m => ({ words, jokes, at: m.index, end: m.index + m[0].length })));
   const found = all.filter(a => !all.some(b => b.at <= a.at && b.end >= a.end && b.end - b.at > a.end - a.at)).sort((a, b) => a.at - b.at); if (!found.length) return '';          // a tree house is neither a tree nor a house
   const rest = said.slice(found[0].end).search(REST), named = rest < 0 ? found : found.filter(f => f.at < found[0].end + rest); if (named.length < found.length) return '';          // a house for birds
   const { words, jokes } = named.at(-1), more = said.replace(words, ' ').replace(REST, ' ').replace(SMALL, ' ').split(/[\s-]+/).filter(w => w.length > 1);          // in English the thing itself comes last: a robot dog is a dog
   return more.length > 1 || more.some(w => NOT.test(w)) ? '' : jokes[Math.floor(roll * jokes.length)];
+}
+
+// What everybody can see on the page anyway, and what may stand around it. Whoever names only that is told that it's true, and asked again.
+const THERE = /\b(rangolis?|kolams?|muggu(lu)?|alpanas?|alponas?|jhoti|chita|aripan|mandanas?|mandalas?|rice (flour|powder)|flour|powder|lines?|dots?|patterns?|designs?|motifs?|shapes?|drawings?|pictures?|images?|paintings?|art|artwork|decorations?|animations?|web ?sites?|web ?pages?|pages?)\b/gi;
+const AROUND = /\b(and|by|something|right|they[’']re|they|draw|drawing|drawn|diwali|deepavali|pongal|onam|sankranti|ugadi|navratri|festivals?|festive|festival’?'?s|new year(’s|'s)?|welcome|traditional|colou?rful|colou?rs?|white|rice|flowers?|floral|doorstep|door|entrance|threshold|floor|ground|courtyard|front|morning|house|home)\b/gi;
+// 'yes': a rangoli. 'maybe': that very same rangoli, so the judge is asked first. 'no': anything else
+export function seen(guess) {
+  const said = tidy(guess).replace(/\b(this|that|it)( is|’s|'s| looks| must be| seems)\b/gi, ' '), left = said.replace(THERE, ' '), one = /\b(this|these|same|very|itself)\b/gi;
+  if (left === said || left.replace(one, ' ').replace(new RegExp(REST, 'gi'), ' ').replace(AROUND, ' ').replace(SMALL, ' ').replace(/[-’'\s]/g, '')) return 'no';
+  return one.test(said) ? 'maybe' : 'yes';
 }
