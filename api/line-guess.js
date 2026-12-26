@@ -1,6 +1,7 @@
 // A guess comes in as sound. What goes back is one JSON object to a line, each sent as soon as it is known:
 //   {"heard": {text, lang, words}}   {"verdict": {right, english, reply, replyEnglish, pass}}   {"kept": {id, key}}
 // When the day's credits are used up it is only {"later": true}: the voice is kept, and the owner writes the words down.
+// With LINE_LISTEN=later, or on a live site without a key, that is so for every guess, and Sarvam is never asked.
 //
 // Two models read the guess side by side. One knows the answer and may only say right or wrong. The other writes what
 // the person hears, and is never told the answer, so no clever guess can get it out of the page.
@@ -56,8 +57,9 @@ Write the way people talk at home, not the way they write, in that language’s 
 export const KIND = { mp3: 'audio/mpeg', ogg: 'audio/ogg', m4a: 'audio/mp4', wav: 'audio/wav' }, kindOf = type => type === 'audio/mpeg' ? 'mp3' : /ogg|opus/.test(type) ? 'ogg' : /mp4|m4a|aac/.test(type) ? 'm4a' : 'wav';
 const hints = () => (process.env.LINE_HINTS || '').split('|').map(h => h.trim()).filter(Boolean);
 
-// Without the answer nobody can be right, and without the owner's password nobody could ever approve a guess.
-const open = () => MOCK || !!(process.env.LINE_ANSWER && process.env.LINE_OWNER_PASSWORD);
+const byHand = () => process.env.LINE_LISTEN === 'later' || !MOCK && !process.env.SARVAM_API_KEY;
+// Without the answer nobody can be told whether they are right, and without the owner's password nobody could ever approve a guess.
+const open = () => MOCK || !!((process.env.LINE_ANSWER || byHand()) && process.env.LINE_OWNER_PASSWORD);
 // A guess costs about a quarter of a credit, two thirds of it for speaking the reply. So the whole site takes this many a day and no more.
 export const DAY = Math.max(0, +(process.env.LINE_DAY || 200));
 
@@ -69,7 +71,7 @@ export const POST = guard(async request => {
   limit(request, 'line-guess', { times: 20, minutes: 10 }); limit(request, 'line-guess-day', { times: 120, minutes: 1440 });
   const clip = await sound(request), bytes = Buffer.from(await clip.arrayBuffer()), wav = readWav(bytes), kind = kindOf(clip.type);
   if (wav && wav.pcm.length / wav.rate > 30.5) throw new Refusal(413, 'too long');
-  const paid = await oneMore('guess', DAY); if (!paid && !(wanted && await oneMore('later', 300))) return new Response('{"later":true}\n', { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8' } });
+  const paid = !byHand() && await oneMore('guess', DAY); if (!paid && !(wanted && await oneMore('later', 300))) return new Response('{"later":true}\n', { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8' } });
   const out = new TransformStream(), pen = out.writable.getWriter(), ink = new TextEncoder(), send = o => pen.write(ink.encode(JSON.stringify(MOCK ? { ...o, sample: true } : o) + '\n'));
   const seconds = wav ? +(wav.pcm.length / wav.rate).toFixed(2) : 0, store = guess => keep({ sound: bytes, type: KIND[kind], loud: wav ? pack(hush(loudness(wav.pcm, wav.rate))) : '', how: 'page', practice: MOCK || undefined, agreed: { public: true, adult: true, at: new Date().toISOString(), how: 'ticked the box on the page' }, ...guess });
   const work = async () => {
