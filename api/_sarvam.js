@@ -21,6 +21,8 @@ export class SarvamError extends Error {
   constructor(what, status) { super(`${what} failed (${status || 'no answer'})`); this.what = what; this.status = status; }
 }
 const pause = ms => new Promise(r => setTimeout(r, ms));
+// Nobody waits longer than this: what is late counts as failed.
+export const soon = (promise, ms, what = 'waiting') => { let t; return Promise.race([promise, new Promise((_, no) => { t = setTimeout(() => no(new SarvamError(what, 0)), ms); })]).finally(() => clearTimeout(t)); };
 const asJson = body => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 // One retry for a busy or broken server, none for a request that is wrong. Sarvam's own words stay out of the

@@ -23,10 +23,10 @@
 // There is also a drawer of hand-written jokes (public/paper/shapes.js and pool.js). Where Prism likes none of Sarvam's seven, one of those is
 // printed, and where the drawer knows this very kind of mishap, Prism has to like Sarvam's a lot. The page says how many were ours.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { hear, decide, write, MOCK, SarvamError } from './_sarvam.js';
+import { hear, decide, write, MOCK, SarvamError, soon } from './_sarvam.js';
 import { guard, limit, sound, Refusal } from './_http.js';
 import { store } from './_store.js';
-import { frontPage, fourJokes, soon, bag, JOKES, MOST } from './_desk.js';
+import { frontPage, fourJokes, bag, JOKES, MOST } from './_desk.js';
 import { NEWS } from '../public/paper/news.js';
 import { LINES, LANGS, WORDS, tongue } from '../public/paper/words.js';
 import { odds, written } from '../public/paper/practice.js';

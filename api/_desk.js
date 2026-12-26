@@ -5,7 +5,7 @@
 // written which. Short separate calls with twelve examples won: 11% of theirs got a 3, against 3% when one long call wrote the whole
 // paper. Five sets in one call, notes before writing, twice as many examples and a model that thinks first all came out worse.
 // The same ratings chose what Prism is asked, further down.
-import { decide, write, SarvamError } from './_sarvam.js';
+import { SarvamError, decide, soon, write } from './_sarvam.js';
 import { shape } from '../public/paper/shapes.js';
 import { THINGS } from '../public/paper/things.js';
 import { LINES } from '../public/paper/words.js';
@@ -220,12 +220,6 @@ const SEEN = EXAMPLES.flatMap(({ paper }) => LINES.filter(l => !l.endsWith('_set
 export const copied = sentence => Math.max(...SEEN.map(theirs => alike(sentence, theirs)));
 
 // ---------- the work
-export const soon = (promise, ms) => {
-  let t;
-  return Promise.race([promise, new Promise((_, no) => (t = setTimeout(no, ms, new SarvamError('deciding', 0))))]).finally(() =>
-    clearTimeout(t),
-  );
-};
 // n goes at once. Resolves with what is there: all of it, or whatever has come `more` milliseconds after the first
 const several = (n, ask, more) =>
   new Promise(done => {

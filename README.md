@@ -6,7 +6,7 @@ One is a newspaper nobody may laugh at. The other is a secret until Tuesday.
 
 ## The secret: क्या बन रहा है? (What's being made?)
 
-Hold a bowl of rice flour and say, on one breath and in your own language, what you think it is. Your voice pours the next stretch of a kolam, one unbroken line around a grid of dots, and your words hang from it. A voice then tells you, in your language, whether you're right, and gives you a hint.
+Hold a bowl of rice flour and say, on one breath and in your own language, what you think it is. Your voice pours the next stretch of a kolam, one unbroken line around a grid of dots, and your words hang from it. A voice then tells you, in your language, whether you're right. If you're wrong, it takes your guess completely seriously (a flying auto? “It would still ask for double the fare”) and gives you a hint.
 
 `public/line` · `api/line-*.js` · `tools/line`
 
@@ -27,8 +27,8 @@ Tell it something small that happened at home. A very serious editor reads it to
 | Model | Its job | In [`api/_sarvam.js`](api/_sarvam.js) |
 |---|---|---|
 | Saaras v4 | Writes down what people say, in the language they said it, and times every word | `hear` |
-| Sarvam 105B | Judges guesses, writes the replies, writes the news | `write`, `writeStream` |
-| Sarvam Prism | Decides whether a story is one we may joke about, and marks each joke before it's printed | `decide` |
+| Sarvam 105B | Judges guesses, and writes the replies and the news, with many tries at every joke | `write`, `writeStream` |
+| Sarvam Prism | Decides whether something is fit to joke about, and picks the joke that's told or printed | `decide` |
 | Bulbul v4 Flash | Speaks the replies and reads the paper aloud | `say`, `sayStream` |
 | Sarvam's latest TTS model | Performed the Editor's cough, the moment his voice cracks, and his laugh. We recorded them once, so the page never calls it | [`public/paper/clips`](public/paper/clips) |
 
