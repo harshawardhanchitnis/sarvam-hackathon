@@ -241,7 +241,8 @@ async function ask(clip, mine, z) {
       }
     }
   } catch { failed ||= 'lost'; }
-  if (later) { if (kept) remember({ id: kept.id, key: kept.key, text: 'Your guess, waiting for its words' }); settle(12); say($('hold'), LINE.again); body.classList.remove('answered'); return tell(...(kept ? LINE.later : LINE.tomorrow)); }
+  if (later) { if (kept) remember({ id: kept.id, key: kept.key, text: 'Your guess, waiting for its words' }); say($('hold'), LINE.again); if (!kept) { settle(12); body.classList.remove('answered'); return tell(...LINE.tomorrow); }
+    mode = 'answer'; tell(''); body.classList.add('answered'); $('reply').hidden = false; say($('hint'), LINE.later[0]); say($('hintEnglish'), LINE.later[1]); see(mine); offer(mine, [], '', ''); await wait(3600); if (mode === 'answer') settle(sent ? 16 : 10); return; }
   if (failed === 'nothing') return nothing('I couldn’t catch any words. One more time?');
   if (!heard || (LINE.judged && !verdict)) { settle(6); say($('hold'), LINE.again); body.classList.remove('answered'); return tell(failed === 'full' ? LINE.full : 'Your stretch is drawn, but the words got lost on the way. Try once more?'); }
   if (kept) { remember({ id: kept.id, key: kept.key, text: heard.text }); say($('how'), LINE.kept); setTimeout(() => say($('how'), 'One breath, any language'), 12000); }
@@ -254,7 +255,7 @@ async function ask(clip, mine, z) {
 // Their own words as a picture, to send to somebody. The button keeps its place on the step from the start, and lights up when the picture is there.
 let sent = null;
 async function offer(mine, hung, text, english) {
-  const b = $('send'); if (!b || !LINE.judged || !hung.length || body.classList.contains('flat')) return; b.classList.remove('ready'); say(b.lastElementChild, 'Share your guess'); b.hidden = false;
+  const b = $('send'); if (!b || !LINE.judged || text && !hung.length || body.classList.contains('flat')) return; b.classList.remove('ready'); say(b.lastElementChild, 'Share your guess'); b.hidden = false;
   try {
     const { photograph } = await import('./card.js'); await wait(1100); if (live !== mine || mode !== 'answer') throw 0; const site = /localhost|^[\d.]+$|claude/.test(location.hostname) ? '' : location.host + '/line';
     sent = await photograph(stage, { canvas, roll: tilt, spots: spots(d => mine.from + mine.dir * d, mine.length, hung), picture: { dawn: Math.max(day, .55), lampAt: [lamp.x, lamp.y], live, diya }, clock: () => clock, again: paintNow, text, english, place: site }); if (sent && live === mine) return b.classList.add('ready');

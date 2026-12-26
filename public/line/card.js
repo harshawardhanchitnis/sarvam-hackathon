@@ -3,6 +3,7 @@
 //
 //   const card = await photograph(stage, { canvas, roll, spots, picture, clock, again, text, english, place })    ->    { blob, text }
 //
+// text: what they said. Empty while nobody has written it down yet; then the picture says that a voice drew this.
 // spots: what has to be in it, as [x, y] on the ground. picture: what stage.draw() needs. again: paints the page as it was before.
 import { FONT, measure } from './words.js';
 export const W = 1080, H = 1350, EDGE = 896, GROUND = { left: .08, right: .92, top: .07, bottom: .60 };          // the step begins at EDGE; the stretch lies inside GROUND
@@ -23,8 +24,8 @@ export async function photograph(stage, { canvas, roll, spots, picture, clock, a
   g.drawImage(canvas, 0, 0); words.drop(title); paint.resize(...was); again();
   // On the step: what was said, in its own letters, and the question handed on.
   const write = (s, x, y, font, colour, align = 'center') => { g.font = font + ' ' + FONT; g.fillStyle = colour; g.textAlign = align; g.shadowColor = '#0b0a0c'; for (const blur of [14, 5]) { g.shadowBlur = blur; g.fillText(s, x, y); } g.shadowBlur = 0; };
-  let size = 56, lines; do { g.font = `700 ${size -= 4}px ${FONT}`; lines = rows(g, '“' + text + '”', 960); } while (lines.length > 2 && size > 34); g.direction = /[\u0600-\u06ff]/.test(text) ? 'rtl' : 'ltr';
+  let size = 56, lines; do { g.font = `700 ${size -= 4}px ${FONT}`; lines = rows(g, text ? '“' + text + '”' : 'I drew this with my voice.', 960); } while (lines.length > 2 && size > 34); g.direction = /[\u0600-\u06ff]/.test(text) ? 'rtl' : 'ltr';
   const top = (lines.length > 1 ? 1094 : 1118) + (english ? 0 : 12); lines.slice(0, 3).forEach((l, i) => write(l, W / 2, top + i * size * 1.2, `700 ${size}px`, '#fff4df')); g.direction = 'ltr'; if (english) write(rows(g, english, 1e9)[0], W / 2, top + (Math.min(3, lines.length) - 1) * size * 1.2 + 42, '500 30px', '#e9d8bd');
   write('What do you think it is?', 200, place ? 1256 : 1275, '700 36px', '#ffc02e', 'left'); if (place) write(place, 200, 1299, '500 28px', '#fff4df', 'left');
-  const blob = await new Promise(ok => card.toBlob(ok, 'image/jpeg', .9)); return blob && { blob, text: `My guess: “${text}”\nWhat do you think it is?${place ? `\nhttps://${place}` : ''}` };
+  const blob = await new Promise(ok => card.toBlob(ok, 'image/jpeg', .9)); return blob && { blob, text: `${text ? `My guess: “${text}”` : 'I drew this with my voice.'}\nWhat do you think it is?${place ? `\nhttps://${place}` : ''}` };
 }
