@@ -3,6 +3,7 @@
 //   node tools/paper/record.mjs go [hi en ...]   records what is missing in those languages (all of them if none is named)
 // Needs a Sarvam key and ffmpeg. Files go to public/paper/papers/<paper>-<language>/ and public/paper/clips/<language>/, and are listed
 // in public/paper/recorded.js. To change a voice: pick it in api/paper-say.js, delete that language's folders, and run this again.
+// But keep cough, laugh, breaks, hoho, youWin and youLaughed: Sarvam's latest TTS model performed those, and this tool cannot.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';

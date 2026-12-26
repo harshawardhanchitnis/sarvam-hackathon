@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { BAR, BEAT, GROUPS, nextOn } from '../public/shared/band.js';
 import { lead } from '../public/shared/clips.js';
 import { RAGA, SA, melody, pitch, voiced } from '../public/shared/doorstep.js';
+import { CLIPS, CRACKS } from '../public/paper/recorded.js';
+import { LANGS } from '../public/paper/words.js';
 
 const R = 44100, sound = x => ({ sampleRate: R, getChannelData: () => x });
 const voice = tones => { const x = new Float32Array(R * tones.length * 0.5 + R); tones.forEach((f, w) => { if (f) for (let i = 0; i < 0.4 * R; i++) { const t = i / R; for (let h = 1; h < 9; h++) x[Math.round(w * 0.5 * R) + i] += (0.2 / h) * Math.sin(2 * Math.PI * f * h * t); } }); return x; };
@@ -33,4 +35,9 @@ test('a calm voice and an excited one both make a tune worth hearing, and a long
 test('every sound the players ask for is there', () => {
   for (const n of ['burst', 'vamp', 'minute', 'minute-more', 'finale', 'tick', 'tock', 'swell', 'slip1', 'slip2', 'slip3', 'slip4', 'quiet']) assert.ok(existsSync(new URL(`../public/paper/music/${n}.mp3`, import.meta.url)), n);
   for (const n of ['dawn', 'pour', 'bowl-down', 'bowl-up', 'land1', 'land2', 'land3', 'land4', 'broom', 'string-low', 'string-high', 'bell']) assert.ok(existsSync(new URL(`../public/line/sound/${n}.mp3`, import.meta.url)), n);
+});
+test('the list of what the Editor recorded is exactly what is there, and he can cough and laugh in every language', () => {
+  const at = new URL('../public/paper/clips/', import.meta.url);
+  for (const l of LANGS) { assert.deepEqual([...CLIPS[l]].sort(), readdirSync(new URL(l + '/', at)).map(f => f.replace('.mp3', '')).sort(), l); assert.ok(CLIPS[l].includes('cough') && CLIPS[l].includes('laugh'), l); }
+  for (const l in CRACKS) assert.ok(CLIPS[l].includes('breaks') && CRACKS[l] > 1 && CRACKS[l] < 4, l);
 });

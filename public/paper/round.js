@@ -13,6 +13,7 @@ import {
   newAct,
   endAct,
   during,
+  quietly,
   rest,
   within,
   clip,
@@ -33,6 +34,7 @@ import {
 import { after, warm } from './ear.js';
 import { LOUD } from './sound.js';
 import { LINES } from './words.js';
+import { CRACKS } from './recorded.js';
 import { BEAT, GROUPS } from '../shared/band.js';
 
 const TUNE = [1, 1.125, 1.25, 1.5, 1.667, 2, 2.25, 2.5, 3, 3.333, 4]; // whoever joins later sounds higher
@@ -40,10 +42,12 @@ const MINUTE = 60,
   HOLD = 0.26; // how long it holds its breath before it gives in
 let clock = 0,
   held = 0,
-  by = '';
+  by = '',
+  broke = false, // his own voice has begun to go. From here he has lost, whoever laughs with him
+  laughed = false; // out loud, in a voice
 export const caught = who => {
   if (now.scene === 'read' && paper.S.timer != null && paper.S.burst < 0) {
-    by = who;
+    by = broke ? 'editor' : who;
     endAct();
   }
 };
@@ -56,6 +60,7 @@ export async function round(news, live = null) {
   now.read = false; // whether his voice has read a line of this paper
   $('away').hidden = true;
   by = '';
+  broke = laughed = false;
   unlock();
   awake(true);
   bright(false);
@@ -116,7 +121,7 @@ async function ears() {
   const opened = openEars().then(async mic => {
     if (!mic) return;
     if (!['read', 'club'].includes(now.scene)) return closeEars();
-    listenFor(() => caught('you'));
+    listenFor(() => broke || caught('you')); // whoever laughs along with him does not cut him short
   });
   await Promise.race([opened, new Promise(r => setTimeout(r, 8000))]);
 }
@@ -166,10 +171,26 @@ async function duel() {
   await rest(700);
   slip();
   await rest(900);
-  await stock('breaks'); // "Excuse me. I cannot read this." Then he goes
+  await breaking();
   slip();
   now.sound.swell(1.5);
   await rest(1250);
+}
+// "Excuse me. I cannot read this." Where an actor recorded it, his voice goes halfway through, and the page goes with it
+async function breaking() {
+  broke = true;
+  const at = CRACKS[now.news.lang];
+  if (at)
+    quietly(
+      (async () => {
+        if (!(await during(clip('breaks', now.news.lang)))) return;
+        await rest(at * 1000);
+        paper.hold(1.2);
+        paper.slip();
+        aside('His voice cracks.');
+      })(),
+    );
+  await stock('breaks');
 }
 // Something gets out past his moustache. A leak is only a little of it
 const slip = () => {
@@ -191,8 +212,7 @@ async function coughing(joke) {
   paper.hold(0.42);
   await rest(260);
   aside('He coughs.');
-  cough();
-  await rest(750);
+  await rest(Math.max(750, (await cough()) * 1000 + 150)); // whatever he says next would cut the cough off
   await stock('sorry');
   await read(joke + '_punch');
   paper.hold(0.68);
@@ -226,12 +246,13 @@ const closer = (secs, near = 1) => {
 };
 const back = secs => closer(secs, 0);
 async function cough() {
-  now.ear?.deaf(900, -100);
+  // how many seconds it lasts
+  const own = await Promise.race([clip('cough', now.news.lang), null]);
+  now.ear?.deaf((own ? own.duration * 1000 : 700) + 200, -100);
   paper.slip();
   paper.ring(0.6);
-  const c = await clip('cough', now.news.lang);
-  if (c) now.sound.play(c, { gain: LOUD.voice });
-  else now.sound.hum('cough');
+  if (own) now.sound.play(own, { gain: LOUD.coughs });
+  return own ? own.duration : now.sound.hum('cough');
 }
 
 async function giveIn() {
@@ -246,8 +267,9 @@ async function giveIn() {
   if (PACE === 1) band?.burst(ctx.currentTime + wait);
   paper.burst(wait);
   const own = await Promise.race([clip('laugh', now.news.lang), null]);
+  laughed = !!own;
   now.ear?.deaf((own ? own.duration * 1000 : 1700) + wait * 1000);
-  if (own) now.sound.play(own, { late: wait });
+  if (own) now.sound.play(own, { gain: LOUD.laughs, late: wait });
   else now.sound.hum('haha', { late: wait + 0.04 });
   now.sound.hum('pop', { late: wait });
   if (!calm) now.sound.hum('clatter', { late: wait });
@@ -257,7 +279,7 @@ async function giveIn() {
   kept.laughed();
   boards({ slow: true, click: () => now.sound.hum('flap') });
   caption(by === 'editor' ? 'He broke first. You win.' : `Caught at ${secondsOf(held)}.`);
-  await rest(own ? Math.max(2600, own.duration * 1000 + 200) : 2600);
+  await rest(own ? Math.max(2600, (wait + own.duration) * 1000) : 2600);
   band?.level(0.35);
   await stock(by === 'editor' ? 'youWin' : 'youLaughed');
   band?.level(1);
@@ -434,7 +456,8 @@ function finish(m) {
           : theirs > 0
             ? `Then the club laughed for ${secondsOf(theirs)}. Allow the microphone next time, and the seconds will be yours.`
             : 'The minute of laughing was skipped. The paper has noticed.';
-  $('imprint').textContent = now.live?.credit || (now.read && !now.live ? 'Read by Bulbul, a voice from Sarvam.' : '');
+  const read = now.live?.credit || (now.read && !now.live ? 'Read by Bulbul, a voice from Sarvam.' : '');
+  $('imprint').textContent = [read, laughed && 'Laughed by Sarvam’s latest TTS model.'].filter(Boolean).join(' ');
   const next = now.tomorrow?.();
   $('tomorrow').textContent = next ? 'Tomorrow’s paper: ' : '';
   if (next) $('tomorrow').append(Object.assign(document.createElement('span'), { lang: next.lang, textContent: next.headline }));

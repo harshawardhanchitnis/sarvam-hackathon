@@ -14,6 +14,7 @@ Somebody says one small thing that went wrong at home. Five seconds later it is 
 | Marks every joke, so the best draft is printed with the best lines of the others | Sarvam Prism | `api/paper-print.js`, `mark()` |
 | Writes new versions of the jokes that are still flat, and the English subtitles | Sarvam 105B Conversations | `api/paper-print.js` |
 | Reads every line in the Editor's voice | Bulbul v4 Flash | `api/paper-say.js` |
+| Coughs and laughs in 11 languages, and in six of them loses his voice in the middle of a sentence. Recorded beforehand | Sarvam's latest TTS model | `clips/`, `recorded.js` |
 
 Not every joke about your own story is Sarvam's. 105B always writes the headline and the news. But when we read its jokes, only about one in six was good, and the marks did not tell us which. So there is a drawer of hand-written jokes in English and Hindi (`shapes.js`), for 70 kinds of small mishap, with gaps for your own objects, and a few that suit any story. Where the drawer knows the mishap, its jokes are printed unless Prism is very sure of Sarvam's. Where it does not, only Sarvam's flat jokes are replaced. In the other nine languages all of it is Sarvam's. The last screen says how many of the four jokes came from the drawer.
 
@@ -32,7 +33,7 @@ npm test
 
 Without a Sarvam key the page uses practice answers, and says so. Put `SARVAM_API_KEY` in `.env` for the real thing. The tests never need a key: `tests/paper-live.test.mjs` brings a small stand-in for Sarvam with it.
 
-`node tools/paper/record.mjs` tells what it would cost to record the ready-made papers in his voice, and `node tools/paper/record.mjs go hi en` does it. Hindi and English are recorded already.
+`node tools/paper/record.mjs` tells what it would cost to record the ready-made papers in his voice, and `node tools/paper/record.mjs go hi en` does it. Hindi and English are recorded already. It leaves alone what is there, so it never replaces the cough, the laugh and the other lines an actor performed.
 
 To see how a real phone is doing, tap "Days since anyone laughed" three times, quickly.
 

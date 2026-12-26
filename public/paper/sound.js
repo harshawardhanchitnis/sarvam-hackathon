@@ -30,8 +30,10 @@ export const LOUD = {
   flap: 0.11,
   pop: 0.5,
   cough: 0.52,
+  coughs: LEVELS.voice, // the recorded one
   snort: 0.35,
   haha: 0.3,
+  laughs: LEVELS.voice * 1.6, // the recorded one, over the whole band
   hohoMade: 0.56, // when there is no recording of it
   stamp: 0.5,
   press: 0.95,

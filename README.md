@@ -30,6 +30,7 @@ Tell it something small that happened at home. A very serious editor reads it to
 | Sarvam 105B | Judges guesses, writes the replies, writes the news | `write`, `writeStream` |
 | Sarvam Prism | Decides whether a story is one we may joke about, and marks each joke before it's printed | `decide` |
 | Bulbul v4 Flash | Speaks the replies and reads the paper aloud | `say`, `sayStream` |
+| Sarvam's latest TTS model | Performed the Editor's cough, the moment his voice cracks, and his laugh. We recorded them once, so the page never calls it | [`public/paper/clips`](public/paper/clips) |
 
 The API key stays on the server. The page only ever talks to the functions in `api/`.
 
