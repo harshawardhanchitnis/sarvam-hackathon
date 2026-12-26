@@ -110,7 +110,14 @@ const ended = () => {
   makePicture();
   if (!now.news.live) kept.write({ read: { ...kept.read().read, [now.news.id]: kept.today() } });
 }; // the first paper anyone sees is the best one, then the next
-setUp({ spare, lang, ended, oops });
+const speak = l => {
+    lang = $('lang').value = $('lang').lang = l;
+    setUp({ spare, lang, ended, oops, met });
+  },
+  // Whoever tells a story in Tamil gets the next papers in Tamil too, unless they have chosen a language themselves
+  met = l => {
+    if (l !== lang && l !== 'en' && langs.includes(l) && !kept.read().lang) speak(l);
+  };
 now.tomorrow = () => {
   const { tomorrow } = choice();
   return tomorrow && take(tomorrow);
@@ -191,13 +198,15 @@ addEventListener('keydown', e => {
 });
 
 const langs = Object.keys(WORDS).filter(l => NEWS.some(n => n[l]));
-if (langs.includes(kept.read().lang)) lang = kept.read().lang;
 $('lang').innerHTML = langs.map(l => `<option value="${l}" lang="${l}">${WORDS[l].name}</option>`).join('');
-$('lang').value = $('lang').lang = lang;
+// what they chose, or the first Indian language their phone asks for, or Hindi
+speak(
+  [kept.read().lang, ...(navigator.languages || []).map(l => l.toLowerCase().split('-')[0]).filter(l => l !== 'en')].find(l => langs.includes(l)) ||
+    'hi',
+);
 $('lang').onchange = e => {
-  lang = e.target.lang = e.target.value;
-  kept.write({ lang });
-  setUp({ spare, lang, ended, oops });
+  kept.write({ lang: e.target.value });
+  speak(e.target.value);
   cover();
 };
 

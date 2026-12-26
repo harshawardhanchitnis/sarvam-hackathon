@@ -39,9 +39,10 @@ export const EXAMPLES = ['Salt went into the tea', 'The keys were in the fridge'
 let spare = null,
   hint = 'hi',
   ended = null,
-  oops = null; // spare(): a ready-made paper. ended() runs after the round, oops(e) if something breaks
+  oops = null,
+  met = null; // met(lang): somebody told a story in this language. spare(): a ready-made paper. ended() runs after the round, oops(e) if something breaks
 export function setUp(o) {
-  ({ spare, ended, oops } = o);
+  ({ spare, ended, oops, met } = o);
   hint = o.lang;
 }
 
@@ -348,6 +349,7 @@ export async function print(story) {
     }
     const tongue = job.box.get('tongue');
     if (tongue) return another(heard.text);
+    met(heard.lang);
     let ruling = (await within(job.get('verdict'), left(LATE))) || 'ask';
     if (ruling === 'help' || ruling === 'gentle') return sorry(ruling);
     if (ruling === 'ask') {
@@ -420,15 +422,16 @@ async function late({ text, lang }, { why, by, greeted }) {
     );
     return type ? tell() : ready(spare());
   }
+  met(lang);
   const own = shape(text, lang) || sworn(text, lang, kept.told());
   if (!own) {
     const paper = spare(lang),
       other = await choice(
-      `He can’t write in ${WORDS[lang]?.english || 'that language'} today.`,
-      `Sarvam does that for him, and ${out}. By hand he writes only Hindi and English.`,
-      paper.lang === lang ? 'Read today’s paper' : `Read one in ${WORDS[paper.lang].english}`,
-      'Go back',
-    );
+        `He can’t write in ${WORDS[lang]?.english || 'that language'} today.`,
+        `Sarvam does that for him, and ${out}. By hand he writes only Hindi and English.`,
+        paper.lang === lang ? 'Read today’s paper' : `Read one in ${WORDS[paper.lang].english}`,
+        'Go back',
+      );
     return other ? ready(paper) : tell();
   }
   const ours = ownVerdict(text);
