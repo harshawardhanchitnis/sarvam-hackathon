@@ -1,12 +1,12 @@
 // The hand-written papers for people's own stories: they fit the stories they should, and nothing else.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WORK, UNSEEN } from './paper-told.mjs';
-const { shape, anything, KIND_IDS } = await import('../public/paper/shapes.js'),
+import { WORK, UNSEEN, SERIOUS } from './paper-told.mjs';
+const { shape, anything, sworn, KIND_IDS } = await import('../public/paper/shapes.js'),
   { LINES, tongue } = await import('../public/paper/words.js'),
   { THINGS } = await import('../public/paper/things.js'),
-  { MOST, fromDrawer } = await import('../api/paper-print.js'),
-  { written } = await import('../public/paper/practice.js');
+  { MOST, fromDrawer, verdict } = await import('../api/paper-print.js'),
+  { written, odds } = await import('../public/paper/practice.js');
 
 const LIKE = { alarm: ['alarm', 'evening'], wash: ['wash', 'tissue'] };
 const whole = (p, lang, name) => {
@@ -67,4 +67,28 @@ test('the language of typed words, Hindi in English letters too', () => {
   for (const hint of ['hi', 'en']) for (const [lang, told] of [...WORK, ...UNSEEN]) assert.equal(tongue(told, hint), lang, told);
   assert.equal(tongue('chabi fridge ke andar mili, subah se dhoond rahe the', 'hi'), 'hi');
   assert.equal(tongue('Salt went into the tea', 'hi'), 'en');
+});
+test('without Sarvam nothing that may hurt is printed before asking, and what is not known is asked about', () => {
+  for (const [lang, told] of SERIOUS) {
+    assert.notEqual(verdict(odds(told)), 'print', told);
+    assert.equal(shape(told, lang), null, told);
+  }
+  for (const told of ['We lost our dog last week.', 'My grandmother fell in the bathroom and laughed.', 'Bruno did not finish his dinner.'])
+    assert.notEqual(verdict(odds(told)), 'print', told);
+  for (const [, told, kind] of [...WORK, ...UNSEEN]) if (kind && !/boss/.test(told)) assert.equal(verdict(odds(told)), 'print', told);
+});
+test('a story no paper fits is quoted, whatever it looks like', () => {
+  for (const [lang, told] of [
+    ['en', 'my zip broke!!! right in the middle of the metro... everyone saw'],
+    ['en', 'one sock'],
+    ['en', 'So basically the atta became too watery and then I added flour and then it was too hard and then water again and now it is late'],
+    ['hi', 'आज झोले की डंडी टूट गई और सारे टमाटर सड़क पर लुढ़कते हुए सीधे पड़ोसी के गेट तक पहुँच गए, बहुत देर तक उठाते रहे'],
+  ]) {
+    const p = sworn(told, lang);
+    assert.ok(p.lead.length <= MOST.lead * 1.32, p.lead);
+    assert.ok(!/[!?]|\.\.|undefined|function/.test(LINES.map(l => p[l]).join(' ')), told);
+    assert.ok(p.lead.includes(told.split(/[!.,\s]/)[1]));
+    assert.deepEqual(p, sworn(told, lang));
+  }
+  assert.equal(sworn('ஒரு கதை', 'ta'), null);
 });

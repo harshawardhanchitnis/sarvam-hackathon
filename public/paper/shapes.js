@@ -3,7 +3,9 @@
 // whole of one when Sarvam cannot be reached.
 //
 //   shape('I put salt in the tea', 'en')     // a paper like those in news.js, with the kind of mishap as its id. null when none fits
-//   anything('My son drew on the wall', 'en')     // one that suits every small story, because it claims nothing. null in other languages
+//   anything('...', 'en')        // jokes that suit every small story, because they claim nothing. null in other languages
+//   sworn('...', 'en')           // a whole paper that quotes the person's own sentence as evidence
+//   serious(text), tender(text)  // surely, or perhaps, not for jokes
 //
 // Each paper is nine lines, in the order of LINES in words.js. {thing} is a gap. {was|were} follows the thing: one or several in English,
 // masculine, feminine or several in Hindi. A Hindi word that changes before को, से and में has a second form: {thing.o}.
@@ -193,6 +195,34 @@ export const serious = text => grave(plain(String(text || '')));
 const SERIOUS = say(
   'die~|died|dead~|death|passed away|funeral|cremat|suicide|kill (?:my|him|her)|hospital|surgery|operation|cancer|fractur|bleed|blood|stitches|unconscious|faint|fever|vomit|poison|electrocut|accidents?~|ambulance|fire (?:broke|start)|caught fire|on fire|gas leak|leaking gas|smell of gas|short circuit|blister|(?:badly|severely) burnt?|burnt? (?:my|his|her|the baby.s) (?:hand|finger|arm|leg|face|foot|tongue)|(?:hand|arm|finger|face|leg)s? (?:is |are |was |got )?(?:badly )?burn|hit me|beat(?:s|ing)? me|robbed|theft|मर ग|मौत|मृत्यु|देहांत|गुजर ग|नहीं रह[ीे]~|उठी (?:ही )?नहीं|अस्पताल|ऑपरेशन|कैंसर|हड्डी|खून|बेहोश|बुखार|उल्टिय|जहर|करंट|दुर्घटना|एक्सीडेंट|आग लग|गैस (?:लीक|की बदबू)|लीक हो|शॉर्ट सर्किट|छाले|(?:हाथ|उंगली|पैर|चेहरा|जीभ) (?:\\S+ )?जल|मारता|चोरी|mar ga[yi]|maut|dehant|guzar ga|uthi (?:hi )?nahi|hospital|operation|bukhar|khoon|behosh|accident~|aag lag|gas leak|haath (?:\\S+ )?jal|chori',
 );
+
+// People and animals who are lost, hurt or sad, quarrels, and work or money that is gone. Too careful on purpose
+const WHO =
+    '(?:my |our |the )?(?:son|daughter|child|children|kids?~|baby|toddler|boy|girl|wife|husband|mother|father|mummy|mum~|mom~|papa|dad~|daddy|amma|appa|aai|baba|brother|sister|bhai|didi|uncle|aunt|grand(?:ma|pa|mother|father)|dadi|nani|dada|nana|friend|maid|old man|old woman)',
+  PET = '(?:my |our |the )?(?:dog|cat|puppy|kitten|parrot|rabbit|hamster|cow|goat|fish|tommy|bruno|pet~)',
+  WHO_HI = '(?:बेटा|बेटी|बेटे|बच्च|मम्मी|मां|माता|पापा|पिता|दादी|दादा|नानी|नाना|भाई|भैया|दीदी|बहन|पति|पत्नी|चाचा|चाची|मामा|मौसी|दोस्त)',
+  PET_HI = '(?:कुत्त|बिल्ली|तोत|खरगोश|गाय|बकरी|मछली)',
+  WHO_LATIN = '(?:beta|beti|bete|bach+[aeoh]+|mummy|maa~|papa|dadi|dada|nani|nana|bhai|bhaiya|didi|behen|pati|patni|chacha|dost)',
+  PET_LATIN = '(?:kutt[ae]|billi|tota|khargosh|gaay|machhli)',
+  GONE =
+    '(?:lost|missing|gone|disappeared|ran away|run away|flew away|not come (?:home|back)|not (?:moving|waking|eating|breathing|returned)|did ?n.?t (?:wake|come (?:home|back))|left us|passed)',
+  NEAR = '[^.]{0,30}';
+const TENDER = say(
+  [
+    `(?:${WHO}|${PET})${NEAR}(?:${GONE}|fell (?!asleep)|fallen|slipped|hurt|injur|swallow|crying|cried|not (?:talking|speaking)|drunk|sick~|ill~|unwell|dizzy|old age home)`,
+    `(?:lost|missing) ${PET}`,
+    `(?:i|he|she|they) (?:fell (?!asleep)|slipped|was hit)|hit (?:his|her|my) head|cut my (?:finger|hand)|skidded`,
+    'fight~|fought|quarrel|argument|divorce|break ?up|broke up|separated|drunk|not (?:talking|speaking|spoken) to|lonely|alone~|cry~|crying|depress|threw a|lost (?:his|her|my|their) job|laid off|fired~|loan~|debt|anniversary|bottle in (?:her|his) mouth|phenyl|medicines?~|tablets?~',
+    `${WHO_HI}${NEAR}(?:गिर (?:ग|पड)|फिसल|खो ग|गुम|गायब|नहीं लौट|बीमार|चक्कर|रो रह|बात नहीं|छोड़ ग|चल बसे|बीच नहीं|नहीं खा|खाया नहीं|के जाने)`,
+    `${PET_HI}${NEAR}(?:खो ग|गुम|गायब|नहीं लौट|उड़ ग|बीमार|भाग ग|नहीं उठ)`,
+    'झगड़|झगड|लड़ाई|तलाक|रूठ|शराब|नौकरी|कर्ज|अकेल|रोना|रो रह|उंगली कट|हाथ कट|चोट|दवाई|दवा~|इलाज|रिपोर्ट आई|निशान',
+    `${WHO_LATIN}${NEAR}(?:gir (?:ga|pad)|phisal|fisal|kho ga|gum |gayab|nahi laut|bimar|chakkar|ro rah|baat nahi|chhod ga|nahi kha|khaya nahi)`,
+    `${PET_LATIN}${NEAR}(?:kho ga|gum |gayab|nahi laut|bimar|bhag ga|ud ga)`,
+    'jhagd|ladai|talaq|sharab|naukri|karz|akela|akele|rona~|ro rah|chot~|dawai|dawa~|ungli kat|nishan|report aayi',
+  ].join('|'),
+);
+// may this be about something that hurts? Then nothing here jokes about it before the person has been asked
+export const tender = text => TENDER.test(plain(String(text || '')));
 
 // ---------- finding things in a story
 const first = (list, t) => {
@@ -759,6 +789,132 @@ const KINDS = [
       '{where} शांति। हल्की धूल, शाम तक हटने के आसार।',
       'भूल सुधार। हमने {thing.o} को ग़ायब बताया था।',
       '{वह|वह|वे} आराम कर {रहा था|रही थी|रहे थे}।',
+    ],
+  },
+  {
+    id: 'waved',
+    drawing: 'other',
+    fit: t =>
+      has(t, 'waved|waving|said (?:hi|hello)|hugged|greeted|हाथ हिला|नमस्ते (?:कर|कह|बोल)|hath hila|haath hila|namaste (?:kar|kah|bol)') &&
+      has(t, 'stranger|wrong|someone else|behind me|not me|did ?n.?t know|mannequin|अजनबी|किसी और|गलत|पीछे|ajnabi|kisi aur|galat|peeche') &&
+      {},
+    en: [
+      'Greeting delivered in full to wrong person',
+      'A greeting set out yesterday with great warmth. It was already in the air when the facts arrived.',
+      'The hand was asked why it had not turned back.',
+      'It became a hair check.',
+      'Experts have measured how long it lasted.',
+      'Two seconds. Still going.',
+      'Warm at first, then a long cool spell until the corner.',
+      'A correction. We called them a stranger.',
+      'They nod every day now.',
+    ],
+    hi: [
+      'पूरा अभिवादन ग़लत व्यक्ति तक पहुँचा',
+      'कल एक अभिवादन बहुत अपनेपन से निकला। सच्चाई पहुँची, तब तक हाथ हवा में था।',
+      'हाथ से पूछा गया कि वह लौटा क्यों नहीं।',
+      'वह बाल ठीक करने लगा।',
+      'विशेषज्ञों ने नापा कि यह कितनी देर चला।',
+      'दो सेकंड। अब भी जारी है।',
+      'शुरू में गरमाहट, फिर मोड़ तक लंबी ठंडक।',
+      'भूल सुधार। हमने उन्हें अजनबी बताया था।',
+      'अब रोज़ नमस्ते होती है।',
+    ],
+  },
+  {
+    id: 'date',
+    drawing: 'clock',
+    fit: t =>
+      has(t, 'booked|booking|ticket|appointment|reservation|party|wedding|movie|बुक|टिकट|अपॉइंटमेंट|शादी|पार्टी|booking|shaadi') &&
+      has(
+        t,
+        'wrong (?:date|day|month|week)|(?:next|last) (?:month|week|year)|day (?:early|late|before|after)|गलत (?:तारीख|दिन|महीन)|अगले (?:महीने|हफ्ते|दिन)|एक दिन (?:पहले|बाद)|galat (?:din|date|tarikh)|agle (?:mahine|hafte|din)',
+      ) &&
+      {},
+    en: [
+      'Booking correct in every detail except when',
+      'Everything was arranged yesterday down to the last seat. The calendar had a different view.',
+      'The calendar was asked for its side.',
+      'It is always turned to us.',
+      'Experts have checked the booking twice.',
+      'Lovely seats.',
+      'Clear on the day itself, whichever day that was.',
+      'A correction. We called it bad timing.',
+      'The time was right.',
+    ],
+    hi: [
+      'बुकिंग में सब सही, सिर्फ़ तारीख़ छोड़कर',
+      'कल आख़िरी सीट तक पूरा इंतज़ाम हो चुका था। कैलेंडर की राय अलग थी।',
+      'कैलेंडर से उसका पक्ष पूछा गया।',
+      'वह सामने ही टँगा है।',
+      'विशेषज्ञों ने बुकिंग दो बार जाँची।',
+      'सीटें बहुत अच्छी हैं।',
+      'उस दिन आसमान साफ़ रहेगा, वह दिन जो भी हो।',
+      'भूल सुधार। हमने लिखा था कि समय ग़लत था।',
+      'समय सही था।',
+    ],
+  },
+  {
+    id: 'mop',
+    drawing: 'clothes',
+    fit: t =>
+      has(t, 't-?shirt|shirt|saree|sari|dupatta|kurta|jeans|towel|टी-?शर्ट|शर्ट|कमीज|कुर्त|दुपट्ट|तौलिय|kurta|tshirt') &&
+      has(t, 'mop|dust(?:er|ing) ?cloth|duster|wiping|cleaning cloth|rag~|पोंछ|पोछ|डस्टर|pochh?a|jhadan|झाड़न') &&
+      {},
+    en: [
+      'Garment moves to a role on the ground',
+      'A piece of clothing began a new job yesterday. It was not interviewed.',
+      'The cupboard was asked when it had last seen it.',
+      'Folded, and hopeful.',
+      'Experts have inspected its work.',
+      'The floor is spotless.',
+      'Damp near the floor, moving slowly from room to room.',
+      'A correction. We called it old.',
+      'It says experienced.',
+    ],
+    hi: [
+      'कपड़े को मिली ज़मीन से जुड़ी नई ज़िम्मेदारी',
+      'कल एक कपड़े ने नया काम शुरू किया। उसका इंटरव्यू नहीं हुआ था।',
+      'अलमारी से पूछा गया कि उसे आख़िरी बार कब देखा।',
+      'तह किया हुआ, उम्मीद में।',
+      'विशेषज्ञों ने उसके काम की जाँच की।',
+      'फ़र्श चमक रहा है।',
+      'फ़र्श के पास नमी, धीरे धीरे एक कमरे से दूसरे कमरे तक।',
+      'भूल सुधार। हमने उसे पुराना बताया था।',
+      'वह ख़ुद को अनुभवी कहता है।',
+    ],
+  },
+  {
+    id: 'toomuch',
+    drawing: 'food',
+    fit: t =>
+      has(t, 'atta|dough|flour|rice~|food|biryani|rotis?|आटा|चावल|खाना|रोटी|chawal|khana') &&
+      has(
+        t,
+        'too much|way more|whole (?:colony|building|street)|for (?:twenty|thirty|fifty|a hundred)|leftover|more (?:flour|water)|ज्यादा (?:बन|पानी|हो)|पूरे मोहल्ले|पूरी (?:कॉलोनी|बिल्डिंग)|(?:zyada|jyada) (?:ban|paani|pani|ho)|poori (?:building|colony)',
+      ) &&
+      {},
+    en: [
+      'Kitchen announces record output',
+      'A small amount was planned yesterday. It grew, was corrected, and grew again.',
+      'The largest pot was asked if it could help.',
+      'It has called its cousin.',
+      'Experts have worked out how long it will last.',
+      'They were given some.',
+      'Same meal on Sunday, Monday and most of Tuesday.',
+      'A correction. We wrote that this was for the family.',
+      'You are all invited.',
+    ],
+    hi: [
+      'रसोई ने रिकॉर्ड उत्पादन की घोषणा की',
+      'कल थोड़ा सा बनाने की योजना थी। वह बढ़ा, उसे ठीक किया गया, और वह फिर बढ़ा।',
+      'सबसे बड़े पतीले से मदद माँगी गई।',
+      'उसने अपने भाई को बुलाया।',
+      'विशेषज्ञों ने हिसाब लगाया कि यह कब तक चलेगा।',
+      'उन्हें भी थोड़ा दिया गया।',
+      'रविवार, सोमवार और मंगलवार को वही खाना रहने के आसार।',
+      'भूल सुधार। हमने लिखा था कि यह घरवालों के लिए है।',
+      'आप सब आमंत्रित हैं।',
     ],
   },
   {
@@ -1851,7 +2007,7 @@ export const KIND_IDS = KINDS.map(k => k.id);
 export function shape(text, lang) {
   if (lang !== 'en' && lang !== 'hi') return null;
   const t = plain(String(text || ''));
-  if (grave(t)) return null;
+  if (grave(t) || TENDER.test(t)) return null;
   for (const k of KINDS) {
     const gaps = k.fit(t);
     if (!gaps) continue;
@@ -1946,6 +2102,93 @@ export function anything(text, lang) {
     english: lang === 'en' ? null : set('en'),
   };
 }
+// ---------- the person's own sentence as evidence, for a whole paper when nothing fits and Sarvam did not write. Only once the tone is settled
+const NUMBERS = {
+  en: 'No One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen Twenty'.split(
+    ' ',
+  ),
+  hi: 'शून्य एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस'.split(' '),
+};
+const SWORN = {
+  en: {
+    headline: ['Statement received from one home, believed', 'Home speaks out, paper prints every word', 'Household matter is now official'],
+    lead: q => `“${q}.” This statement reached the paper yesterday. It has been stamped.`,
+    statement: [
+      ['The statement was read out to the furniture.', 'The sofa confirmed it.'],
+      ['The wall clock was asked to confirm the statement.', 'It had been there.'],
+      ['The statement was shown to the fridge.', 'It opened up a little.'],
+    ],
+    expert: [
+      ['Experts have counted the words in the statement.', n => `${n}. All of them true.`],
+      ['Experts have read the statement twice.', 'It was worse the second time.'],
+      ['Experts have looked for a mistake in the statement.', 'Only the one it is about.'],
+    ],
+    weather: [
+      'Sighing in several rooms, clearing after tea.',
+      'Quiet at first, then laughter spreading from the kitchen.',
+      'Mostly normal, with one exception, stated above.',
+    ],
+    correction: [
+      ['A correction. We had planned to improve the statement.', 'It was finished.'],
+      ['A correction. We promised it would stay in the family.', 'This is a newspaper.'],
+      ['A correction. We called the statement a rumour.', 'It has been signed.'],
+    ],
+  },
+  hi: {
+    headline: ['एक घर से बयान मिला, भरोसा किया गया', 'घर ने चुप्पी तोड़ी, अख़बार ने छापी', 'घर का मामला अब सरकारी तौर पर दर्ज'],
+    lead: q => `“${q}।” यह बयान कल अख़बार को मिला। इस पर मुहर लग चुकी है।`,
+    statement: [
+      ['यह बयान सोफ़े को पढ़कर सुनाया गया।', 'उसने पुष्टि कर दी।'],
+      ['दीवार घड़ी से बयान की पुष्टि माँगी गई।', 'वह मौक़े पर मौजूद थी।'],
+      ['यह बयान फ्रिज को दिखाया गया।', 'वह थोड़ा खुलकर बोला।'],
+    ],
+    expert: [
+      ['विशेषज्ञों ने बयान के शब्द गिने।', n => `${n}। सब के सब सच।`],
+      ['विशेषज्ञों ने बयान दो बार पढ़ा।', 'दूसरी बार और बुरा लगा।'],
+      ['विशेषज्ञों ने बयान में ग़लती ढूँढी।', 'सिर्फ़ वही, जिसका ज़िक्र है।'],
+    ],
+    weather: ['कई कमरों में ठंडी साँसें, चाय के बाद राहत।', 'शुरू में शांति, फिर रसोई से फैलती हँसी।', 'ज़्यादातर सब सामान्य। एक अपवाद, जो ऊपर दर्ज है।'],
+    correction: [
+      ['भूल सुधार। हम इस बयान को बेहतर बनाने वाले थे।', 'वह पहले से पूरा था।'],
+      ['भूल सुधार। हमने वादा किया था कि बात घर में रहेगी।', 'यह अख़बार है।'],
+      ['भूल सुधार। हमने बयान को अफ़वाह बताया था।', 'उस पर दस्तख़त हैं।'],
+    ],
+  },
+};
+const LONG = 78;
+export function sworn(text, lang) {
+  if (!SWORN[lang]) return null;
+  // as they said it, on one line, without the last full stop, and cut at a word when it is long
+  const all = String(text || '')
+      .replace(/["“”«»]/g, '')
+      .replace(/\s*[!?…।.]+\s*(?=\S)/g, ', ')
+      .replace(/\s+/g, ' ')
+      .replace(/[\s,;:!?…।.]+$/, '')
+      .trim(),
+    said = all.length <= LONG ? all : all.slice(0, LONG + 1).replace(/[\s,;:]+\S*$/, ''),
+    count = said.split(/\s+/).length;
+  if (!said || said.length < 4) return null;
+  let n = 7;
+  for (const c of plain(all)) n = (n * 31 + c.codePointAt(0)) >>> 0;
+  const set = l => {
+    const at = (part, k) => SWORN[l][part][Math.floor(n / 3 ** k) % 3],
+      punch = (p, words) => (typeof p === 'function' ? p(NUMBERS[l][words] || words) : p),
+      [s, e, c] = [at('statement', 1), at('expert', 2), at('correction', 4)],
+      quote = l === 'en' ? cap(said) : said;
+    return Object.fromEntries(
+      LINES.map((name, i) => [name, [at('headline', 0), SWORN[l].lead(quote), ...s, e[0], punch(e[1], count), at('weather', 3), ...c][i]]),
+    );
+  };
+  return {
+    id: 'sworn',
+    lang,
+    drawing: 'paper',
+    object: lang === 'en' ? 'the statement' : 'बयान',
+    ...set(lang),
+    deck: '',
+    english: lang === 'en' ? null : set('en'),
+  };
+}
 // what stands under the picture when the story has no gap for it
 const NAMES = {
   mute: { en: 'microphone', hi: 'माइक' },
@@ -1976,5 +2219,9 @@ const NAMES = {
   nowater: { en: 'bucket', hi: 'बाल्टी' },
   iron: { en: 'iron', hi: 'प्रेस' },
   curdled: { en: 'milk', hi: 'दूध' },
+  waved: { en: 'hand', hi: 'हाथ' },
+  date: { en: 'calendar', hi: 'कैलेंडर' },
+  mop: { en: 'cloth', hi: 'कपड़ा' },
+  toomuch: { en: 'dinner', hi: 'खाना' },
   wrongitem: { en: 'box', hi: 'डिब्बा' },
 };

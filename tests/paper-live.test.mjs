@@ -78,6 +78,20 @@ const tell = async text => {
   marks = () => readdir(path.join(data, 'paper-live')).catch(() => []),
   spoken = () => calls.filter(u => u.startsWith('/text-to-speech')).length;
 
+// a day of its own for one test, with the marks of the others put back afterwards
+const fresh = async t => {
+  const kept = await marks(),
+    clear = async () => {
+      for (const f of await marks()) await rm(path.join(data, 'paper-live', f));
+    };
+  await clear();
+  t.after(async () => {
+    refuse = null;
+    await clear();
+    for (const f of kept) await writeFile(path.join(data, 'paper-live', f), '1');
+  });
+};
+
 test('a story becomes a paper, takes one ticket, and nothing is spoken until the page asks for it', async () => {
   const said = await tell('The kettle boiled and I forgot it'),
     lines = said.filter(o => o.line).map(o => o.line[0]);
@@ -111,20 +125,11 @@ test('a sad story is not printed', async () => {
 });
 test('when Sarvam has too much to do, the page is told so', async () => {
   refuse = '/v2/chat';
-  assert.deepEqual((await tell('The kettle boiled again today')).at(-1), { sorry: 'busy' });
+  assert.deepEqual((await tell('கெண்டி இன்று மீண்டும் கொதித்தது')).at(-1), { sorry: 'busy' });
   refuse = null;
 });
 test('a mishap we have jokes for: Sarvam writes the news, and the page is told which jokes are ours', async t => {
-  const kept = await marks(),
-    clear = async () => {
-      for (const f of await marks()) await rm(path.join(data, 'paper-live', f));
-    };
-  await clear();
-  t.after(async () => {
-    refuse = null;
-    await clear();
-    for (const f of kept) await writeFile(path.join(data, 'paper-live', f), '1');
-  });
+  await fresh(t);
   const before = calls.length,
     said = await tell('I put salt in the tea instead of sugar'),
     line = l => said.find(o => o.line?.[0] === l).line[1];
@@ -132,11 +137,18 @@ test('a mishap we have jokes for: Sarvam writes the news, and the page is told w
   assert.ok(!said.some(o => o.ours));
   assert.equal(calls.slice(before).filter(u => u.includes('chat')).length, 3);
   refuse = '/v2/chat';
+  const quoted = await tell('The kettle boiled again today'); // in English and Hindi he quotes the person instead
+  assert.equal(quoted.find(o => o.ours).ours, 'all');
+  assert.match(quoted.find(o => o.line?.[0] === 'lead').line[1], /The kettle boiled again today/);
   const alone = await tell('I put salt in the tea instead of sugar');
   refuse = null;
   assert.equal(alone.find(o => o.ours).ours, 'all');
   assert.match(alone.find(o => o.line?.[0] === 'expert_punch').line[1], /Both are white/);
   assert.ok(alone.at(-1).done);
+});
+test('Sarvam says a story is fine, and our own guard is not sure: he asks first', async t => {
+  await fresh(t);
+  assert.ok((await tell('Our dog is lost since Monday')).some(o => o.verdict === 'ask'));
 });
 test('after the last story of the day nothing more is asked of Sarvam', async () => {
   assert.equal((await marks()).length, 3);

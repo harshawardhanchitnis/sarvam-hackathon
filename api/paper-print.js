@@ -27,7 +27,7 @@ import { NEWS } from '../public/paper/news.js';
 import { LINES, LANGS, WORDS, tongue } from '../public/paper/words.js';
 import { THINGS } from '../public/paper/things.js';
 import { odds, written } from '../public/paper/practice.js';
-import { shape, anything } from '../public/paper/shapes.js';
+import { shape, anything, sworn, serious, tender } from '../public/paper/shapes.js';
 
 // ---------- how many stories. One costs up to 1.2 rupees with tax, most of it for his voice, so there is a number for a day and a
 // number in all: 250 can never cost more than 300 rupees. Change them on the server, without touching the code.
@@ -450,19 +450,22 @@ async function edit({ clip, typed }, send, gone) {
   send({ heard: { text, lang } });
   if (!LANGS.includes(lang)) return (back(), send({ tongue: said.lang }));
 
+  let toned = false;
   const tone = decide(text, ASKS, { sample: odds(text) })
       .then(verdict)
+      .then(v => ((toned = true), v === 'print' && !MOCK && (serious(text) || tender(text)) ? 'ask' : v)) // one question too many is better
       .catch(() => 'ask'), // no answer about the tone: ask the person
     paper = draftAll(lang, text);
   paper.catch(() => {});
   const ruling = await tone;
   send({ verdict: ruling });
   if (ruling === 'gentle' || ruling === 'help') return;
-  const ready = MOCK ? null : shape(text, lang);
+  let ready = MOCK ? null : shape(text, lang);
   let whole = false;
   const { refused, best, shots } = await paper.catch(e => {
+    ready ||= toned && !MOCK ? sworn(text, lang) : null;
     if (!ready || !(e instanceof SarvamError)) throw e;
-    whole = true; // Sarvam could not write this one, and we have one just like it
+    whole = true; // Sarvam could not write this one. We have one just like it, or one that quotes them
     return { best: { draft: { ...ready }, marks: {} } };
   });
   if (refused) return send({ verdict: 'gentle' });
