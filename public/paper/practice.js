@@ -25,8 +25,8 @@ export function odds(text) {
   kind[is] = 0.9;
   return { kind: { probabilities: kind }, joke_ok: { noul: is === 'small_mishap' ? 0.86 : 0.2 } };
 }
-// What the page prints without Sarvam: our own hand-written paper about this kind of mishap, or one that suits any. In the other
-// languages, the ready-made paper nearest to the story.
+// What the page prints without Sarvam: our own hand-written paper about this kind of mishap, or one that quotes the person. In a
+// language whose jokes have not come (see learn in shapes.js), the ready-made paper nearest to the story.
 export function written(text, lang, told) {
   const print = !(SAD.test(text) || DANGER.test(text) || serious(text)),
     ours = shape(text, lang) || sworn(text, lang, told);

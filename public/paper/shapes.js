@@ -2562,8 +2562,9 @@ export function shape(text, lang) {
 }
 // ---------- jokes for every other small story. They claim nothing about what happened, so they can never be wrong about it. There are enough
 // of them for a long evening: the page remembers which ones it has used (see told in kept.js), and starts again only when all are used.
+// They are here in English and Hindi, and in pool.js in the nine other languages: see learn.
 // [setup, punch, 1] speaks of "the statement" and is used only where the paper quotes the person: see sworn
-const POOL = {
+export const POOL = {
   en: {
     headline: [
       'Statement received from one home, believed',
@@ -2711,6 +2712,14 @@ const NUMBERS = {
   ),
   hi: 'शून्य एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस'.split(' '),
 };
+const PAPER = { en: 'the statement', hi: 'बयान' };
+// Everything in pool.js. The server learns it when it starts, and the page only when somebody tells a story in one of those languages.
+export const knows = lang => !!POOL[lang];
+export function learn({ MORE, STATEMENT, COUNT }) {
+  Object.assign(POOL, MORE);
+  Object.assign(PAPER, STATEMENT);
+  for (const l in COUNT) NUMBERS[l] = COUNT[l].split(' ');
+}
 // Chooses one number of every part, by the letters of the story, and never one in told: { statement: [0, 4], ... }
 function draw(text, told, quoting) {
   let n = 7;
@@ -2746,22 +2755,36 @@ export function anything(text, lang, told) {
 }
 // A whole paper around the person's own sentence, for when nothing fits and Sarvam did not write. Only once the tone is settled.
 // Their words as they said them, on one line, without the last full stop, and cut at a word when they are long
-const LONG = 78;
-export function sworn(text, lang, told) {
-  if (!POOL[lang]) return null;
-  const all = String(text || '')
+const LONG = 78,
+  brief = text => {
+    const all = String(text || '')
       .replace(/["“”«»]/g, '')
       .replace(/\s*[!?…।.]+\s*(?=\S)/g, ', ')
       .replace(/\s+/g, ' ')
       .replace(/[\s,;:!?…।.]+$/, '')
-      .trim(),
-    said = all.length <= LONG ? all : all.slice(0, LONG + 1).replace(/[\s,;:]+\S*$/, ''),
-    count = said.split(/\s+/).length;
+      .trim();
+    return all.length <= LONG ? all : all.slice(0, LONG + 1).replace(/[\s,;:]+\S*$/, '');
+  };
+// english: the same story in English, when somebody has put it into English. Without it the subtitles leave the quotation out
+export function sworn(text, lang, told, english) {
+  if (!POOL[lang]) return null;
+  const said = brief(text);
   if (said.length < 4) return null;
-  const picks = draw(all, told, true),
-    quote = l => (l === 'en' ? cap(said) : said) + (/\p{Script=Devanagari}/u.test(said.slice(-3)) ? '।' : '.'),
-    set = l => ({ object: l === 'en' ? 'the statement' : 'बयान', ...lines(picks, l, quote(l), count) });
-  return { id: 'sworn', lang, picks, drawing: 'paper', ...set(lang), deck: '', english: lang === 'en' ? null : set('en') };
+  const picks = draw(String(text), told, true),
+    bar = /^(hi|bn|pa|or)$/.test(lang) && !/[a-z\d]$/i.test(said), // Marathi is written like Hindi, and ends its sentences like English
+    set = (l, q) => ({ object: PAPER[l], ...lines(picks, l, q, said.split(/\s+/).length) }),
+    theirs = english && english !== text && cap(brief(english)) + '.',
+    subtitles = set('en', theirs || '…');
+  if (!theirs) subtitles.lead = subtitles.lead.replace('“…” ', '');
+  return {
+    id: 'sworn',
+    lang,
+    picks,
+    drawing: 'paper',
+    ...set(lang, (lang === 'en' ? cap(said) : said) + (bar ? '।' : '.')),
+    deck: '',
+    english: lang === 'en' ? null : subtitles,
+  };
 }
 // what stands under the picture when the story has no gap for it
 const NAMES = {

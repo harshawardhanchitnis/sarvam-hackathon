@@ -7,7 +7,10 @@ import os from 'node:os';
 import path from 'node:path';
 
 const calls = [];
-let refuse = null, // set to a path to make it answer 429
+const asked = []; // the names of what 105B was asked to write
+let story = 'The kettle boiled and I forgot it.', // what a story in another language says in English
+  lost = null, // (name, lines) => true, when that answer is not to come
+  refuse = null, // set to a path to make it answer 429
   hang = null; // and this one never to answer
 const draft = {
   print: true,
@@ -48,7 +51,17 @@ const sarvam = http.createServer(async (q, r) => {
       ),
     });
   }
-  if (q.url === '/v2/chat/completions') return json({ choices: [{ message: { content: JSON.stringify(draft) } }] });
+  if (q.url === '/v2/chat/completions') {
+    const { name, schema } = JSON.parse(body).response_format.json_schema,
+      lines = schema.required;
+    asked.push(name);
+    if (lost && lost(name, lines)) return r.writeHead(500).end('{}');
+    const said = {
+      said: { english: story },
+      theirs: Object.fromEntries(lines.map(l => [l, `கெண்டி ${l === 'object' ? '' : 'தனியாகக் கொதித்தது.'}`.trim()])),
+    }[name];
+    return json({ choices: [{ message: { content: JSON.stringify(said || draft) } }] });
+  }
   if (q.url === '/text-to-speech/stream') return r.writeHead(200).end(Buffer.alloc(4800));
   r.writeHead(404).end();
 });
@@ -65,7 +78,10 @@ Object.assign(process.env, {
 test.after(() => (sarvam.close(), rm(data, { recursive: true, force: true })));
 
 const { POST: print, ticket, pass, passes } = await import('../api/paper-print.js'),
-  { POST: say, GET: stock } = await import('../api/paper-say.js');
+  { POST: say, GET: stock } = await import('../api/paper-say.js'),
+  { LINES } = await import('../public/paper/words.js'),
+  { POOL } = await import('../public/paper/shapes.js'),
+  { MORE } = await import('../public/paper/pool.js');
 const tell = async text => {
     const r = await print(
       new Request('http://x/api/paper-print', {
@@ -125,10 +141,57 @@ test('a sad story is not printed', async () => {
   assert.deepEqual(said.at(-1), { verdict: 'gentle', by: 'prism' });
   assert.ok(!said.some(o => o.line));
 });
-test('when Sarvam has too much to do, the page is told so', async () => {
-  refuse = '/v2/chat';
-  assert.deepEqual((await tell('கெண்டி இன்று மீண்டும் கொதித்தது')).at(-1), { sorry: 'busy' });
+test('when Sarvam has too much to do even to say whether a joke is all right, the page is told so', async () => {
+  refuse = '/v2';
+  assert.deepEqual((await tell('The kettle boiled again')).at(-1), { sorry: 'busy' });
   refuse = null;
+});
+test('a story in Tamil: the paper is written in English first, then in Tamil, and the English is the subtitles', async t => {
+  await fresh(t);
+  asked.length = 0;
+  const said = await tell('கெண்டி கொதித்தது, நான் மறந்துவிட்டேன்'),
+    lines = said.filter(o => o.line).map(o => o.line);
+  assert.equal(said[0].heard.lang, 'ta');
+  assert.deepEqual(
+    lines.map(l => l[0]),
+    ['drawing', 'object', ...LINES],
+  );
+  for (const [name, line] of lines.slice(1)) assert.match(line, /கெண்டி/, name);
+  assert.ok(said.filter(o => LINES.includes(o.line?.[0])).every(o => passes('ta', o.line[1], o.pass)));
+  assert.equal(said.find(o => o.english).english.expert_punch, draft.expert_punch);
+  assert.deepEqual(asked, ['said', 'edition', 'edition', 'edition', 'theirs', 'theirs']); // the front page first, the jokes after
+  assert.ok(!said.some(o => o.ours) && said.at(-1).done);
+});
+test('the jokes do not come in Tamil: four everyday ones of ours, in Tamil, and the page says so', async t => {
+  await fresh(t);
+  lost = (name, lines) => name === 'theirs' && !lines.includes('headline');
+  const said = await tell('கெண்டி கொதித்தது, நான் மறந்துவிட்டேன்'),
+    line = l => said.find(o => o.line?.[0] === l).line[1];
+  lost = null;
+  assert.match(line('headline'), /கெண்டி/);
+  const { ours, picks } = said.find(o => o.ours);
+  assert.equal(ours, 4);
+  assert.equal(line('correction_punch'), MORE.ta.correction[picks.correction][1]);
+  assert.equal(said.find(o => o.english).english.correction_punch, POOL.en.correction[picks.correction][1]);
+  assert.ok(said.at(-1).done);
+});
+test('no front page in Tamil, or no draft at all: he quotes them, in Tamil', async t => {
+  await fresh(t);
+  for (const which of [name => name === 'theirs', () => true]) {
+    lost = which;
+    const said = await tell('கெண்டி கொதித்தது, நான் மறந்துவிட்டேன்');
+    lost = null;
+    assert.equal(said.find(o => o.ours).ours, 'all');
+    assert.match(said.find(o => o.line?.[0] === 'lead').line[1], /^கெண்டி கொதித்தது, நான் மறந்துவிட்டேன்\. \p{Script=Tamil}/u);
+    assert.ok(said.at(-1).done);
+  }
+});
+test('a sad story in Tamil that only its English gives away is not printed', async t => {
+  await fresh(t);
+  story = 'We were late for my uncle’s funeral.';
+  const said = await tell('கெண்டி கொதித்தது, நான் மறந்துவிட்டேன்');
+  story = 'The kettle boiled and I forgot it.';
+  assert.deepEqual(said.at(-1), { verdict: 'gentle', by: 'prism' });
 });
 test('a mishap we have jokes for: Sarvam writes the news, and the page is told which jokes are ours', async t => {
   await fresh(t);
@@ -139,7 +202,7 @@ test('a mishap we have jokes for: Sarvam writes the news, and the page is told w
   assert.ok(!said.some(o => o.ours));
   assert.equal(calls.slice(before).filter(u => u.includes('chat')).length, 3);
   refuse = '/v2/chat';
-  const quoted = await tell('The kettle boiled again today'); // in English and Hindi he quotes the person instead
+  const quoted = await tell('The kettle boiled again today'); // he quotes the person instead
   assert.equal(quoted.find(o => o.ours).ours, 'all');
   assert.match(quoted.find(o => o.line?.[0] === 'lead').line[1], /The kettle boiled again today/);
   const alone = await tell('I put salt in the tea instead of sugar');

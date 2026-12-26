@@ -14,11 +14,16 @@
 //   { done: true }   or   { sorry: 'why' }        sorry: the page reads a ready-made paper instead, and nobody sees an error
 //                                                 ('full' when today's stories are used up, 'busy' when Sarvam has too much to do)
 //
-// The newsroom: 105B writes three drafts at once, Prism marks every joke in them, and the best draft is printed with the best
-// lines of the others. Whatever is still flat gets five new versions, while the page is already in the press.
-// For stories in English and Hindi there is also a drawer of hand-written jokes (public/paper/shapes.js). Of 9 jokes Prism had marked
-// above the bar, 4 were plain or lost when we read them. So where the drawer knows this kind of mishap its jokes are printed, unless
-// Prism is very sure of Sarvam's; and where it does not, it replaces only what stayed flat. The page says how many were ours.
+// The newsroom works in English, whatever language the story is told in. We read the same stories written both ways, twelve in Hindi and
+// five in other languages: written straight in the language, many jokes were flat, muddled or beside the story, and by way of English
+// they were clearly funnier.
+// So 105B first puts the story into English and writes three drafts at once. Prism marks every joke in them, and the best draft is
+// printed with the best lines of the others. Then 105B writes the edition in the person's language from it, with our own papers in that
+// language as its examples: the front page first, and the jokes while the page is already in the press. The English one is the subtitles.
+// There is also a drawer of hand-written jokes (public/paper/shapes.js and pool.js). Of 9 jokes Prism had marked above the bar, 4 were
+// plain or lost when we read them. So where the drawer knows this kind of mishap its jokes are printed, unless Prism is very sure of
+// Sarvam's. Where it does not, whatever is flat gets five new versions, and what is still flat after that is replaced from the drawer.
+// The page says how many were ours.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { hear, decide, write, MOCK, SarvamError } from './_sarvam.js';
 import { guard, limit, sound, Refusal } from './_http.js';
@@ -27,10 +32,12 @@ import { NEWS } from '../public/paper/news.js';
 import { LINES, LANGS, WORDS, tongue } from '../public/paper/words.js';
 import { THINGS } from '../public/paper/things.js';
 import { odds, written } from '../public/paper/practice.js';
-import { shape, anything, sworn, serious, tender, ownVerdict } from '../public/paper/shapes.js';
+import { shape, anything, sworn, learn, serious, tender, ownVerdict } from '../public/paper/shapes.js';
+import * as pool from '../public/paper/pool.js';
+learn(pool); // the drawer in the nine languages after Hindi and English
 
-// ---------- how many stories. One costs up to 1.2 rupees with tax, most of it for his voice, so there is a number for a day and a
-// number in all: 250 can never cost more than 300 rupees. Change them on the server, without touching the code.
+// ---------- how many stories. One costs up to 1.5 rupees with tax, most of it for his voice, so there is a number for a day and a
+// number in all: 250 can never cost more than 375 rupees. Change them on the server, without touching the code.
 // Every story leaves a small mark in the shared store, and that is how all the running copies of this site count together.
 const A_DAY = +(process.env.PAPER_STORIES_A_DAY ?? 30),
   IN_ALL = +(process.env.PAPER_STORIES_IN_ALL ?? 250),
@@ -108,7 +115,7 @@ const texts = (names, special = {}) => ({
 export const SCHEMA = texts(FIELDS, { print: { type: 'boolean' }, drawing: { type: 'string', enum: THINGS } });
 export const SYSTEM = `You write one edition of a very small, very serious newspaper. It reports tiny things that went wrong at home yesterday, as if they were affairs of state. An elderly editor reads it aloud with a straight face, and the people listening try not to laugh. They should fail.
 
-You receive a language and one person's account of something small that went wrong.
+You receive one person's account of something small that went wrong.
 
 WHO THE STORY IS ABOUT
 - Choose one object from the account: the lift, the slipper, the milk. That object, or another object near it, is the subject of every sentence.
@@ -134,7 +141,7 @@ THE PARTS
 - statement: setup says who was asked, preferably another object in that room. The punch is its answer.
 - expert: setup says what the experts tested, something nobody needed tested. The punch is their finding: exact, correct and no help at all, or a little sad for the object.
 - weather: a forecast in real forecast words, in which the object itself, or what it did, is the weather. It can be light or heavy, scattered, spreading from the kitchen, likely by evening, clearing by lunch. "Scattered socks over the sofa, heavy at times, clearing by Sunday." Only about the tiny place where it happened. Never real rain, wind, heat or a quiet room, unless the object caused it.
-- correction: setup begins with the words for "A correction." and takes back one flattering or grand thing the paper said before. The punch is the smaller truth, in two to four words. It is the flattest line in the paper and the one the editor breaks on.
+- correction: setup begins with "A correction." and takes back one flattering or grand thing the paper said before. The punch is the smaller truth, in two to four words. It is the flattest line in the paper and the one the editor breaks on.
 
 HOW IT SOUNDS
 - Like the dullest page of a regional paper. Short, complete, declarative sentences.
@@ -146,14 +153,13 @@ HOW IT SOUNDS
 - Setup and punch are recorded separately, so each is a complete sentence. A punch is two to six words.
 
 NOTES FOR YOURSELF
-angle, witness and truth come first, in English, a few words each. They are never printed. angle: what is silly about this from the object's side. witness: an object in that room that saw it all. truth: what the paper will quietly admit at the end.
+angle, witness and truth come first, a few words each. They are never printed. angle: what is silly about this from the object's side. witness: an object in that room that saw it all. truth: what the paper will quietly admit at the end.
 
 DRAWING
 - drawing is the picture nearest to the object. Use "other" when none fits.
 
 LANGUAGE
-- Everything printed is in the language you are given, in that language's own script, whatever language or letters the account is in. English words people normally say in English may stay, in that script.
-- Write the way people of that language speak at home, not like a translation. Numbers are words. No brackets, abbreviations or symbols, because the text is read aloud.
+- Plain English as it is spoken in homes in India, whatever language the account is in. Numbers are words. No brackets, abbreviations or symbols, because the text is read aloud.
 
 MOST CHARACTERS ALLOWED, SPACES INCLUDED
 ${Object.entries(MOST)
@@ -163,93 +169,67 @@ ${Object.entries(MOST)
 WHEN NOT TO PRINT
 If the account involves death, illness, injury, danger, violence, abuse, self-harm, grief, a breakup, serious loss of money, or someone being humiliated, set print to false, drawing to "other" and every other field to an empty string. If you are unsure, do the same.`;
 
-// ---------- worked examples: ready-made papers, each with the story it might have come from
-const LETTERS = {
-  hi: 'Devanagari',
-  mr: 'Devanagari',
-  bn: 'Bengali',
-  ta: 'Tamil',
-  te: 'Telugu',
-  kn: 'Kannada',
-  ml: 'Malayalam',
-  gu: 'Gujarati',
-  pa: 'Gurmukhi',
-  or: 'Odia',
-  en: 'Latin',
-};
-const brief = (lang, text) => `Language: ${WORDS[lang].english} (${WORDS[lang].name}), in ${LETTERS[lang]} letters\nAccount: ${text}`;
-const SAMPLES = {
-  glasses: {
-    notes: ['the spectacles were never lost, only not asked', 'the sofa, the fridge and the quilt', 'they were on the head all along'],
-    hi: 'चश्मा सिर पर था और मैं बीस मिनट ढूँढता रहा।',
-    pa: 'ਐਨਕ ਸਿਰ ਉੱਤੇ ਸੀ ਅਤੇ ਮੈਂ ਵੀਹ ਮਿੰਟ ਲੱਭਦਾ ਰਿਹਾ।',
-  },
-  lift: {
-    notes: ['a lift that was loyal to its orders, of which there were none', 'the buttons', 'it never moved'],
-    en: 'I stood in the lift for ten minutes. I had not pressed the button.',
-    or: 'ମୁଁ ଲିଫ୍ଟରେ ଦଶ ମିନିଟ୍ ଠିଆ ହେଲି। ବଟନ ଦବାଇବାକୁ ଭୁଲିଗଲି।',
-  },
-  cornflakes: {
-    notes: ['cornflakes on their first trip to a cold country', 'the curd', 'the milk is not well'],
-    en: 'Yesterday I put the milk in the cupboard and the cornflakes in the fridge.',
-  },
-  fridge: {
-    notes: ['a fridge inspected four times with no change', 'a lemon', 'it was not a snack'],
-    en: 'I opened the fridge four times last night. There was nothing new in it.',
-    hi: 'कल रात चार बार फ्रिज खोला, कुछ नहीं मिला।',
-  },
-  tank: {
-    notes: ['a tank that was full and was then filled', 'the overflow pipe', 'the waterfall was the tank'],
-    ta: 'மோட்டாரை அணைக்க மறந்துவிட்டேன், தண்ணீர்த் தொட்டி நிரம்பி வழிந்தது.',
-  },
+// ---------- worked examples: some of the ready-made papers, each with what somebody might have said
+const TOLD = {
+  glasses: { hi: 'चश्मा सिर पर था और मैं बीस मिनट ढूँढता रहा।', pa: 'ਐਨਕ ਸਿਰ ਉੱਤੇ ਸੀ ਅਤੇ ਮੈਂ ਵੀਹ ਮਿੰਟ ਲੱਭਦਾ ਰਿਹਾ।' },
+  lift: { or: 'ମୁଁ ଲିଫ୍ଟରେ ଦଶ ମିନିଟ୍ ଠିଆ ହେଲି। ବଟନ ଦବାଇବାକୁ ଭୁଲିଗଲି।' },
+  cornflakes: { en: 'Yesterday I put the milk in the cupboard and the cornflakes in the fridge.' },
+  fridge: { en: 'I opened the fridge four times last night. There was nothing new in it.', hi: 'कल रात चार बार फ्रिज खोला, कुछ नहीं मिला।' },
+  tank: { ta: 'மோட்டாரை அணைக்க மறந்துவிட்டேன், தண்ணீர்த் தொட்டி நிரம்பி வழிந்தது.' },
   umbrella: {
-    notes: ['an umbrella that only works in good weather', 'the raincoat', 'it is not always there'],
     bn: 'এগারো দিন ছাতা নিয়ে বেরিয়েছি, যেদিন বৃষ্টি হল সেদিনই ভুলে গেছি।',
     ml: 'പതിനൊന്ന് ദിവസം കുട കൊണ്ടുപോയി, മഴ പെയ്ത ദിവസം മറന്നു.',
   },
   cooker: {
-    notes: ['a cooker whose whistles are disputed', 'the frying pan', 'the rice is no longer rice'],
     hi: 'कुकर की सीटियाँ गिनना भूल गई, तीन हुईं या चार, पता नहीं।',
     mr: 'कुकरच्या शिट्ट्या मोजायला विसरलो, तीन झाल्या की चार माहीत नाही.',
     gu: 'કુકરની સીટી ગણવાનું ભૂલી ગઈ, ત્રણ થઈ કે ચાર ખબર નથી.',
   },
   phone: {
-    notes: ['a phone that helped to look for itself', 'the torch', 'it was in the hand'],
     en: 'I searched for my phone for fifteen minutes, by the light of the same phone.',
     hi: 'पंद्रह मिनट तक फ़ोन ढूँढा, उसी फ़ोन की टॉर्च से।',
     te: 'ఫోన్ కోసం పదిహేను నిమిషాలు వెతికాను, అదే ఫోన్ టార్చ్ వెలుగులో.',
     kn: 'ಫೋನ್‌ಗಾಗಿ ಹದಿನೈದು ನಿಮಿಷ ಹುಡುಕಿದೆ, ಅದೇ ಫೋನಿನ ಟಾರ್ಚ್ ಬೆಳಕಿನಲ್ಲಿ.',
   },
 };
-// The last example is in the language itself, because that is the one it follows most closely. The two before it show other
-// ways to be flat: in Hindi for its sister languages, in English for the rest.
-const HINDI = ['fridge hi', 'phone hi'],
-  ENGLISH = ['fridge en', 'lift en'];
-const EXAMPLES = {
-  hi: ['phone hi', 'cooker hi', 'glasses hi'],
-  en: ['fridge en', 'phone en', 'cornflakes en'],
-  mr: [...HINDI, 'cooker mr'],
-  gu: [...HINDI, 'cooker gu'],
-  pa: [...HINDI, 'glasses pa'],
-  bn: [...HINDI, 'umbrella bn'],
-  or: [...HINDI, 'lift or'],
-  ta: [...ENGLISH, 'tank ta'],
-  te: [...ENGLISH, 'phone te'],
-  kn: [...ENGLISH, 'phone kn'],
-  ml: [...ENGLISH, 'umbrella ml'],
-};
-export const shotsFor = lang =>
-  EXAMPLES[lang].map(name => {
-    const [id, l] = name.split(' '),
-      n = NEWS.find(q => q.id === id),
-      notes = Object.fromEntries(NOTES.map((k, i) => [k, SAMPLES[id].notes[i]]));
-    return [
-      brief(l, SAMPLES[id][l]),
-      { print: true, ...notes, drawing: n.drawing, object: n[l].object, ...Object.fromEntries(LINES.map(k => [k, n[l][k]])) },
-    ];
-  });
+const take = (from, names) => Object.fromEntries(names.map(k => [k, from[k]])),
+  brief = text => `Account: ${text}`;
+// for writing a paper
+export const SHOTS = Object.entries({
+  fridge: ['a fridge inspected four times with no change', 'a lemon', 'it was not a snack'],
+  phone: ['a phone that helped to look for itself', 'the torch', 'it was in the hand'],
+  cornflakes: ['cornflakes on their first trip to a cold country', 'the curd', 'the milk is not well'],
+}).map(([id, notes]) => {
+  const { drawing, en } = NEWS.find(n => n.id === id);
+  return [
+    brief(TOLD[id].en),
+    { print: true, ...Object.fromEntries(NOTES.map((k, i) => [k, notes[i]])), drawing, object: en.object, ...take(en, LINES) },
+  ];
+});
+// for the edition in another language. front: with what is already on the front page
+const request = (said, english, names, front) =>
+  JSON.stringify({ said, ...(front && { printed: take(front, ['headline', 'lead']) }), english: take(english, names) });
+export const pairs = (lang, names = LINES, front) =>
+  NEWS.filter(n => n[lang] && TOLD[n.id]?.[lang]).map(n => [
+    request(TOLD[n.id][lang], { ...n.en, ...n[lang].english }, names, front && n[lang]),
+    take(n[lang], names),
+  ]);
 
 // ---------- small jobs
+const SCRIPT = {
+    hi: 'Devanagari',
+    mr: 'Devanagari',
+    bn: 'Bengali',
+    ta: 'Tamil',
+    te: 'Telugu',
+    kn: 'Kannada',
+    ml: 'Malayalam',
+    gu: 'Gujarati',
+    pa: 'Gurmukhi',
+    or: 'Oriya',
+    en: 'Latin',
+  },
+  inLetters = (line, lang) => new RegExp(`\\p{Script=${SCRIPT[lang]}}`, 'u').test(line);
 const short = code => {
   const l = (code || '').toLowerCase().split('-')[0];
   return l === 'od' ? 'or' : l;
@@ -260,6 +240,7 @@ export const flat = (s, lang) => {
   return String(s ?? '')
     .replace(/["“”«»*_#()[\]{}]/g, '')
     .replace(/\s*(\.{2,}|…|!+|\?+)\s*/g, stop + ' ')
+    .replace(/([.।])(\s*[.।])+/g, '$1') // one full stop is enough
     .replace(/\s+/g, ' ')
     .trim();
 };
@@ -301,24 +282,23 @@ const bag = t =>
       .split(/\s+/)
       .filter(Boolean),
   );
-export function copied(sentence, shots) {
+export function copied(sentence) {
   const mine = bag(sentence);
   if (mine.size < 2) return 0;
   return Math.max(
-    ...shots
-      .flatMap(([, n]) => LINES.map(l => bag(n[l])))
+    ...SHOTS.flatMap(([, n]) => LINES.map(l => bag(n[l])))
       .map(theirs => [...mine].filter(w => theirs.has(w)).length / Math.max(mine.size, theirs.size)),
   );
 }
-const penalty = (sentence, shots) => (copied(sentence, shots) >= 0.6 ? 0.7 : 0);
+const penalty = sentence => (copied(sentence) >= 0.6 ? 0.7 : 0);
 
-async function mark(text, draft, shots) {
+async function mark(text, draft) {
   const a = await decide(`What the person told us: ${text}\n${items(KINDS.map(k => JOKES[k].map(l => draft[l]).join(' ')))}`, {
       ...Object.fromEntries(KINDS.map((k, i) => [k, funny(i + 1)])),
       wrong: { type: 'noul', instructions: 'Does any item contradict what the person told us?' },
       mocks: { type: 'noul', instructions: 'Does any item blame, mock or criticise the person who told the story?' },
     }),
-    marks = Object.fromEntries(KINDS.map(k => [k, a[k].noul - penalty(draft[JOKES[k].at(-1)], shots)]));
+    marks = Object.fromEntries(KINDS.map(k => [k, a[k].noul - penalty(draft[JOKES[k].at(-1)])]));
   return {
     draft,
     marks,
@@ -326,7 +306,6 @@ async function mark(text, draft, shots) {
     sum: marks.statement + marks.expert + marks.weather + marks.correction * 1.3 - a.wrong.noul * 1.2 - a.mocks.noul,
   };
 }
-const inOwnLetters = (d, lang) => LINES.every(l => new RegExp(`\\p{Script=${lang === 'or' ? 'Oriya' : LETTERS[lang]}}`, 'u').test(d[l]));
 
 // Resolves with what is there: all of it, or whatever has come `more` milliseconds after the first.
 const gather = (jobs, more) =>
@@ -342,25 +321,23 @@ const gather = (jobs, more) =>
         .finally(() => --left || done(got));
   });
 
-async function draftAll(lang, text) {
-  const shots = shotsFor(lang),
-    ask = { system: SYSTEM, shots, user: brief(lang, text), schema: SCHEMA, name: 'edition', max: 900, heat: 0.9 };
-  if (MOCK) return { shots, best: { draft: await write({ ...ask, sample: written(text, lang) }), marks: {} } };
-  const all = await gather(
+async function draftAll(text) {
+  const ask = { system: SYSTEM, shots: SHOTS, user: brief(text), schema: SCHEMA, name: 'edition', max: 900, heat: 0.9 },
+    all = await gather(
       Array.from({ length: DRAFTS }, () => write(ask)),
       1200,
     ),
     refused = all.filter(d => d.print === false).length,
-    drafts = all.filter(d => d.print && LINES.every(l => d[l]?.trim()) && inOwnLetters(d, lang));
+    drafts = all.filter(d => d.print && LINES.every(l => d[l]?.trim() && inLetters(d[l], 'en')));
   if (refused > all.length / 2) return { refused: true };
   if (!drafts.length) throw all.error || new SarvamError('writing', 422);
   const marked = (
     await gather(
-      drafts.map(d => mark(text, d, shots)),
+      drafts.map(d => mark(text, d)),
       700,
     )
   ).sort((a, b) => b.sum - a.sum);
-  if (!marked.length) return { shots, best: { draft: drafts[0], marks: {} } }; // no marks: any finished draft will do
+  if (!marked.length) return { best: { draft: drafts[0], marks: {} } }; // no marks: any finished draft will do
   // a better joke about the same object is taken over from another draft
   const [best, ...rest] = marked,
     same = rest.filter(m => m.wrong < 0.4 && m.draft.object.toLowerCase() === best.draft.object.toLowerCase());
@@ -371,9 +348,9 @@ async function draftAll(lang, text) {
       for (const l of JOKES[k]) best.draft[l] = other.draft[l];
     }
   }
-  return { shots, best };
+  return { best };
 }
-async function again(lang, text, { draft, marks }, shots) {
+async function again(text, { draft, marks }) {
   // five new versions of every joke that is still flat
   const weak = KINDS.filter(k => marks[k] < FLAT);
   if (!weak.length) return;
@@ -381,12 +358,12 @@ async function again(lang, text, { draft, marks }, shots) {
     list = k => ({ type: 'array', items: k === 'weather' ? { type: 'string' } : texts(['setup', 'punch']) });
   const v = await write({
       system: SYSTEM,
-      user: `${brief(lang, text)}
+      user: `${brief(text)}
 
 This edition is nearly ready:
 ${JSON.stringify(edition)}
 
-The chief says these parts are too plain: ${weak.join(', ')}. For each of them write five new versions about the same object, each funnier in its own flat way, and each using a different one of the five ways. Do not repeat what the edition already says. Same language, same rules, same lengths.`,
+The chief says these parts are too plain: ${weak.join(', ')}. For each of them write five new versions about the same object, each funnier in its own flat way, and each using a different one of the five ways. Do not repeat what the edition already says. Same rules, same lengths.`,
       schema: texts(weak, Object.fromEntries(weak.map(k => [k, list(k)]))),
       name: 'versions',
       max: 1500,
@@ -403,7 +380,7 @@ The chief says these parts are too plain: ${weak.join(', ')}. For each of them w
       Object.fromEntries(news.map((_, i) => ['i' + i, funny(i + 1)])),
     );
   news.forEach((q, i) => {
-    const m = a['i' + i].noul - penalty(q.said.at(-1), shots);
+    const m = a['i' + i].noul - penalty(q.said.at(-1));
     if (q.fits && m > marks[q.k] + 0.1) {
       marks[q.k] = m;
       JOKES[q.k].forEach((l, n) => (draft[l] = q.said[n]));
@@ -422,19 +399,58 @@ export function fromDrawer({ draft, marks }, ours, bar) {
   return { used, english };
 }
 
-async function subtitles(draft, lang) {
-  const lines = Object.fromEntries(LINES.map(l => [l, flat(draft[l], lang)])),
-    en = await write({
-      system: `You write the English subtitles of a very serious newspaper about tiny things that go wrong at home.
-Put every line into short, natural English, in the voice of a dull regional paper. Keep each punch as short and as flat as it is. Do not explain a joke, and do not add one. correction_setup begins with "A correction."
-No exclamation marks, no questions, no quotation marks.`,
-      user: JSON.stringify(lines),
-      schema: texts(LINES),
-      name: 'subtitles',
-      max: 700,
-      heat: 0.3,
-    });
-  return Object.fromEntries(LINES.map(l => [l, flat(en[l], 'en')]));
+// ---------- from the story to English, and from the English paper to the person's language
+// 105B can read the story in their language too. When this does not come in time it does, and only the jokes are a little worse
+const inEnglish = text =>
+  soon(
+    write({
+      system: 'Put what this person said into plain, natural English, in the first person. Add nothing and leave nothing out.',
+      user: text,
+      schema: texts(['english']),
+      name: 'said',
+      max: 400,
+      heat: 0,
+    }),
+    3000,
+  )
+    .then(v => v.english.trim() || text)
+    .catch(() => text);
+const abroad = l => `You are the ${l} editor of a very small, very serious newspaper about tiny things that go wrong at home. An old editor reads it aloud with a straight face and the family tries not to laugh.
+You receive lines of the English edition, and what the person said in ${l}. Write the ${l} edition of every line.
+- Every line says what its English line says. What the person said is there only so that you call the things by the same names. Never repeat their sentences.
+- It is a newspaper. It never says I, me or my, and never mentions who told the story.
+- Write what a good ${l} newspaper would print. Do not follow the English word order. Use the words people use at home.
+- Keep every joke, and keep it dry. A punch is a complete, natural sentence of two to six words, as flat as the English. Where the exact joke does not work in ${l}, write one just as short with the same thought.
+- Everybody listening must understand each line the first time they hear it.
+- ${l} script only. Numbers are words. No exclamation marks, questions, brackets or quotation marks.`;
+// The lines called names of an English draft, in lang. front: what is already on their front page
+async function edition(lang, text, names, draft, front) {
+  const once = async (said, heat) => {
+    const v = await soon(
+      write({
+        system: abroad(WORDS[lang].english),
+        shots: pairs(lang, names, front),
+        user: request(said, draft, names, front),
+        schema: texts(names),
+        name: 'theirs',
+        max: 900,
+        heat,
+      }),
+      4500,
+    );
+    if (names.some(k => !v[k]?.trim() || v[k].length > (MOST[k] || 40) * 1.7 || !inLetters(v[k], lang)) || echoes(v.lead, text))
+      throw new SarvamError('writing', 422);
+    return v;
+  };
+  return once(text, 0.3).catch(() => once('', 0.5));
+}
+// true when a sentence of the front page is one of the person's own sentences again
+export function echoes(lead, text) {
+  const theirs = bag(text);
+  return String(lead || '')
+    .split(/[.।]/)
+    .map(bag)
+    .some(b => b.size > 3 && [...b].filter(w => theirs.has(w)).length / b.size > 0.85);
 }
 
 // Prism answers in under half a second. When it takes three, the person is not kept waiting: our own list is asked, and then they are.
@@ -456,45 +472,87 @@ async function edit({ clip, typed }, send, gone) {
   send({ heard: { text, lang } });
   if (!LANGS.includes(lang)) return (back(), send({ tongue: said.lang }));
 
-  let toned = false;
-  const tone = soon(decide(text, ASKS, { sample: odds(text) }), 3000)
-      .then(verdict)
-      .then(v => ((toned = true), MOCK || v === 'help' ? v : serious(text) ? 'gentle' : v === 'print' && tender(text) ? 'ask' : v)) // the more careful of the two
-      .catch(() => ownVerdict(text)), // no answer about the tone: our own list, and then the person
-    paper = draftAll(lang, text);
-  paper.catch(() => {});
-  const ruling = await tone;
-  send({ verdict: ruling, ...(!MOCK && (toned ? { by: 'prism' } : ruling === 'print' && { by: 'list' })) });
-  if (ruling === 'gentle' || ruling === 'help') return;
-  let ready = MOCK ? null : shape(text, lang);
-  let whole = false;
-  const { refused, best, shots } = await paper.catch(e => {
-    ready ||= MOCK ? null : sworn(text, lang, typed?.told);
-    if (!toned || !ready || !(e instanceof SarvamError)) throw e;
-    whole = true; // Sarvam could not write this one. We have one just like it, or one that quotes them
-    return { best: { draft: { ...ready }, marks: {} } };
-  });
-  if (refused) return send({ verdict: 'gentle' });
-  const give = names => {
+  const give = (from, names) => {
     for (const l of names) {
-      const line = l === 'drawing' ? best.draft[l] : flat(best.draft[l], lang);
+      const line = l === 'drawing' ? from[l] : flat(from[l], lang);
       if (line) send({ line: [l, line], ...(LINES.includes(l) && { pass: pass(lang, line) }) });
     }
   };
-  give(['drawing', 'object', 'headline', 'lead']); // enough for the press
-  let ours = { used: [], english: {} },
-    drawer = null;
-  if (!MOCK && !gone()) {
-    if (!ready) await again(lang, text, best, shots).catch(() => {}); // it was good enough already
-    drawer = ready || anything(text, lang, typed?.told);
-    if (drawer && (ready || Object.keys(best.marks).length)) ours = fromDrawer(best, drawer, ready ? SURE : FLAT);
+  if (MOCK) {
+    const ruling = verdict(await decide(text, ASKS, { sample: odds(text) })),
+      ready = written(text, lang);
+    send({ verdict: ruling });
+    if (ruling === 'gentle' || ruling === 'help') return;
+    give(ready, ['drawing', 'object', ...LINES]);
+    if (ready.english) send({ english: ready.english });
+    return send({ done: true });
   }
-  give(LINES.slice(2));
-  const drawn = whole ? ready.picks : drawer?.picks && ours.used.length && Object.fromEntries(ours.used.map(k => [k, drawer.picks[k]]));
-  if (whole || ours.used.length) send({ ours: whole ? 'all' : ours.used.length, ...(drawn && { picks: drawn }) });
-  const english =
-    lang === 'en' || gone() ? null : MOCK ? best.draft.english : whole ? ready.english : await subtitles(best.draft, lang).catch(() => null);
-  if (english) send({ english: { ...english, ...ours.english } });
+
+  const account = lang === 'en' ? Promise.resolve(text) : inEnglish(text),
+    drafting = account.then(draftAll);
+  drafting.catch(() => {});
+  let toned = false;
+  const ruling = await soon(decide(text, ASKS), 3000)
+      .then(verdict)
+      .then(v => ((toned = true), v))
+      .catch(async () => ownVerdict(await account)), // no answer about the tone: our own list, and then the person
+    told = await account,
+    both = [text, told], // our own guard reads Hindi and English, and is asked every time. The more careful one is followed
+    careful = ruling === 'help' ? ruling : both.some(serious) ? 'gentle' : ruling === 'print' && both.some(tender) ? 'ask' : ruling;
+  send({ verdict: careful, ...(toned ? { by: 'prism' } : careful === 'print' && { by: 'list' }) });
+  if (careful === 'gentle' || careful === 'help') return;
+
+  // Three things may go wrong from here on, and each has a hand-written answer in their own language: a paper that quotes them when
+  // there is no draft, or no front page in their language, and four everyday jokes when the jokes do not come.
+  const known = typed?.told,
+    ready = shape(text, lang) || shape(told, 'en'), // our jokes for this kind of mishap, in their language or at least in English
+    byHand = e => {
+      const own = (ready?.lang === lang && ready) || sworn(text, lang, known, told);
+      if (!toned || !own || !(e instanceof SarvamError)) throw e;
+      give(own, ['drawing', 'object', ...LINES]);
+      send({ ours: 'all', ...(own.picks && { picks: own.picks }) });
+      if (own.english) send({ english: own.english });
+      send({ done: true });
+    };
+  let made, front;
+  const FRONT = ['object', 'headline', 'lead'],
+    REST = LINES.slice(2);
+  let used = [], // the jokes that are ours
+    drawer = null,
+    polished = null;
+  try {
+    made = await drafting;
+    if (made.refused) return send({ verdict: 'gentle' });
+    polished = (async () => {
+      if (gone()) return;
+      if (!ready) await again(told, made.best).catch(() => {}); // it was good enough already
+      drawer = ready || anything(told, lang, known);
+      const english = drawer.lang === 'en' ? drawer : { ...drawer.english, english: null };
+      if (ready || Object.keys(made.best.marks).length) ({ used } = fromDrawer(made.best, english, ready ? SURE : FLAT));
+    })();
+    polished.catch(() => {});
+    front = lang === 'en' ? made.best.draft : await edition(lang, text, FRONT, made.best.draft);
+  } catch (e) {
+    return byHand(e);
+  }
+  const { draft } = made.best;
+  give({ ...front, drawing: draft.drawing }, ['drawing', ...FRONT]); // enough for the press
+  await polished;
+  if (gone()) return;
+  if (lang === 'en') give(draft, REST);
+  else {
+    const hand = drawer.lang === lang ? used.flatMap(k => JOKES[k]) : [], // these we have in their language already
+      left = REST.filter(l => !hand.includes(l)),
+      theirs = left.length ? await edition(lang, text, left, draft, front).catch(() => null) : {};
+    if (!theirs) {
+      drawer = anything(told, lang, known);
+      used = KINDS;
+      Object.assign(draft, take(drawer.english, REST));
+    }
+    give({ ...drawer, ...theirs }, REST);
+  }
+  if (used.length) send({ ours: used.length, ...(drawer.picks && { picks: take(drawer.picks, used) }) });
+  if (lang !== 'en') send({ english: Object.fromEntries(LINES.map(l => [l, flat(draft[l], 'en')])) });
   send({ done: true });
 }
 

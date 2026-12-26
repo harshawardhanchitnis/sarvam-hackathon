@@ -5,7 +5,7 @@ import { NEWS, edition, nearest, papersFor } from '../public/paper/news.js';
 import { WORDS, LANGS, LINES, tongue } from '../public/paper/words.js';
 import { THINGS } from '../public/paper/things.js';
 process.env.SARVAM_MOCK = '1';
-const { POST: print, verdict, flat, pass, copied, shotsFor, MOST, SCHEMA } = await import('../api/paper-print.js'),
+const { POST: print, verdict, flat, pass, copied, echoes, pairs, SHOTS, MOST, SCHEMA } = await import('../api/paper-print.js'),
   { POST: say, GET: stock, EDITORS } = await import('../api/paper-say.js');
 
 const SCRIPT = {
@@ -96,19 +96,32 @@ test('the tone check', () => {
   assert.equal(verdict(odds({ small_mishap: 0.6, danger: 0.3 })), 'help');
   assert.equal(verdict(odds({ sad_or_serious: 0.8, danger: 0.2 })), 'help');
 });
-test('every language learns from papers of its own, and copying them is caught', () => {
-  for (const l of LANGS) {
-    const shots = shotsFor(l),
-      own = shots.at(-1)[1];
-    assert.equal(shots.length, 3);
-    for (const line of LINES) assert.match(own[line], SCRIPT[l], l);
-    assert.equal(copied(own.expert_setup, shots), 1);
+test('every language learns from papers of its own, and copying the English ones is caught', () => {
+  for (const l of LANGS.filter(q => q !== 'en')) {
+    const shots = pairs(l);
+    assert.ok(shots.length, l);
+    for (const [asked, own] of shots) {
+      const { said, english } = JSON.parse(asked);
+      assert.match(said, SCRIPT[l], l);
+      for (const line of LINES) {
+        assert.match(own[line], SCRIPT[l], l);
+        assert.match(english[line], /^[^\u0900-\u0d7f]+$/, l + ' ' + line);
+      }
+    }
   }
-  assert.ok(copied('The butter was looking away.', shotsFor('en')) < 0.6);
+  assert.equal(SHOTS.length, 3);
+  for (const [, own] of SHOTS) assert.equal(copied(own.expert_setup), 1);
+  assert.ok(copied('The butter was looking away.') < 0.6);
+});
+test('a front page that only says the story again is noticed', () => {
+  const told = 'કાલે મેં પહેલી વાર રોટલી બનાવી. એ ગોળ નહીં પણ નકશા જેવી થઈ ગઈ.';
+  assert.ok(echoes('ગઈકાલે મેં પહેલી વાર રોટલી બનાવી. એ ગોળ નહીં પણ નકશા જેવી થઈ ગઈ.', told));
+  assert.ok(!echoes('ગઈકાલે એક રોટલીએ પહેલી વાર આકાર લીધો. તે હવે ગોળ નથી.', told));
 });
 test('he never shouts', () => {
   assert.equal(flat('It fell!! "Really"... yes?', 'en'), 'It fell. Really. yes.');
   assert.equal(flat('वह गिरा! (फिर)', 'hi'), 'वह गिरा। फिर');
+  assert.equal(flat('ଚଷମା ସ୍ପଷ୍ଟ ଥିଲା।।', 'or'), 'ଚଷମା ସ୍ପଷ୍ଟ ଥିଲା।');
 });
 test('typed words give their language away', () => {
   for (const [name, n, l] of all) assert.equal(tongue(n[l].lead, l === 'mr' ? 'mr' : 'hi'), l, name);

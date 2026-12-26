@@ -27,7 +27,7 @@ import { round } from './round.js';
 import { WORDS, LINES, tongue } from './words.js';
 import { odds, written } from './practice.js';
 import { LOUD } from './sound.js';
-import { shape, sworn, ownVerdict } from './shapes.js';
+import { shape, sworn, ownVerdict, knows, learn } from './shapes.js';
 import { credits } from './credit.js';
 
 const PRESS = 5000,
@@ -36,6 +36,8 @@ const PRESS = 5000,
   GREET = 6200, // when the writing takes longer than this, he says good morning while the press is still running
   LAST = 900; // its last two strokes, the knife, and a breath
 export const EXAMPLES = ['Salt went into the tea', 'The keys were in the fridge', 'Ten minutes in the lift, and nobody had pressed the button'];
+// Our own jokes in the nine languages after Hindi and English. Asked for when a story is told, in case he has to write it by hand
+const drawer = lang => (knows(lang) ? Promise.resolve() : import('./pool.js').then(learn).catch(() => {}));
 let spare = null,
   hint = 'hi',
   ended = null,
@@ -309,6 +311,7 @@ async function* rehearse(story, signal) {
   await wait(400);
   yield { verdict: v };
   if (v === 'help' || v === 'gentle') return;
+  await drawer(lang);
   const w = written(text, lang, kept.told());
   if (w.picks) kept.tell(w.picks);
   if (!w.id) yield { silent: true };
@@ -324,6 +327,7 @@ async function* rehearse(story, signal) {
 export async function print(story) {
   newAct();
   unlock();
+  drawer(story.into || tongue(story.text || '', hint));
   const began = performance.now();
   let asked = 0;
   clearDesks(!!story.text);
@@ -423,12 +427,13 @@ async function late({ text, lang }, { why, by, greeted }) {
     return type ? tell() : ready(spare());
   }
   met(lang);
+  await within(drawer(lang), 2500);
   const own = shape(text, lang) || sworn(text, lang, kept.told());
   if (!own) {
     const paper = spare(lang),
       other = await choice(
         `He can’t write in ${WORDS[lang]?.english || 'that language'} today.`,
-        `Sarvam does that for him, and ${out}. By hand he writes only Hindi and English.`,
+        `Sarvam does that for him, and ${out}. This morning’s paper is already printed.`,
         paper.lang === lang ? 'Read today’s paper' : `Read one in ${WORDS[paper.lang].english}`,
         'Go back',
       );
