@@ -26,13 +26,34 @@ export function readWav(b) { // 16-bit mono
   return null;
 }
 
-// Lays words along the loud parts by their length, for when nobody has timed them.
+// Lays words along the voice, for when nobody has timed them. Of all the ways to cut the sound into that many words it takes the likeliest one: each
+// word about as long as its letters ask for, a pause between words and not inside one, and a laugh or a cough before or after them left alone.
+const HOLD = /…|\.\.\.|[~〜]/, size = w => { let n = .5; for (const c of w.replace(/\b[A-Z]{2,5}\b/g, m => '0'.repeat(m.length))) n += /\p{Nd}/u.test(c) ? 2 : /\p{Script=Latin}/u.test(c) ? .55 : /\p{L}/u.test(c) ? 1 : /[्்్್്੍્্୍]/u.test(c) ? -.5 : 0; return Math.max(1, n); };
 export function along(words, loud) {
-  if (!loud.some(v => v > .16)) loud = new Array(Math.max(100, loud.length)).fill(.5);          // nobody knows how loud it was: spread them evenly
-  const sum = [0]; for (const v of loud) sum.push(sum.at(-1) + (v > .16 ? v ** .5 : 0)); const all_ = sum.at(-1) || 1, letters = words.reduce((s, w) => s + [...w].length + 1, 0); let done = 0;
-  // The moment when this much of the voice has been heard. A word begins after a pause, and ends before one.
-  const at = (u, begins) => { const x = u * all_; let i = sum.findIndex(v => begins ? v > x + 1e-6 : v >= x - 1e-6); if (i < 1) i = begins ? sum.length - 1 : 1; return (i - 1 + Math.max(0, Math.min(1, (x - sum[i - 1]) / (sum[i] - sum[i - 1] || 1)))) * .02; };
-  return words.map(w => { const a = at(done / letters, true); done += [...w].length + 1; return [w, +a.toFixed(3), +Math.max(a + .08, at((done - .5) / letters)).toFixed(3)]; });
+  if (!words.length) return []; if (!loud.some(v => v > .16)) loud = new Array(Math.max(100, loud.length)).fill(.5);          // nobody knows how loud it was: spread them evenly
+  const N = loud.length, W = words.length, sorted = [...loud].sort((a, b) => a - b), low = sorted[N * .08 | 0], high = sorted[N * .9 | 0], hushed = Math.max(.16, Math.min(.4, low + .22 * (high - low)));
+  const said = [0], torn = [0], run = new Array(N).fill(0); for (let i = 0; i < N; i++) said.push(said[i] + (loud[i] > hushed ? 1 : 0));
+  for (let i = 0, j; i < N; i = j) { j = i + 1; const quiet = loud[i] <= hushed; while (j < N && (loud[j] <= hushed) === quiet) j++; if (quiet) run.fill(j - i, i, j); }
+  for (let i = 0; i < N; i++) torn.push(torn[i] + (run[i] > 5 ? .16 : 0));                     // a tenth of a second is only a t or a k
+  const total = said[N], sizes = words.map(size), all_ = sizes.reduce((a, b) => a + b), loose = words.map(w => HOLD.test(w) ? .25 : 1), can = [], long = Math.min(N, Math.max(150, Math.ceil(4 * N / W)));
+  for (let i = 0; i <= N; i++) if (i === 0 || i === N || (loud[i] > hushed) !== (loud[i - 1] > hushed) || (loud[i] > hushed && (N < 500 || i % 2 === 0))) can.push(i);
+  const K = can.length, open = i => i < N && loud[i] > hushed, shut = i => i > 0 && loud[i - 1] > hushed, aside = v => v ? .008 * v - .3 : 0; let best = { cost: Infinity };
+  for (const pace of [.07, .085, .1, .12, .145, .175, .21, .26, .32, total * .02 / all_]) {
+    // cost[k]: the best way to have the words so far end at can[k]. from[w][k] is where that word began, and before[w][k] where the one before it ended.
+    let cost = new Float64Array(K).fill(Infinity); const from = [], before = [], prior = Math.log(pace / .13) ** 2 * (.5 + .25 * W);
+    for (let w = 0; w < W; w++) {
+      const next = new Float64Array(K).fill(Infinity), f = new Int32Array(K).fill(-1), b = new Int32Array(K).fill(-1), start = new Float64Array(K).fill(Infinity), was = new Int32Array(K).fill(-1);
+      for (let k = 0; k < K; k++) { const i = can[k]; if (!open(i)) continue;
+        if (!w) start[k] = said[i] === 0 ? 0 : i && run[i - 1] >= 8 && loose[0] === 1 ? aside(said[i]) : Infinity;             // what came before a pause may not have been a word, unless somebody wrote "umm…"
+        else { if (shut(i) && cost[k] < Infinity) { start[k] = cost[k] + .03 + .15 * loud[i]; was[k] = k; } if (k && !shut(i) && cost[k - 1] < start[k]) { start[k] = cost[k - 1] + (run[i - 1] > 5 ? 0 : .12); was[k] = k - 1; } } }
+      for (let k = 0; k < K; k++) if (start[k] < Infinity) for (let m = k + 1; m < K && can[m] - can[k] <= long; m++) { if (!shut(can[m])) continue; const d = said[can[m]] - said[can[k]]; if (d < 3) continue;
+        const c = start[k] + 3 * loose[w] * Math.log(d * .02 / (sizes[w] * pace)) ** 2 + torn[can[m]] - torn[can[k]]; if (c < next[m]) { next[m] = c; f[m] = k; b[m] = was[k]; } }
+      from.push(f); before.push(b); cost = next;
+    }
+    for (let k = 0; k < K; k++) { const left = total - said[can[k]], c = cost[k] + prior + (left > 2 ? can[k] < N && run[can[k]] >= 8 ? aside(left) : Infinity : 0); if (c < best.cost) best = { cost: c, k, from, before }; }
+  }
+  if (best.cost === Infinity) { let done = 0; return words.map((w, i) => { const a = done / all_ * N * .02; done += sizes[i]; return [w, +a.toFixed(3), +Math.max(a + .08, done / all_ * N * .02 - .02).toFixed(3)]; }); }          // more words than there was time for
+  const out = []; for (let w = W - 1, k = best.k; w >= 0; k = best.before[w][k], w--) out.unshift([words[w], +(can[best.from[w][k]] * .02).toFixed(3), +(can[k] * .02).toFixed(3)]); return out;
 }
 
 // The sound and everything about it, and only with a yes from an adult.

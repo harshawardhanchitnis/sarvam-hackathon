@@ -9,6 +9,8 @@ import { createHmac } from 'node:crypto';
 import { guard, json, limit, Refusal, sound } from './_http.js';
 import { hear, write, MOCK } from './_sarvam.js';
 import { hush, keep, loudness, oneMore, pack, readWav, same, state } from '../tools/line/book.mjs';
+import { speaking } from '../public/line/note.js';
+import { toWav } from '../public/shared/mic.js';
 
 export const SPOKEN = { hi: 'Hindi', en: 'English', bn: 'Bangla', gu: 'Gujarati', kn: 'Kannada', ml: 'Malayalam', mr: 'Marathi', od: 'Odia', pa: 'Punjabi', ta: 'Tamil', te: 'Telugu' };
 const NEAREST = { ur: 'hi', ks: 'hi', doi: 'hi', mai: 'hi', brx: 'hi', sd: 'hi', ne: 'hi', sa: 'hi', sat: 'hi', kok: 'mr', as: 'bn', mni: 'bn', or: 'od' };
@@ -63,6 +65,13 @@ const open = () => MOCK || !!((process.env.LINE_ANSWER || byHand()) && process.e
 // A guess costs about a quarter of a credit, two thirds of it for speaking the reply. So the whole site takes this many a day and no more.
 export const DAY = Math.max(0, +(process.env.LINE_DAY || 200));
 
+// People hold the bowl a little longer than they speak. What is kept begins and ends with the voice, or a guess would leave a hole in the film.
+export async function onlyVoice(wav, words = []) {
+  const loud = loudness(wav.pcm, wav.rate), all = wav.pcm.length / wav.rate, [a, b] = speaking(loud) || [0, all], from = Math.max(0, Math.min(a, ...words.map(w => w[1]))), to = Math.min(all, Math.max(b, ...words.map(w => w[2])));
+  const pcm = wav.pcm.slice(Math.floor(from * wav.rate), Math.ceil(to * wav.rate)), at = t => +Math.max(0, t - from).toFixed(3);
+  return { type: 'audio/wav', sound: Buffer.from(await toWav(pcm, wav.rate).arrayBuffer()), seconds: +(pcm.length / wav.rate).toFixed(2), loud: pack(hush(loudness(pcm, wav.rate))), words: words.map(([w, x, y]) => [w, at(x), at(y)]) };
+}
+
 export const POST = guard(async request => {
   const q = new URL(request.url).searchParams, wanted = q.get('keep') === '1';
   if (wanted && q.get('adult') !== '1') throw new Refusal(403, 'adults only');
@@ -73,7 +82,7 @@ export const POST = guard(async request => {
   if (wav && wav.pcm.length / wav.rate > 30.5) throw new Refusal(413, 'too long');
   const paid = !byHand() && await oneMore('guess', DAY); if (!paid && !(wanted && await oneMore('later', 300))) return new Response('{"later":true}\n', { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8' } });
   const out = new TransformStream(), pen = out.writable.getWriter(), ink = new TextEncoder(), send = o => pen.write(ink.encode(JSON.stringify(MOCK ? { ...o, sample: true } : o) + '\n'));
-  const seconds = wav ? +(wav.pcm.length / wav.rate).toFixed(2) : 0, store = guess => keep({ sound: bytes, type: KIND[kind], loud: wav ? pack(hush(loudness(wav.pcm, wav.rate))) : '', how: 'page', practice: MOCK || undefined, agreed: { public: true, adult: true, at: new Date().toISOString(), how: 'ticked the box on the page' }, ...guess });
+  const seconds = wav ? +(wav.pcm.length / wav.rate).toFixed(2) : 0, store = async guess => keep({ sound: bytes, type: KIND[kind], loud: '', how: 'page', practice: MOCK || undefined, agreed: { public: true, adult: true, at: new Date().toISOString(), how: 'ticked the box on the page' }, ...guess, ...(wav && await onlyVoice(wav, guess.words)) });
   const work = async () => {
     if (!paid) { await send({ later: true }); return send({ kept: await store({ lang: '', text: '', english: '', words: [], seconds: seconds || 5, right: null, fit: null }) }); }
     const h = await hear(clip, { name: 'guess.' + kind, mode: 'transcribe' }), guess = h.text.slice(0, 400); await send({ heard: { text: guess, lang: h.lang, words: h.words } }); if (!guess) return;

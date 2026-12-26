@@ -19,3 +19,8 @@ async function visit() {
 test('a live site without a key keeps guesses for a person to write down', async () => { assert.equal((await (await GET(new Request('http://x/api/line-guess'))).json()).open, true); await visit(); assert.deepEqual(asked, []); });
 test('LINE_LISTEN=later does the same when there is a key', async () => { process.env.LINE_LISTEN = 'later'; process.env.SARVAM_API_KEY = 'not-a-real-key'; await visit(); assert.deepEqual(asked, []); });
 test('but nobody can guess when nobody could ever approve it', async () => { delete process.env.LINE_OWNER_PASSWORD; assert.equal((await send('keep=1&adult=1'))[0], 503); });
+test('what is kept begins and ends with the voice, and its words move along with it', async () => {
+  const { onlyVoice } = await import('../api/line-guess.js'), { readWav } = await import('../tools/line/book.mjs'), rate = 16000, pcm = new Float32Array(rate * 5); for (let i = rate * 1.5; i < rate * 3; i++) pcm[i] = .2 * Math.sin(i * .09);
+  const k = await onlyVoice({ pcm, rate }, [['a', 1.5, 2], ['b', 2.1, 3]]), back = readWav(k.sound); assert.ok(k.seconds > 1.5 && k.seconds < 2.1, k.seconds); assert.ok(Math.abs(back.pcm.length / rate - k.seconds) < .02); assert.equal(Buffer.from(k.loud, 'base64').length, Math.ceil(back.pcm.length / 320));
+  assert.ok(Math.abs(k.words[1][1] - k.words[0][1] - .6) < .002 && k.words[0][1] < .2 && k.words[1][2] <= k.seconds); const silent = await onlyVoice({ pcm: new Float32Array(rate), rate }); assert.equal(silent.seconds, 1);
+});

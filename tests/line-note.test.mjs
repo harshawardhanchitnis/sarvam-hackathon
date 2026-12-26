@@ -13,6 +13,16 @@ await writeFile(note, wav(Int16Array.from({ length: 6 * rate }, (_, i) => parts[
 
 test('it finds the voice between the silences', () => { const loud = Array.from({ length: 300 }, (_, i) => (i >= 75 && i < 130) || (i >= 155 && i < 210) ? .7 : .02), [a, b] = speaking(loud); assert.ok(Math.abs(a - 1.36) < .05 && Math.abs(b - 4.42) < .05, `${a} ${b}`); assert.equal(speaking(new Array(300).fill(.02)), null); });
 test('words without times are laid along the loud parts, in order', () => { const loud = Array.from({ length: 200 }, (_, i) => i >= 20 && i < 80 || i >= 120 && i < 180 ? .7 : 0), w = along(['एक', 'दो', 'तीन', 'चार'], loud); w.forEach(([, a, b], i) => { assert.ok(b > a); if (i) assert.ok(a >= w[i - 1][1] - .001); }); assert.ok(w[0][1] >= .38 && w.at(-1)[2] <= 3.62); for (const none of [[], [0, 0, 0]]) along(['a', 'b'], none).forEach(([, a, b]) => assert.ok(Number.isFinite(a) && b > a)); });
+test('words wait for a pause, and a laugh before or after them is no word', () => {
+  const sound = (...parts) => parts.flatMap(([seconds, v]) => new Array(Math.round(seconds * 50)).fill(v)), near = (w, times) => w.forEach(([word, a], i) => assert.ok(Math.abs(a - times[i]) < .16, `${word} begins at ${a} instead of ${times[i]}`));
+  near(along(['उम्म…', 'कोई', 'ऐप', 'है'], sound([.8, .9], [.4, 0], [.3, .8], [.06, .2], [.3, .8], [.06, .2], [.3, .8])), [0, 1.2, 1.56, 1.92]);          // a long "umm" and a breath
+  const said = [[.45, .8], [.14, .1], [.45, .8], [.14, .1], [.45, .8]], laugh = [.6, .7], breath = [.35, 0], words = ['वेबसाइट', 'लग्नाची', 'वेबसाइट'];
+  near(along(words, sound(laugh, breath, ...said)), [.95, 1.54, 2.13]); near(along(words, sound(...said, breath, laugh)), [0, .59, 1.18]);
+});
+test('a long note is timed quickly, and more words than there was time for still go in order', () => {
+  const loud = Array.from({ length: 1450 }, (_, i) => i % 23 < 18 ? .7 : .05), t = performance.now(), many = along(new Array(70).fill('वेबसाइट'), loud); assert.ok(performance.now() - t < 4000); assert.equal(many.length, 70);
+  for (const w of [many, along(new Array(40).fill('a'), new Array(50).fill(.8))]) w.forEach(([, a, b], i) => assert.ok(b > a && (!i || a >= w[i - 1][1])));
+});
 test('a note goes in only with a clear yes from an adult, is trimmed, waits for the owner, and leaves without a trace', { skip: !ffmpeg && 'needs ffmpeg' }, async () => {
   assert.ok(!run(note).ok); assert.ok(!run(note, '--adult').ok); assert.ok(!run(note, '--agreed', 'typed haan').ok); assert.equal((await all()).length, 0);
   assert.match(run(empty, '--adult', '--agreed', 'typed haan', '--words', 'x').out, /can't hear anyone/); assert.equal((await all()).length, 0);
