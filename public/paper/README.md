@@ -10,16 +10,18 @@ Somebody says one small thing that went wrong at home. Five seconds later it is 
 | --- | --- | --- |
 | Hears the story, in any of 11 languages | Saaras v4 | `api/paper-print.js` |
 | Decides whether it is kind to joke about it | Sarvam Prism | `api/paper-print.js`, `verdict()` |
-| Puts the story into English and writes three drafts of the paper at once | Sarvam 105B Conversations | `api/paper-print.js` |
-| Marks every joke, so the best draft is printed with the best lines of the others | Sarvam Prism | `api/paper-print.js`, `mark()` |
-| Writes new versions of the jokes that are still flat | Sarvam 105B Conversations | `api/paper-print.js`, `again()` |
+| Puts the story into English, and writes four front pages at once | Sarvam 105B Conversations | `api/paper-print.js`, `api/_desk.js` |
+| Writes seven sets of four jokes about the front page that was chosen | Sarvam 105B Conversations | `api/_desk.js` |
+| Chooses the front page, and the best joke of each kind | Sarvam Prism | `api/_desk.js`, `marks()` |
 | Writes the edition in the language the story was told in. The English one becomes the subtitles | Sarvam 105B Conversations | `api/paper-print.js`, `edition()` |
 | Reads every line in the Editor's voice | Bulbul v4 Flash | `api/paper-say.js` |
 | Coughs and laughs in 11 languages, and in six of them loses his voice in the middle of a sentence. Recorded beforehand | Sarvam's latest TTS model | `clips/`, `recorded.js` |
 
-Why English first? We read the same stories written both ways, twelve in Hindi and five in other languages. Written straight in the language, many jokes were flat, muddled or beside the story. Written in English and then turned into that language, with our own papers as examples, they were clearly funnier, and it takes one second more. The front page is translated first and the jokes while it is in the press. In twelve spoken stories his voice was ready 3.3 to 6.2 seconds after the story ended.
+Why English first? We read the same stories written both ways, twelve in Hindi and five in other languages. Written straight in the language, many jokes were flat, muddled or beside the story. Written in English and then turned into that language, with our own papers as examples, they were clearly funnier, and it takes one second more. The front page is translated first and the jokes while it is in the press. 105B translates without seeing your own sentence: when it did, it told that again and the joke was gone. In twelve spoken stories his voice was ready 3.3 to 6.2 seconds after the story ended.
 
-Not every joke about your own story is Sarvam's. 105B always writes the headline and the news. But when we read its jokes, only about one in six was good, and the marks did not tell us which. So there is a drawer of hand-written jokes: some for 70 kinds of small mishap, with gaps for your own objects, in English and Hindi (`shapes.js`), and 56 that suit any story, in all 11 languages (`pool.js`). Where the drawer knows the mishap, its jokes are printed unless Prism is very sure of Sarvam's. Where it does not, only Sarvam's flat jokes are replaced. The last screen says how many of the four jokes came from the drawer.
+Most first tries at a joke are dull, whoever writes them, so 105B gets many tries and Prism chooses. We tried six ways of asking on 14 stories and rated all 860 jokes from 0 to 3 without seeing which way had written which. When one long call wrote the whole paper, 3% got a 3. With short separate calls it was 11%. Then we tried questions for Prism on the same jokes. “Is there a small surprise in it?” was no better than tossing a coin. “Would it make a family at breakfast smile?”, minus “Does it only state a plain fact?” and “Is it beside the point?”, is right seven times in ten. In twelve new stories, read side by side with the way we had before, the new papers were better in ten. An AI assistant did this rating. People have not yet, and a table that laughs is the only real test.
+
+Not every joke is Sarvam's. 105B always writes the headline and the news. But where Prism likes none of its seven jokes, one from our own drawer is printed: hand-written ones for 70 kinds of small mishap, with gaps for your own objects, in English and Hindi (`shapes.js`), and 56 that suit any story, in all 11 languages (`pool.js`). In those twelve papers 29 of 48 jokes were Sarvam's. The last screen says how many came from the drawer.
 
 The jokes in the nine languages after Hindi and English are our own translations. 105B put them back into English without seeing the originals, which found a dozen mistakes. No native speaker has read them yet.
 

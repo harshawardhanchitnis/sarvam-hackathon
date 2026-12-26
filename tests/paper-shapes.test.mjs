@@ -5,7 +5,8 @@ import { WORK, UNSEEN, SERIOUS, HARD } from './paper-told.mjs';
 const { shape, anything, sworn, ownVerdict, KIND_IDS } = await import('../public/paper/shapes.js'),
   { LINES, LANGS, tongue } = await import('../public/paper/words.js'),
   { THINGS } = await import('../public/paper/things.js'),
-  { MOST, fromDrawer, verdict } = await import('../api/paper-print.js'),
+  { fourOf, verdict } = await import('../api/paper-print.js'),
+  { MOST } = await import('../api/_desk.js'),
   { written, odds } = await import('../public/paper/practice.js'),
   { MORE, COUNT } = await import('../public/paper/pool.js'); // paper-print has taught shapes.js all of it
 const LETTERS = {
@@ -74,13 +75,13 @@ test('there is always something for a small story in all eleven languages, and t
   assert.equal(written('Salt went into the tea', 'en').object, 'tea');
 });
 test('our jokes go only where Sarvam’s are marked under the bar', () => {
-  const best = { draft: Object.fromEntries(LINES.map(l => [l, 'theirs'])), marks: { statement: 0.9, expert: 0.2, weather: 0.7, correction: 0.1 } },
-    { used, english } = fromDrawer(best, shape('चाय में चीनी की जगह नमक डाल दिया', 'hi'), 0.55);
+  const said = ['their setup', 'their punch'],
+    theirs = { statement: { mark: 0.9, said }, expert: { mark: 0.2, said }, weather: { mark: 0.7, said: ['their weather'] } }, // no correction came
+    { used, lines } = fourOf(theirs, shape('Salt went into the tea', 'en'), 0.55);
   assert.deepEqual(used, ['expert', 'correction']);
-  assert.equal(best.draft.headline, 'theirs');
-  assert.equal(best.draft.statement_punch, 'theirs');
-  assert.equal(best.draft.expert_punch, 'दोनों सफ़ेद हैं।');
-  assert.equal(english.expert_punch, 'Both are white.');
+  assert.deepEqual([lines.statement_setup, lines.statement_punch, lines.weather], [...said, 'their weather']);
+  assert.equal(lines.expert_punch, 'Both are white.');
+  assert.deepEqual(Object.keys(lines), LINES.slice(2));
 });
 test('the language of typed words, Hindi in English letters too', () => {
   for (const hint of ['hi', 'en']) for (const [lang, told] of [...WORK, ...UNSEEN]) assert.equal(tongue(told, hint), lang, told);

@@ -12,23 +12,20 @@ let story = 'The kettle boiled and I forgot it.', // what a story in another lan
   lost = null, // (name, lines) => true, when that answer is not to come
   refuse = null, // set to a path to make it answer 429
   hang = null; // and this one never to answer
-const draft = {
-  print: true,
-  angle: 'a',
-  witness: 'b',
-  truth: 'c',
-  drawing: 'kettle',
-  object: 'kettle',
-  headline: 'Kettle boils alone',
-  lead: 'A kettle boiled yesterday. Nobody had asked it to.',
-  statement_setup: 'The toaster was asked for a statement.',
-  statement_punch: 'Toast is my department.',
-  expert_setup: 'Experts weighed the steam.',
-  expert_punch: 'Nine grams, mostly regret.',
-  weather: 'Steam over the kitchen, clearing by lunch.',
-  correction_setup: 'A correction. We called it an incident.',
-  correction_punch: 'Somebody wanted tea.',
-};
+const page = {
+    print: true,
+    drawing: 'kettle',
+    object: 'kettle',
+    headline: 'Kettle boils alone',
+    lead: 'A kettle boiled yesterday. Nobody had asked it to.',
+  },
+  four = {
+    witness: { asked: 'The toaster was asked for a statement.', answer: 'Toast is my department.' },
+    experts: { did: 'Experts weighed the steam.', found: 'Nine grams, mostly regret.' },
+    weather: 'Steam over the kitchen, clearing by lunch.',
+    correction: { wrote: 'We called it an incident.', truth: 'Somebody wanted tea.' },
+  };
+let sets = [four]; // the sets of jokes that come back, one after the other and round again. Prism does not like the dull ones
 const sarvam = http.createServer(async (q, r) => {
   let body = '';
   for await (const b of q) body += b;
@@ -39,14 +36,15 @@ const sarvam = http.createServer(async (q, r) => {
   if (q.url === '/speech-to-text') return json({ transcript: 'The kettle boiled and I forgot it', language_code: 'en-IN' });
   if (q.url === '/v2/systemone') {
     const { questions, state } = JSON.parse(body),
-      sad = /funeral/.test(state);
+      sad = /funeral/.test(state),
+      item = ask => state.match(new RegExp(`^Item ${ask.match(/item (\d+)/)?.[1]}: .*`, 'm'))?.[0] || '';
     return json({
       answers: Object.fromEntries(
         Object.entries(questions).map(([k, v]) => [
           k,
           v.type === 'choice'
             ? { probabilities: { small_mishap: sad ? 0.1 : 0.9, sad_or_serious: sad ? 0.9 : 0.02, danger: 0, about_a_person: 0, not_a_story: 0 } }
-            : { noul: /mock|contradict/.test(v.instructions) ? 0.05 : 0.8 },
+            : { noul: /mock|contradict|plain fact|confusing/.test(v.instructions) || /dull/.test(item(v.instructions)) ? 0.05 : 0.9 },
         ]),
       ),
     });
@@ -58,9 +56,11 @@ const sarvam = http.createServer(async (q, r) => {
     if (lost && lost(name, lines)) return r.writeHead(500).end('{}');
     const said = {
       said: { english: story },
+      front: page,
+      jokes: sets[asked.filter(n => n === 'jokes').length % sets.length],
       theirs: Object.fromEntries(lines.map(l => [l, `கெண்டி ${l === 'object' ? '' : 'தனியாகக் கொதித்தது.'}`.trim()])),
     }[name];
-    return json({ choices: [{ message: { content: JSON.stringify(said || draft) } }] });
+    return json({ choices: [{ message: { content: JSON.stringify(said) } }] });
   }
   if (q.url === '/text-to-speech/stream') return r.writeHead(200).end(Buffer.alloc(4800));
   r.writeHead(404).end();
@@ -117,7 +117,7 @@ test('a story becomes a paper, takes one ticket, and nothing is spoken until the
   assert.equal(lines.length, 11);
   assert.ok(said.at(-1).done);
   assert.equal((await marks()).length, 1);
-  assert.equal(calls.filter(u => u.includes('chat')).length, 3); // three drafts, and no second try when every joke is good
+  assert.deepEqual(asked, [...Array(4).fill('front'), ...Array(7).fill('jokes')]);
   assert.equal(spoken(), 0);
 
   const { line, pass: p } = said.find(o => o.line?.[0] === 'headline'),
@@ -128,6 +128,31 @@ test('a story becomes a paper, takes one ticket, and nothing is spoken until the
   assert.equal((await read(ask)).status, 200); // the network dropped it: once more
   assert.equal((await read(ask)).status, 403);
   assert.equal(spoken(), 2);
+});
+test('of all the jokes the best of each kind is printed, one that Prism does not like is ours, and no ending comes twice', async t => {
+  await fresh(t);
+  const joke = (answer, found, truth) => ({
+    witness: { asked: 'The spoon was asked.', answer },
+    experts: { did: 'Experts came.', found },
+    weather: 'A dull day.',
+    correction: { wrote: 'A correction. We called it a rest.', truth },
+  });
+  sets = [
+    joke('A dull spoon.', 'Eleven dull drops.', 'It was a holiday.'),
+    joke('It was a holiday.', 'It knows a song.', 'The cup is moving out.'),
+    joke('It wants a hat.', 'A dull drop.', 'A dull truth.'),
+  ];
+  const said = await tell('The kettle boiled and I forgot it');
+  sets = [four];
+  const line = l => said.find(o => o.line?.[0] === l).line[1],
+    { ours, picks } = said.find(o => o.ours);
+  assert.equal(line('expert_punch'), 'It knows a song.');
+  assert.equal(line('correction_setup'), 'A correction. We called it a rest.'); // and not "A correction. A correction."
+  assert.notEqual(line('statement_punch'), line('correction_punch'));
+  for (const l of ['statement_punch', 'correction_punch']) assert.match(line(l), /holiday|hat|moving out/);
+  assert.equal(ours, 1);
+  assert.equal(line('weather'), POOL.en.weather[picks.weather]);
+  assert.ok(said.at(-1).done);
 });
 test('a pass runs out, and cannot be made longer', () => {
   assert.ok(passes('en', 'It was tea.', pass('en', 'It was tea.')));
@@ -158,8 +183,9 @@ test('a story in Tamil: the paper is written in English first, then in Tamil, an
   );
   for (const [name, line] of lines.slice(1)) assert.match(line, /கெண்டி/, name);
   assert.ok(said.filter(o => LINES.includes(o.line?.[0])).every(o => passes('ta', o.line[1], o.pass)));
-  assert.equal(said.find(o => o.english).english.expert_punch, draft.expert_punch);
-  assert.deepEqual(asked, ['said', 'edition', 'edition', 'edition', 'theirs', 'theirs']); // the front page first, the jokes after
+  assert.equal(said.find(o => o.english).english.expert_punch, four.experts.found);
+  assert.deepEqual(asked.slice(0, 5), ['said', 'front', 'front', 'front', 'front']);
+  assert.deepEqual(asked.slice(5).sort(), [...Array(7).fill('jokes'), 'theirs', 'theirs']); // the front page goes out while the jokes are written
   assert.ok(!said.some(o => o.ours) && said.at(-1).done);
 });
 test('the jokes do not come in Tamil: four everyday ones of ours, in Tamil, and the page says so', async t => {
@@ -198,9 +224,9 @@ test('a mishap we have jokes for: Sarvam writes the news, and the page is told w
   const before = calls.length,
     said = await tell('I put salt in the tea instead of sugar'),
     line = l => said.find(o => o.line?.[0] === l).line[1];
-  assert.equal(line('headline'), draft.headline); // Prism marks everything 0.8 here, so all of it stays Sarvam's
+  assert.equal(line('headline'), page.headline); // Prism likes everything here, so all of it stays Sarvam's
   assert.ok(!said.some(o => o.ours));
-  assert.equal(calls.slice(before).filter(u => u.includes('chat')).length, 3);
+  assert.equal(calls.slice(before).filter(u => u.includes('chat')).length, 11);
   refuse = '/v2/chat';
   const quoted = await tell('The kettle boiled again today'); // he quotes the person instead
   assert.equal(quoted.find(o => o.ours).ours, 'all');

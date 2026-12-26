@@ -10,10 +10,14 @@ const { credits } = await import('../public/paper/credit.js'),
   { shape, sworn, ownVerdict } = await import('../public/paper/shapes.js');
 
 const PAPER = {
-  print: true, angle: 'a', witness: 'b', truth: 'c', drawing: 'other', object: 'kettle', headline: 'Kettle boils alone', lead: 'A kettle boiled yesterday.',
-  statement_setup: 'The toaster was asked.', statement_punch: 'Toast is my department.', expert_setup: 'Experts weighed the steam.', expert_punch: 'Nine grams.',
-  weather: 'Steam, clearing by lunch.', correction_setup: 'A correction. We called it an incident.', correction_punch: 'Somebody wanted tea.',
-}; // prettier-ignore
+  front: { print: true, drawing: 'other', object: 'kettle', headline: 'Kettle boils alone', lead: 'A kettle boiled yesterday.' },
+  jokes: {
+    witness: { asked: 'The toaster was asked.', answer: 'Toast is my department.' },
+    experts: { did: 'Experts weighed the steam.', found: 'Nine grams.' },
+    weather: 'Steam, clearing by lunch.',
+    correction: { wrote: 'We called it an incident.', truth: 'Somebody wanted tea.' },
+  },
+};
 let broken = [],
   asked = 0;
 const sarvam = http.createServer(async (q, r) => {
@@ -23,8 +27,9 @@ const sarvam = http.createServer(async (q, r) => {
   const json = o => r.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(o));
   if (broken.some(b => q.url.includes(b))) return r.writeHead(400).end('{}');
   if (q.url.includes('systemone'))
-    return json({ answers: Object.fromEntries(Object.entries(JSON.parse(body).questions).map(([k, v]) => [k, v.type === 'choice' ? { probabilities: { small_mishap: 0.95, sad_or_serious: 0.01, danger: 0 } } : { noul: /mock|contradict/.test(v.instructions) ? 0.05 : 0.9 }])) }); // prettier-ignore
-  if (q.url.includes('chat')) return json({ choices: [{ message: { content: JSON.stringify(PAPER) } }] });
+    return json({ answers: Object.fromEntries(Object.entries(JSON.parse(body).questions).map(([k, v]) => [k, v.type === 'choice' ? { probabilities: { small_mishap: 0.95, sad_or_serious: 0.01, danger: 0 } } : { noul: /mock|contradict|plain fact|confusing/.test(v.instructions) ? 0.05 : 0.9 }])) }); // prettier-ignore
+  if (q.url.includes('chat'))
+    return json({ choices: [{ message: { content: JSON.stringify(PAPER[JSON.parse(body).response_format.json_schema.name]) } }] });
   r.writeHead(404).end();
 });
 await new Promise(ok => sarvam.listen(0, '127.0.0.1', ok));

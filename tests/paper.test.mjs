@@ -5,7 +5,8 @@ import { NEWS, edition, nearest, papersFor } from '../public/paper/news.js';
 import { WORDS, LANGS, LINES, tongue } from '../public/paper/words.js';
 import { THINGS } from '../public/paper/things.js';
 process.env.SARVAM_MOCK = '1';
-const { POST: print, verdict, flat, pass, copied, echoes, pairs, SHOTS, MOST, SCHEMA } = await import('../api/paper-print.js'),
+const { POST: print, verdict, flat, pass, echoes, pairs } = await import('../api/paper-print.js'),
+  { EXAMPLES, MOST, alike, copied, lazy, personal } = await import('../api/_desk.js'),
   { POST: say, GET: stock, EDITORS } = await import('../api/paper-say.js');
 
 const SCRIPT = {
@@ -96,22 +97,31 @@ test('the tone check', () => {
   assert.equal(verdict(odds({ small_mishap: 0.6, danger: 0.3 })), 'help');
   assert.equal(verdict(odds({ sad_or_serious: 0.8, danger: 0.2 })), 'help');
 });
-test('every language learns from papers of its own, and copying the English ones is caught', () => {
+test('every language learns from papers of its own', () => {
   for (const l of LANGS.filter(q => q !== 'en')) {
     const shots = pairs(l);
     assert.ok(shots.length, l);
     for (const [asked, own] of shots) {
-      const { said, english } = JSON.parse(asked);
-      assert.match(said, SCRIPT[l], l);
+      const { happened, english } = JSON.parse(asked);
+      assert.match(happened, /^[ -~]+$/, l); // in English, whatever language it is for
       for (const line of LINES) {
         assert.match(own[line], SCRIPT[l], l);
         assert.match(english[line], /^[^\u0900-\u0d7f]+$/, l + ' ' + line);
       }
     }
   }
-  assert.equal(SHOTS.length, 3);
-  for (const [, own] of SHOTS) assert.equal(copied(own.expert_setup), 1);
-  assert.ok(copied('The butter was looking away.') < 0.6);
+});
+test('the two desks learn from our own jokes, and what they must not hand in is caught', () => {
+  assert.equal(new Set(EXAMPLES.map(e => e.paper.id)).size, 24); // every example finds a paper of its own in the drawer
+  for (const { told, paper } of EXAMPLES) {
+    assert.equal(copied(paper.expert_punch), 1, told);
+    assert.ok(!personal(Object.values(paper).join(' ')), told);
+  }
+  for (const s of ['The butter was looking away.', 'It was a holiday.']) assert.ok(copied(s) < 0.6, s);
+  assert.ok(alike('Too long.', 'It was too long.') === 1 && alike('It had left.', 'It had won.') === 0);
+  for (const s of ['It is resting.', 'It was very polite.', 'They are asleep now.']) assert.ok(lazy(s), s);
+  for (const s of ['It was a mime.', 'It is on the ceiling.', 'Round is boring.']) assert.ok(!lazy(s), s);
+  assert.ok(personal('He smiled.') && !personal('The heater was here.'));
 });
 test('a front page that only says the story again is noticed', () => {
   const told = 'કાલે મેં પહેલી વાર રોટલી બનાવી. એ ગોળ નહીં પણ નકશા જેવી થઈ ગઈ.';
@@ -149,7 +159,6 @@ const events = async r =>
 test('a small mishap is printed in reading order, and every line can be read aloud', async () => {
   const es = await events(await print(ask({ text: 'Yesterday I put the milk in the cupboard' })));
   assert.deepEqual(kinds(es), ['practice', 'heard', 'verdict', 'drawing', 'object', ...LINES, 'done']);
-  assert.deepEqual(Object.keys(SCHEMA.properties).slice(-LINES.length), LINES);
   const {
       line: [part, text],
       pass: ok,
