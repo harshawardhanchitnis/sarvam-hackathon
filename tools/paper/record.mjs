@@ -3,7 +3,8 @@
 //   node tools/paper/record.mjs go [hi en ...]   records what is missing in those languages (all of them if none is named)
 // Needs a Sarvam key and ffmpeg. Files go to public/paper/papers/<paper>-<language>/ and public/paper/clips/<language>/, and are listed
 // in public/paper/recorded.js. To change a voice: pick it in api/paper-say.js, delete that language's folders, and run this again.
-// But keep cough, laugh, breaks, hoho, youWin and youLaughed: Sarvam's latest TTS model performed those, and this tool cannot.
+// But keep cough, laugh, breaks, hoho, youWin and youLaughed: Sarvam's latest TTS model performed those, and this tool cannot. Tamil, Telugu,
+// Kannada, Malayalam and Odia have the Hindi hoho too: read out by Bulbul it sounded like "oho".
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -72,10 +73,14 @@ const list = new URL('recorded.js', at);
 const clips = Object.fromEntries(
   LANGS.map(l => [l, [...STOCK, 'cough', 'laugh'].filter(n => existsSync(new URL(`clips/${l}/${n}.mp3`, at)))]).filter(([, names]) => names.length),
 );
+const table = o =>
+  `{\n${Object.entries(o)
+    .map(([k, v]) => `  ${/^\w+$/.test(k) ? k : `'${k}'`}: ${JSON.stringify(v).replaceAll('"', "'").replaceAll(',', ', ')},\n`)
+    .join('')}}`;
 await writeFile(
   list,
   (await readFile(list, 'utf8'))
-    .replace(/export const RECORDED = [^;]*;/, `export const RECORDED = ${JSON.stringify(whole)};`)
-    .replace(/export const CLIPS = [^;]*;/, `export const CLIPS = ${JSON.stringify(clips)};`),
+    .replace(/export const RECORDED = [^;]*;/, `export const RECORDED = ${table(whole)};`)
+    .replace(/export const CLIPS = [^;]*;/, `export const CLIPS = ${table(clips)};`),
 );
 console.log(Object.keys(whole).length, 'whole papers recorded');
