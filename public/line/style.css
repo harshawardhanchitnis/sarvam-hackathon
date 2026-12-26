@@ -85,6 +85,10 @@ dialog ul { margin: 0 0 16px; padding: 0; list-style: none }
 .second { background: none; color: var(--brick); box-shadow: inset 0 0 0 2px currentColor }
 .second input { position: absolute; opacity: 0; width: 1px; height: 1px }
 .second:focus-within { outline: 3px solid var(--brick); outline-offset: 3px }
+.pair { display: flex; gap: 10px } .pair > [hidden] { display: none !important } .pair > * { flex: 1; min-width: 0; padding-inline: 8px; display: grid; place-content: center; font-size: clamp(16px, 4.6vw, 18px); line-height: 1.15 }
+#agree.typing > form > :not(h2, #typing, .close) { display: none }
+@media (max-width: 699px), (max-height: 560px) { #agree.typing { margin-top: 12px; margin-bottom: auto; border-radius: 22px; width: min(100vw - 24px, 520px) } }          /* above the phone's keyboard */
+#typed { display: block; width: 100%; min-height: 54px; margin-bottom: 12px; padding: 0 16px; border: 1.5px solid #2b1a1259; border-radius: 14px; background: #fffaf0; color: var(--ink); font: 600 18px Anek, sans-serif } #typed::placeholder { color: #6b4a3a; opacity: 1 }
 .plain { display: block; width: 100%; min-height: 48px; border: 0; background: none; color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer }
 #micWord { margin: 6px 0 0; font-weight: 600; color: var(--brick) }
 #micWord:empty { display: none }

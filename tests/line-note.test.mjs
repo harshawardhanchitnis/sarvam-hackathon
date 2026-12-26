@@ -50,7 +50,7 @@ test('without credits: a note waits for its words, somebody writes them down, an
 });
 
 test('Hindi, Marathi and English are told apart, also when they are typed in English letters', async () => {
-  const { langOf } = await import('../api/line-owner.js');
+  const { langOf } = await import('../api/_letters.js');
   for (const [lang, ...texts] of [['mr', 'लग्नाची वेबसाइट असेल', 'काहीतरी नवीन अ‍ॅप आहे', 'तू गेम बनवतोय का?', 'रोबोट बनवत आहेस काय?', 'पुण्याच्या ट्रॅफिकसाठी काहीतरी', 'शाळेसाठी अ‍ॅप', 'navin app asel kahitari', 'robot banavtoyes ka'],
     ['hi', 'एक रोबोट बना रहे हो?', 'कोई नया ऐप है क्या', 'शादी की वेबसाइट', 'चाचा की दुकान', 'रोबोट', 'पहले खाना खा लो', 'koi naya app hai kya', 'robot bana rahe ho', 'shaadi ki website'],
     ['en', 'Something with AI, obviously', 'Is it a robot?', 'A new game', 'A robot'], ['ta', 'ஒரு புது கேம் தானே?'], ['ur', 'کوئی نئی ایپ ہے']]) for (const t of texts) assert.equal(langOf('', t), lang + '-IN', t);

@@ -10,8 +10,9 @@ import { createHmac } from 'node:crypto';
 import { guard, json, limit, Refusal, sound } from './_http.js';
 import { hear, soon, write, MOCK } from './_sarvam.js';
 import { answerBack, SPOKEN } from './_wit.js';
+import { langOf } from './_letters.js';
 import { seen } from './_likely.js';
-import { hush, keep, loudness, oneMore, pack, readWav, same, state } from '../tools/line/book.mjs';
+import { along, hush, keep, loudness, oneMore, pack, readWav, same, state } from '../tools/line/book.mjs';
 import { rude } from '../tools/line/polite.mjs';
 import { speaking } from '../public/line/note.js';
 import { toWav } from '../public/shared/mic.js';
@@ -43,6 +44,7 @@ export function judge(guess, answer) {
 // A word that was heard badly can look right by accident, so one or two words have to be right twice: as they were heard, and in English
 export const again = async (guess, english, answer) => guess.trim().split(/\s+/).length > 2 || !english || english === guess || (await judge(english, answer)).right;
 export const truly = (right, english) => right && seen(english) !== 'yes';
+const bare = text => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();          // “a boat” in English is “A boat?”, and nobody needs to read it twice
 const fixed = (words, l) => ({ reply: words[l], replyEnglish: l === 'en' ? '' : words.en });
 export const KIND = { mp3: 'audio/mpeg', ogg: 'audio/ogg', m4a: 'audio/mp4', wav: 'audio/wav' }, kindOf = type => type === 'audio/mpeg' ? 'mp3' : /ogg|opus/.test(type) ? 'ogg' : /mp4|m4a|aac/.test(type) ? 'm4a' : 'wav';
 const hints = () => (process.env.LINE_HINTS || '').split('|').map(h => h.trim()).filter(Boolean);
@@ -63,12 +65,14 @@ export async function onlyVoice(wav, words = []) {
 
 // lang: the language they said they would speak, if they said so. In our test one word alone was heard in another language 29 times out of 39
 export const POST = guard(async request => {
-  const q = new URL(request.url).searchParams, wanted = q.get('keep') === '1', told = Object.hasOwn(SPOKEN, q.get('lang')) ? q.get('lang') + '-IN' : '';
+  const q = new URL(request.url).searchParams, types = /json/.test(request.headers.get('content-type') || ''), wanted = !types && q.get('keep') === '1', told = Object.hasOwn(SPOKEN, q.get('lang')) ? q.get('lang') + '-IN' : '';
   if (wanted && q.get('adult') !== '1') throw new Refusal(403, 'adults only');
   if (!open() || (await state().catch(() => ({}))).closed) throw new Refusal(503, 'not open');          // if the store is down, people can still guess
   // Many phones in India share one address, so the limit for one address is wide and the limit for everyone is the real one.
   limit(request, 'line-guess', { times: 20, minutes: 10 }); limit(request, 'line-guess-day', { times: 120, minutes: 1440 });
-  const clip = await sound(request), bytes = Buffer.from(await clip.arrayBuffer()), wav = readWav(bytes), kind = kindOf(clip.type);
+  // Somebody who can't talk right now has typed it. That is answered like any other guess, and never kept: the line is made of voices
+  const typed = types ? String((await request.json().catch(() => null))?.text || '').replace(/\s+/g, ' ').trim().slice(0, 160) : ''; if (types && !/[\p{L}\p{N}]/u.test(typed)) throw new Refusal(422, 'no words');
+  const clip = types ? null : await sound(request), bytes = clip && Buffer.from(await clip.arrayBuffer()), wav = clip && readWav(bytes), kind = clip && kindOf(clip.type);
   if (wav && wav.pcm.length / wav.rate > 30.5) throw new Refusal(413, 'too long');
   const paid = !byHand() && await oneMore('guess', DAY); if (!paid && !(wanted && await oneMore('later', 300))) return new Response('{"later":true}\n', { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8' } });
   const out = new TransformStream(), pen = out.writable.getWriter(), ink = new TextEncoder(), send = o => pen.write(ink.encode(JSON.stringify(MOCK ? { ...o, sample: true } : o) + '\n'));
@@ -76,7 +80,7 @@ export const POST = guard(async request => {
   const work = async () => {
     const later = async (known = {}) => { await send({ later: true }); if (wanted) await send({ kept: await store({ lang: told, text: '', english: '', words: [], seconds: seconds || 5, right: null, fit: null, ...known }) }); };
     if (!paid) return later();
-    const h = await soon(hear(clip, { name: 'guess.' + kind, mode: 'transcribe', ...(told && { lang: told }) }), PATIENCE.hear * 1000, 'hearing').catch(e => { console.error(e.message); return null; }); if (!h) return later(); const guess = h.text.slice(0, 400); await send({ heard: { text: guess, lang: h.lang, words: h.words } }); if (!guess) return;
+    const h = typed ? { text: typed, lang: told || langOf('', typed), words: along(typed.split(' '), []).map(([text, start, end]) => ({ text, start, end })) } : await soon(hear(clip, { name: 'guess.' + kind, mode: 'transcribe', ...(told && { lang: told }) }), PATIENCE.hear * 1000, 'hearing').catch(e => { console.error(e.message); return null; }); if (!h) return later(); const guess = h.text.slice(0, 400); await send({ heard: { text: guess, lang: h.lang, words: h.words } }); if (!guess) return;
     const lang = spoken(h.lang), l = lang.split('-')[0], list = hints(), hint = list.length ? list[Math.floor(Math.random() * list.length)] : '', swears = rude(guess);
     const answer = process.env.LINE_ANSWER || 'a practice secret', judged = soon(judge(guess, answer), PATIENCE.answer * 1000, 'judging'); let twice = true;
     // Says whether the guess needs a joke. A right one doesn't, and neither does one that nobody can judge
@@ -86,7 +90,7 @@ export const POST = guard(async request => {
     if (typeof j?.right !== 'boolean') return later({ lang: h.lang, text: guess, words: timed, seconds: length, ...(swears && { fit: false }) });          // nobody can say whether it's right, so nothing is said about it
     const a = both[1].value || { english: '', reply: '', replyEnglish: '', fit: null };
     const right = truly(j.right && twice, a.english || guess), { reply, replyEnglish } = right ? fixed(YES, l) : seen(a.english || guess) !== 'no' ? fixed(SEEN, l) : a.reply ? a : fixed(SHELF, l);
-    await send({ verdict: { right, english: a.english === guess ? '' : a.english, reply, replyEnglish: replyEnglish || '', lang, pass: pass(reply, lang) } });
+    await send({ verdict: { right, english: bare(a.english) === bare(guess) ? '' : a.english, reply, replyEnglish: replyEnglish || '', lang, pass: pass(reply, lang) } });
     if (wanted) await send({ kept: await store({ lang: h.lang, text: guess, english: a.english, words: timed, seconds: length, right, fit: a.fit }) });
   };
   work().catch(e => { console.error(e.message); return send({ error: e.status === 429 ? 'busy' : 'lost' }); }).catch(() => {}).finally(() => pen.close().catch(() => {}));

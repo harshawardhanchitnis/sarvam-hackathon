@@ -6,7 +6,7 @@ One is a newspaper nobody may laugh at. The other is a secret until Tuesday.
 
 ## The secret: क्या बन रहा है? (What's being made?)
 
-Hold a bowl of rice flour and say, on one breath and in your own language, what you think it is. Your voice pours the next stretch of a kolam, one unbroken line around a grid of dots, and your words hang from it. A voice then tells you, in your language, whether you're right. If you're wrong, it takes your guess completely seriously (a flying auto? “It would still ask for double the fare”) and gives you a hint. If you only name what everybody can see, it says so.
+Hold a bowl of rice flour and say, on one breath and in your own language, what you think it is. Your voice pours the next stretch of a kolam, one unbroken line around a grid of dots, and your words hang from it. A voice then tells you, in your language, whether you're right. Whoever can't talk right now can type. If you're wrong, it takes your guess completely seriously (a flying auto? “It would still ask for double the fare”) and gives you a hint. If you only name what everybody can see, it says so.
 
 `public/line` · `api/line-*.js` · `tools/line`
 

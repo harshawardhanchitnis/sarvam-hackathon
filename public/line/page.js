@@ -214,9 +214,9 @@ function tongues() {
 
 // ---------- guessing ----------
 const started = {}, ear = openEar(); const words = text => { $('micWord').textContent = text; };
+const rouse = () => { for (const api of [LINE.guess, '/api/line-say']) fetch(api).catch(() => {}); };          // so the server is awake when the guess comes
 async function allow(kept) {
-  for (const api of [LINE.guess, '/api/line-say']) fetch(api).catch(() => {});          // so the server is awake when the guess comes
-  keep = kept; words('Your browser is asking. Please allow the microphone.');
+  rouse(); keep = kept; words('Your browser is asking. Please allow the microphone.');
   try { mic = await openMic({ ctx: wake() }); } catch (e) { words(!navigator.mediaDevices?.getUserMedia ? 'This app’s own browser has no microphone. Open the page in Chrome or Safari, or send a voice note.' : e?.name === 'NotFoundError' ? 'There’s no microphone here. You can send a voice note instead.' : 'The microphone is blocked here. Allow it in your browser’s settings, or send a voice note.'); return; }
   await opened; words(''); $('agree').close('yes'); hurry(); leave(); mode = 'ready'; say($('hold'), LINE.hold); tell(LINE.ready);
 }
@@ -231,7 +231,7 @@ const spare = () => shape.length - plan.drawn - [...before, live].reduce((s, l) 
 async function finish() {
   if (mode !== 'speak') return; mode = 'wait'; facts.guess = { let: performance.now() }; live.stop(clock); body.classList.remove('busy'); say($('hold'), ''); const mine = live, z = zero; let clip;
   if (source === mic) { clip = await mic.stop(); recording = false; const heard = quiet(clip.loud); if (heard.filter(l => l > .16).length < 8) return nothing('I couldn’t hear you. Hold the bowl while you speak.'); mine.catchUp(heard, clock); } else clip = source.clip;
-  ends[mine.dir > 0 ? 'a' : 'b'] = mine.end; door?.bowl(false); tell(LINE.wait); tilt = lean(mine.from, mine.dir, Math.max(3, mine.length)); see(mine); setTimeout(() => { if (mode === 'wait' && live === mine) tell(LINE.wait, 'This one is taking a little longer.'); }, 4500); await ask(clip, mine, z);
+  ends[mine.dir > 0 ? 'a' : 'b'] = mine.end; door?.bowl(false); const waits = clip.typed ? 'Reading your guess…' : LINE.wait; tell(waits); tilt = lean(mine.from, mine.dir, Math.max(3, mine.length)); see(mine); setTimeout(() => { if (mode === 'wait' && live === mine) tell(waits, 'This one is taking a little longer.'); }, 4500); await ask(clip, mine, z);
 }
 const see = (l, words = l.words) => { l.words = words; l.view = around(d => l.from + l.dir * d, l.length, tilt, .12, words); };
 // How far the picture turns so that the hand goes level, over the first `long` units of a stretch.
@@ -244,13 +244,13 @@ function nothing(why) { live.clear(clock); if (ends[live.dir > 0 ? 'a' : 'b'] ==
 async function ask(clip, mine, z) {
   let heard = null, verdict = null, kept = null, hung = [], sample = false, failed = '', speech = null, later = false, landed = 0;
   try {
-    const r = await fetch(LINE.guess + (LINE.guess.includes('?') ? '&' : '?') + new URLSearchParams({ keep: keep ? 1 : 0, adult: $('adult').checked ? 1 : 0, ...(speaks(clip) && { lang: speaks(clip) }) }), { method: 'POST', headers: { 'Content-Type': clip.wav.type || 'audio/wav' }, body: clip.wav, signal: within(40000) }); if (!r.ok) { failed = r.status === 429 ? 'full' : 'lost'; throw 0; }
+    const r = await fetch(LINE.guess + (LINE.guess.includes('?') ? '&' : '?') + new URLSearchParams({ keep: keep ? 1 : 0, adult: $('adult').checked ? 1 : 0, ...(speaks(clip) && { lang: speaks(clip) }) }), { method: 'POST', headers: { 'Content-Type': clip.typed ? 'application/json' : clip.wav.type || 'audio/wav' }, body: clip.typed ? JSON.stringify({ text: clip.typed }) : clip.wav, signal: within(40000) }); if (!r.ok) { failed = r.status === 429 ? 'full' : 'lost'; throw 0; }
     const reader = r.body.pipeThrough(new TextDecoderStream()).getReader(); let rest = '';
     for (;;) {
       const { done, value } = await reader.read(); if (done) break; rest += value; const lines = rest.split('\n'); rest = lines.pop();
       for (const line of lines.filter(Boolean)) {
         const j = JSON.parse(line); if (j.error) { failed = j.error; continue; }
-        if (j.heard) { heard = j.heard; if (!heard.text) { failed = 'nothing'; continue; } mode = 'answer'; sample = !!j.sample; facts.guess.words = performance.now(); tell('“' + heard.text + '”', language(heard.lang) + (j.sample ? ' · practice words' : '')); const t = clock, tune = sung(clip, heard.words); landed = t + .5 + heard.words.length * BEAT; mine.loops = stage.close(t + .6 + heard.words.length * BEAT); hung = await mine.say(heard.words, t, { zero: z, stay: 9, every: BEAT, right: [Math.cos(tilt), Math.sin(tilt)] }); see(mine, hung); drops = hung.map((w, i) => ({ t: t + .1 + i * BEAT, x: w.x })); tune.then(n => n.forEach((s, i) => { const late = t + .1 + i * BEAT - clock; if (late > -.05) door.string(s.step, ctx.currentTime + Math.max(0, late), door.levels.sing * s.loud, i % 2 ? .35 : -.35); })); }
+        if (j.heard) { heard = j.heard; if (!heard.text) { failed = 'nothing'; continue; } if (clip.typed) heard.words = clip.words; mode = 'answer'; sample = !!j.sample; facts.guess.words = performance.now(); tell('“' + heard.text + '”', language(heard.lang) + (j.sample ? ' · practice words' : '')); const t = clock, tune = sung(clip, heard.words); landed = t + .5 + heard.words.length * BEAT; mine.loops = stage.close(t + .6 + heard.words.length * BEAT); hung = await mine.say(heard.words, t, { zero: z, stay: 9, every: BEAT, right: [Math.cos(tilt), Math.sin(tilt)] }); see(mine, hung); drops = hung.map((w, i) => ({ t: t + .1 + i * BEAT, x: w.x })); tune.then(n => n.forEach((s, i) => { const late = t + .1 + i * BEAT - clock; if (late > -.05) door.string(s.step, ctx.currentTime + Math.max(0, late), door.levels.sing * s.loud, i % 2 ? .35 : -.35); })); }
         if (j.verdict) { verdict = j.verdict; facts.guess.answer = performance.now(); speech = fetch('/api/line-say', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: verdict.reply, lang: heard?.lang, pass: verdict.pass }) }).catch(() => null); if (heard && verdict.english) say($('said'), '“' + heard.text + '”', verdict.english); }
         if (j.later) later = true; if (j.kept) kept = j.kept;
       }
@@ -260,7 +260,7 @@ async function ask(clip, mine, z) {
     mode = 'answer'; while (clock < landed && mode === 'answer') await wait(40); if (!heard) tell(''); body.classList.add('answered'); $('reply').hidden = false; say($('hint'), LINE.later[0]); say($('hintEnglish'), LINE.later[heard ? 2 : 1]); see(mine); offer(mine, hung, heard?.text || '', ''); await wait(3600); mine.release(hung, clock + .2); if (mode === 'answer') settle(sent ? 16 : 10); return; }
   if (failed === 'nothing') return nothing('I couldn’t catch any words. One more time?');
   if (!heard || (LINE.judged && !verdict)) { settle(6); say($('hold'), LINE.again); body.classList.remove('answered'); return tell(failed === 'full' ? LINE.full : 'Your stretch is drawn, but the words got lost on the way. Try once more?'); }
-  if (kept) remember({ id: kept.id, key: kept.key, text: heard.text }); if (!tongue && heard.words.length < 3 && document.querySelector('#how select')) how('Not what you said? Pick your language', 30, true); else if (kept) how(LINE.kept);          // one word alone is often heard in the wrong language
+  if (kept) remember({ id: kept.id, key: kept.key, text: heard.text }); if (!tongue && !clip.typed && heard.words.length < 3 && document.querySelector('#how select')) how('Not what you said? Pick your language', 30, true); else if (kept) how(LINE.kept);          // one word alone is often heard in the wrong language
   if (!verdict) { await wait(3200); mine.release(hung, clock + .2); await wait(1500); if (mode === 'answer') settle(5); return say($('hold'), LINE.again); }
   while (clock < landed && mode === 'answer') await wait(40);          // their own words first, then the reply
   body.classList.add('answered'); $('reply').hidden = false; say($('hint'), verdict.reply); say($('hintEnglish'), verdict.replyEnglish || ''); if (!verdict.right) offer(mine, hung, heard.text, [verdict.english, sample && 'practice words'].filter(Boolean).join(' · ')); see(mine); if (verdict.right) { door?.bell(); celebrate(); }
@@ -300,6 +300,14 @@ async function sendNote(file) {
   begin(src); zero = clock - first * .02;
 }
 
+// For whoever can't talk right now: the typed words pour the line themselves, a beat for every letter and a breath between two words.
+function typing(on) { $('agree').classList.toggle('typing', on); $('typing').hidden = !on; say($('agreeTitle'), on ? 'Type your guess' : 'Before you guess'); $(on ? 'typed' : 'agreeTitle').focus(); }
+async function pourIt() {
+  const text = $('typed').value.replace(/\s+/g, ' ').trim(); if (!/[\p{L}\p{N}]/u.test(text)) return $('typed').focus(); keep = false; wake(); rouse(); const beat = Math.max(.05, 1.1 / text.length), timed = []; let t = .1;
+  for (const w of text.split(' ')) { timed.push({ text: w, start: t, end: t + beat * w.length }); t += beat * (w.length + 1.2); } const levels = Array.from({ length: Math.ceil(t / .02) }, (_, i) => timed.some(w => i * .02 >= w.start && i * .02 < w.end) ? .5 + .35 * Math.abs(Math.sin(i * .02 / beat * 1.6)) : .13);
+  await opened; $('agree').close('yes'); $('typed').value = ''; hurry(); leave(); let t0 = null; begin({ clip: { typed: text, words: timed, seconds: t }, level: () => { t0 ??= clock; const i = Math.floor((clock - t0) / .02); if (i >= levels.length) queueMicrotask(finish); return levels[Math.min(levels.length - 1, i)]; } }); say($('hold'), '');
+}
+
 // ---------- your own guesses, and taking them down ----------
 const mine = { get all() { try { return JSON.parse(localStorage.getItem('line-mine')) || []; } catch { return []; } }, set all(v) { try { localStorage.setItem('line-mine', JSON.stringify(v)); } catch { /* private window */ } } };
 const remember = g => { mine.all = [...mine.all, g]; };
@@ -317,7 +325,7 @@ function hands() {
   const b = $('bowl'); b.addEventListener('pointerdown', e => { if (e.button) return; try { b.setPointerCapture(e.pointerId); } catch { /* already lifted */ } press_(e); }); b.addEventListener('pointerup', lift); b.addEventListener('pointercancel', lift); b.addEventListener('contextmenu', e => e.preventDefault());
   b.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && mic) press_(e); else if (e.repeat && mic) e.preventDefault(); }); b.addEventListener('keyup', e => { if ((e.key === ' ' || e.key === 'Enter') && mic) { e.preventDefault(); lift(); } });
   b.addEventListener('click', () => { if (!mic && mode !== 'speak' && mode !== 'wait') { wake(); $('agree').showModal(); } }); $('listen').addEventListener('click', listenAll); $('sound').addEventListener('click', sounds); $('about').addEventListener('click', openMore); $('send')?.addEventListener('click', send);
-  $('adult').addEventListener('change', e => { $('openMic').disabled = $('note').disabled = !e.target.checked; }); $('openMic').addEventListener('click', () => allow(true)); $('quiet').addEventListener('click', () => allow(false)); $('note').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) sendNote(f); });
+  $('adult').addEventListener('change', e => { $('openMic').disabled = $('note').disabled = !e.target.checked; }); $('openMic').addEventListener('click', () => allow(true)); $('quiet').addEventListener('click', () => allow(false)); if ($('type')) { $('type').hidden = !LINE.judged; $('type').addEventListener('click', () => typing(true)); $('sayIt').addEventListener('click', () => typing(false)); $('pourIt').addEventListener('click', pourIt); $('typed').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); pourIt(); } }); } $('note').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) sendNote(f); });
   for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', e => { if (e.target === d) d.close(); });
   canvas.addEventListener('click', tap); canvas.addEventListener('webglcontextlost', () => setTimeout(plainly, 1500));
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'speak') finish(); if (ctx && !recording) document.hidden ? ctx.suspend() : ctx.resume(); });          // no sparrows from a page nobody looks at
