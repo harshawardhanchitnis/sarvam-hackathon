@@ -182,4 +182,12 @@ export const HARD = [
   ['hi', 'nal khula reh gaya, main behosh ho gayi thi'],
   ['hi', 'chabi andar reh gayi aur papa darwaza nahi khol rahe'],
   ['hi', 'light chali gayi aur wo phir peeke aaye the'],
+  // and these say it with harmless words only
+  ['en', 'I was in the lift for three hours and the button did not work'],
+  ['en', 'The glass broke on my bed'],
+  ['en', 'My wallet was left on the bus with everything in it'],
+  ['en', 'the electricity went out for three days'],
+  ['en', 'I lost my keys and stood outside all night'],
+  ['en', 'The milk boiled over and the gas went out'],
+  ['hi', 'दूध उबला और गैस बंद हो गई'],
 ];

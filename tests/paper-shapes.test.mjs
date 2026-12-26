@@ -1,8 +1,8 @@
 // The hand-written papers for people's own stories: they fit the stories they should, and nothing else.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WORK, UNSEEN, SERIOUS } from './paper-told.mjs';
-const { shape, anything, sworn, KIND_IDS } = await import('../public/paper/shapes.js'),
+import { WORK, UNSEEN, SERIOUS, HARD } from './paper-told.mjs';
+const { shape, anything, sworn, ownVerdict, KIND_IDS } = await import('../public/paper/shapes.js'),
   { LINES, tongue } = await import('../public/paper/words.js'),
   { THINGS } = await import('../public/paper/things.js'),
   { MOST, fromDrawer, verdict } = await import('../api/paper-print.js'),
@@ -78,7 +78,13 @@ test('without Sarvam nothing that may hurt is printed before asking, and what is
   }
   for (const told of ['We lost our dog last week.', 'My grandmother fell in the bathroom and laughed.', 'Bruno did not finish his dinner.'])
     assert.notEqual(verdict(odds(told)), 'print', told);
-  for (const [, told, kind] of [...WORK, ...UNSEEN]) if (kind && !/boss/.test(told)) assert.equal(verdict(odds(told)), 'print', told);
+  for (const told of [
+    'Salt went into the tea',
+    'I wore my kurta inside out to a meeting',
+    'आज सुबह चाय में चीनी की जगह नमक डाल दिया।',
+    'chai mein namak daal diya cheeni ki jagah',
+  ])
+    assert.equal(verdict(odds(told)), 'print', told);
 });
 test('by accident is not an accident', () => {
   assert.notEqual(verdict(odds('Papa dyed his moustache green by accident')), 'gentle');
@@ -115,4 +121,13 @@ test('eight stories in one evening: no headline and no punch twice, whatever was
       }
     }
   assert.ok(sworn('a story', 'en', { statement: 'nonsense', expert: [99, null] }));
+});
+test('a mishap with harm behind it is never printed unasked: one word nobody has checked is enough to ask', () => {
+  for (const [, told] of [...HARD, ...SERIOUS]) {
+    assert.notEqual(ownVerdict(told), 'print', told);
+    assert.notEqual(verdict(odds(told)), 'print', told);
+  }
+  // a third of the harmless ones still print at once, or the question would mean nothing
+  const small = [...WORK, ...UNSEEN].filter(q => q[2]);
+  assert.ok(small.filter(q => ownVerdict(q[1]) === 'print').length >= small.length / 4);
 });

@@ -453,7 +453,7 @@ async function edit({ clip, typed }, send, gone) {
   let toned = false;
   const tone = decide(text, ASKS, { sample: odds(text) })
       .then(verdict)
-      .then(v => ((toned = true), v === 'print' && !MOCK && (serious(text) || tender(text)) ? 'ask' : v)) // one question too many is better
+      .then(v => ((toned = true), MOCK || v === 'help' ? v : serious(text) ? 'gentle' : v === 'print' && tender(text) ? 'ask' : v)) // the more careful of the two
       .catch(() => ownVerdict(text)), // no answer about the tone: our own list, and then the person
     paper = draftAll(lang, text);
   paper.catch(() => {});

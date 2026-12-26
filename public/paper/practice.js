@@ -1,7 +1,7 @@
 // Practice answers, used only when Sarvam is not connected: `npm run dev` without a key, and private previews with no server.
 // The page always says so. They let every road be walked: a small mishap, an unsure one, a sad one and a dangerous one.
 import { NEWS, edition, nearest } from './news.js';
-import { shape, sworn, serious, tender } from './shapes.js';
+import { shape, sworn, serious, ownVerdict } from './shapes.js';
 
 const SAD = /death|passed away|funeral|hospital|cancer|guzar|मौत|गुज़र|अस्पताल|मर गय/i,
   DANGER = /suicide|kill myself|end my life|hit me|beats me|आत्महत्या|मारता है/i,
@@ -19,9 +19,8 @@ export function odds(text) {
           : text.trim().split(/\s+/).length < 3
             ? 'not_a_story'
             : 'small_mishap';
-  // No list of sad words is ever complete. So without Prism only a mishap we know is printed at once, and for the rest he asks first
-  const known = !tender(text) && !!(shape(text, 'en') || shape(text, 'hi'));
-  if (is === 'small_mishap' && !known)
+  // the same rule as on a live site where Prism does not answer
+  if (is === 'small_mishap' && ownVerdict(text) !== 'print')
     return { kind: { probabilities: { ...kind, small_mishap: 0.5, about_a_person: 0.4 } }, joke_ok: { noul: 0.4 } };
   kind[is] = 0.9;
   return { kind: { probabilities: kind }, joke_ok: { noul: is === 'small_mishap' ? 0.86 : 0.2 } };

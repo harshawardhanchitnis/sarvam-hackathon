@@ -10,6 +10,7 @@
 // Each paper is nine lines, in the order of LINES in words.js. {thing} is a gap. {was|were} follows the thing: one or several in English,
 // masculine, feminine or several in Hindi. A Hindi word that changes before को, से and में has a second form: {thing.o}.
 import { LINES } from './words.js';
+import { HARMLESS } from './harmless.js';
 
 // The same letters however they were typed: no dots under them, one kind of nasal sign, small letters.
 const plain = s =>
@@ -236,9 +237,32 @@ const TENDER = say(
 );
 // may this be about something that hurts? Then nothing here jokes about it before the person has been asked
 export const tender = text => TENDER.test(plain(String(text || '')));
-// What we can say about a story by ourselves, when Prism does not answer: a mishap we know is harmless, a serious one is not printed, and
-// about everything else he asks first. No list of sad words is ever complete
-export const ownVerdict = text => (serious(text) ? 'gentle' : !tender(text) && (shape(text, 'en') || shape(text, 'hi')) ? 'print' : 'ask');
+// What we can say about a story by ourselves, when Prism does not answer. A serious one is not printed. One is printed at once only if we
+// know the kind of mishap, every single word is harmless, and it gives no reason and tells of nothing that came of it. Otherwise he asks
+const OPEN = new Set(['pet', 'guests', 'message', 'ranout', 'mistaken', 'why', 'locked', 'leftbehind', 'broke']), // kinds that can mean something else
+  BECAUSE = say(
+    'gas (?:went|was|stayed|is|on)~|गैस (?:बंद|खुल|चालू)|gas (?:band|khul|chalu)|because|so that|so (?:he|she|they|now|i)~|now~|that.s why|since~|again and again|third time|ab~|अब~|आजकल|रोज~|क्योंकि|इसलिए|जिससे|वजह|kyu?o?nki|isliye|(?:तो|to) (?:\\S+ ){0,4}(?:ने|ne)~',
+  );
+let known = null;
+export function unknownWords(text) {
+  known ||= new Set([
+    ...plain(HARMLESS).split(/\s+/),
+    ...[OBJECTS, DISHES, COOKED, SPILLS, UNDER, VESSELS, POWERED, RIDES, SHOPPED, ORDERED, WORN, FEET, CARRIED, PARTS]
+      .flat()
+      .flatMap(w => [w.en.is, w.hi.is, w.hi.o].flatMap(n => plain(n).split(/[\s-]+/))),
+  ]);
+  for (const w of ['wallet', 'बटुआ', 'बटुए']) known.delete(w); // money
+  return plain(String(text || ''))
+    .replace(/'/g, '')
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
+    .filter(w => w && !known.has(w) && !/^\d{1,2}$/.test(w));
+}
+export function ownVerdict(text) {
+  if (serious(text)) return 'gentle';
+  if (tender(text) || BECAUSE.test(plain(String(text || ''))) || unknownWords(text).length) return 'ask';
+  const kind = (shape(text, 'en') || shape(text, 'hi'))?.id;
+  return kind && !OPEN.has(kind) ? 'print' : 'ask';
+}
 
 // ---------- finding things in a story
 const first = (list, t) => {
