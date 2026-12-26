@@ -11,6 +11,7 @@
 import { guard, json, limit, Refusal } from './_http.js';
 import { hear, MOCK } from './_sarvam.js';
 import { answerBack, DAY, judge, KIND, kindOf, SPOKEN } from './line-guess.js';
+import { rude } from '../tools/line/polite.mjs';
 import { along, bring, change, close, counts, gone, hush, IN_ALL, ids, keep, loudness, mend, oneMore, pack, read, readWav, same, some, sound, state, takeDown } from '../tools/line/book.mjs';
 
 function owner(request) {
@@ -22,7 +23,7 @@ function owner(request) {
 async function heard(bytes, kind, loud) {
   const h = await hear(new Blob([bytes], { type: KIND[kind] }), { name: 'note.' + kind, mode: 'transcribe' }), text = h.text.slice(0, 400); if (!text) return null;
   const timed = h.words.length && h.words.every(w => w.end > w.start), [j, a] = await Promise.all([process.env.LINE_ANSWER ? judge(text, process.env.LINE_ANSWER) : { right: null }, answerBack(text, h.lang, '')]);
-  return { lang: h.lang, text, words: timed ? h.words.map(w => [w.text, w.start, w.end]) : along(text.split(/\s+/), loud), right: j.right, english: a.english, fit: a.fit };
+  return { lang: h.lang, text, words: timed ? h.words.map(w => [w.text, w.start, w.end]) : along(text.split(/\s+/), loud), right: j.right, english: a.english, fit: rude(text) ? false : a.fit };
 }
 // The language somebody chose, or else the one its letters belong to.
 const LANGS = Object.keys(SPOKEN).concat('ur'), LETTERS = [[/[\u0980-\u09ff]/, 'bn'], [/[\u0a00-\u0a7f]/, 'pa'], [/[\u0a80-\u0aff]/, 'gu'], [/[\u0b00-\u0b7f]/, 'od'], [/[\u0b80-\u0bff]/, 'ta'], [/[\u0c00-\u0c7f]/, 'te'], [/[\u0c80-\u0cff]/, 'kn'], [/[\u0d00-\u0d7f]/, 'ml'], [/[\u0600-\u06ff]/, 'ur'], [/[\u0900-\u097f]/, 'hi']];
@@ -41,7 +42,7 @@ async function note(ask) {
   if (bytes.length < 800) throw new Refusal(400, 'no sound'); if (bytes.length > 3_200_000) throw new Refusal(413, 'too big');
   const words = split(ask.text), paid = ask.hear === true && !words.length && await oneMore('guess', DAY); if (!paid && !await oneMore('later', 300)) throw new Refusal(429, 'no room');
   const wav = readWav(bytes), kind = wav ? 'wav' : kindOf(String(ask.type || 'audio/ogg')), seconds = wav ? wav.pcm.length / wav.rate : 0, loud = wav ? hush(loudness(wav.pcm, wav.rate)) : [], said = { lang: ask.lang ? langOf(ask.lang, '') : '', text: '', english: '', words: [], right: null, fit: null };
-  if (words.length) Object.assign(said, { lang: langOf(ask.lang, words.join(' ')), text: words.join(' '), english: String(ask.english || '').trim().slice(0, 200), words: along(words, loud), by: 'hand' });
+  if (words.length) Object.assign(said, { lang: langOf(ask.lang, words.join(' ')), text: words.join(' '), english: String(ask.english || '').trim().slice(0, 200), words: along(words, loud), by: 'hand', ...(rude(words.join(' ')) && { fit: false }) });
   if (paid) try { Object.assign(said, await heard(bytes, kind, loud)); } catch (e) { console.error('note:', e.message); }
   const { id } = await keep({ sound: bytes, type: KIND[kind], loud: pack(loud), seconds: +(seconds || Math.max(1, (said.words.at(-1)?.[2] || 3) + .3)).toFixed(2), name: String(ask.name || '').trim().slice(0, 200), how: 'note', practice: paid && MOCK || undefined, agreed: { public: true, adult: true, at: new Date().toISOString(), how }, ...said }); return read(id);
 }
@@ -66,7 +67,7 @@ export const POST = guard(async request => {
   }
   const how = { show: { state: 'shown' }, hide: { state: 'waiting' }, words: {} }[ask.do], was = await read(id); if (!how) throw new Refusal(400, 'do what?'); if (!was) throw new Refusal(404, 'not here');
   for (const k of ['english', 'name']) if (typeof ask[k] === 'string') how[k] = ask[k].slice(0, 200).trim(); if (Number.isFinite(ask.order)) how.order = ask.order;
-  const next = typeof ask.text === 'string' ? split(ask.text) : []; if (next.length) { how.text = next.join(' '); how.words = was.words.length ? fit(next, was.words) : along(next, levels(was)); if (!was.text) how.by = 'hand'; }
+  const next = typeof ask.text === 'string' ? split(ask.text) : []; if (next.length) { how.text = next.join(' '); how.words = was.words.length ? fit(next, was.words) : along(next, levels(was)); if (!was.text) how.by = 'hand'; if (rude(how.text)) how.fit = false; }
   if (how.text || ask.lang) how.lang = langOf(ask.lang || was.lang, how.text || was.text);
   if (how.state === 'shown' && !how.text && !was.text) throw new Refusal(422, 'no words yet');
   return json({ guess: inside(await change(id, how)) });

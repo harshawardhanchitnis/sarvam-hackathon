@@ -27,7 +27,8 @@ article { padding: 18px 0; border-top: 1.5px solid #3a0f0933 }
 article p { margin: 4px 0; font-size: 14px } .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px }
 .flag { display: inline-block; padding: 2px 10px; border-radius: 9px; background: #ffd98a; font-weight: 700 }
 #waiting:empty::before { content: 'Nobody is waiting.' } #shown:empty::before { content: 'Nothing yet.' }
-#word { font-weight: 600; color: var(--brick); min-height: 24px }
+#word { position: sticky; top: 0; z-index: 1; margin: 0; padding: 8px 0; background: var(--paper); font-weight: 600; color: var(--brick); min-height: 24px } #word:empty { padding: 0 }
+a { color: var(--brick); font-weight: 700; display: inline-block; padding: 11px 0 } .now { background: #ffefc9; box-shadow: 0 0 0 10px #ffefc9; border-radius: 4px }
 </style>
 </head>
 <body>
@@ -37,9 +38,9 @@ article p { margin: 4px 0; font-size: 14px } .row { display: flex; flex-wrap: wr
   <form id="door"><label>Password<input id="pass" type="password" autocomplete="current-password" required></label><button>Open</button></form>
   <p id="word" role="status"></p>
   <div id="lists" hidden>
-  <details><summary>Add a voice note somebody sent you</summary>
-  <form id="note"><label>The voice note<input id="noteFile" type="file" required></label><label>What they said, in its own letters<input id="noteText" maxlength="400" autocomplete="off" placeholder="Can wait"></label><label>Language<select id="noteLang"></select></label><label>In English<input id="noteEnglish" maxlength="200" autocomplete="off" placeholder="Can wait"></label><label>Name to show<input id="noteName" maxlength="60" placeholder="No name" autocomplete="off"></label><label>How they said yes<input id="noteYes" maxlength="200" value="typed haan on WhatsApp" required></label><label class="tick"><input id="noteAdult" type="checkbox" required>They’re 18 or older, and they said their voice can be public</label><label class="tick"><input id="noteHear" type="checkbox">Let Sarvam write down the words, for about 0.1 credit. Without this, adding a note costs nothing</label><button>Add it</button></form></details>
-  <h2>Waiting for you</h2><div id="waiting"></div><h2>On the page now</h2><div id="shown"></div><h2>The line</h2><p id="lineSays"></p><button id="lineDo" type="button" class="no"></button></div>
+  <details id="add"><summary>Add voice notes people sent you</summary>
+  <form id="note"><label>The voice notes, one or several at once<input id="noteFile" type="file" multiple required></label><label>How they said yes<input id="noteYes" maxlength="200" value="typed haan on WhatsApp" required></label><label class="tick"><input id="noteAdult" type="checkbox" required>Everyone in these notes is 18 or older, and said their voice can be public</label><label class="tick"><input id="noteHear" type="checkbox">Let Sarvam write down the words, for about 0.1 credit a note. Without this, adding notes costs nothing</label><button>Add</button></form></details>
+  <h2>Waiting for you</h2><div id="waiting"></div><h2>On the page now</h2><p><a href="./" target="_blank">See them in the line</a></p><div id="shown"></div><h2>The line</h2><p id="lineSays"></p><button id="lineDo" type="button" class="no"></button></div>
 </main>
 <script type="module" src="owner.js"></script>
 </body>

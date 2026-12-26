@@ -21,7 +21,7 @@ async function play(g, button) {
   if (playing === button) return player.pause();
   const r = await ask('?id=' + g.id); if (!r.ok) return tell('That sound didn’t load. Please try again.');
   player.pause(); URL.revokeObjectURL(player.src); player.src = URL.createObjectURL(await r.blob()); playing = button; button.textContent = 'Stop';
-  player.onended = player.onpause = () => { button.textContent = 'Listen'; if (playing === button) playing = null; }; player.play();
+  player.onended = player.onpause = () => { button.textContent = 'Listen'; if (playing === button) playing = null; }; player.play().catch(() => { button.textContent = 'Listen'; if (playing === button) playing = null; });
 }
 
 // A list of languages. Left open, the letters decide.
@@ -33,8 +33,8 @@ function card(g) {
   const flags = [g.right && 'Right guess. Keep it hidden until Tuesday', g.fit === false && 'Listen carefully before showing this', g.practice && 'Practice, not a real guess', !g.text && 'Waiting for its words: listen and write them down below. That costs nothing', g.text && g.right == null && !g.practice && 'Nobody has checked whether this is right. If it is, keep it hidden until Tuesday'];
   const facts = [NAMES[(g.lang || '').split('-')[0]] || g.lang, g.seconds + ' seconds', new Date(g.at).toLocaleString(), 'agreed: ' + (g.agreed?.how || 'unknown')];
   return make('article', {}, ...flags.filter(Boolean).map(f => make('span', { className: 'flag', textContent: f })), make('p', { textContent: facts.filter(Boolean).join(' · ') }), said, make('label', { textContent: 'Language' }, lang), meant, who, make('div', { className: 'row' },
-    button('Listen', '', b => play(g, b)),
-    button(on ? 'Hide it' : 'Yes, show it', on ? '' : 'yes', b => busy(b, () => send(g.id, on ? 'hide' : 'show', words()))),
+    button('Listen', 'listen', b => play(g, b)),
+    button(on ? 'Hide it' : 'Yes, show it', on ? '' : 'yes', b => busy(b, async () => { const next = !on && cards.get(g.id).nextElementSibling; if (!on && !text.value.trim()) { text.focus(); return tell('Please write down what they said first.'); } if (await send(g.id, on ? 'hide' : 'show', words()) && !on) { go(next || $('waiting').firstElementChild); tell(next || $('waiting').firstElementChild ? 'It’s in the line. Here is the next one.' : 'It’s in the line. Nobody else is waiting.'); } })),
     button('Save the words', '', b => busy(b, () => send(g.id, 'words', words()))),
     ...(g.text ? [] : [button('Ask Sarvam, for credits', '', b => { if (b.dataset.sure) return busy(b, () => send(g.id, 'hear')); b.dataset.sure = 1; b.textContent = 'Spend about 0.1 credit?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Ask Sarvam, for credits'; }, 4000); })]),
     button('Delete', 'no', b => { if (b.dataset.sure) return busy(b, () => send(g.id, 'remove')); b.dataset.sure = 1; b.textContent = 'Delete for good?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Delete'; }, 4000); })));
@@ -61,17 +61,20 @@ async function load() {
   for (const id of guesses.keys()) if (!j.ids.includes(id)) drop(id); j.guesses.forEach(put); $('door').hidden = true; $('lists').hidden = false; count();
 }
 $('door').onsubmit = e => { e.preventDefault(); key = $('pass').value; stamp = ''; load(); }; if (key) load();
-// A voice note from WhatsApp. It's cut here and then waits like any other guess. Nobody is asked for its words unless the box is ticked.
-$('noteLang').replaceWith(Object.assign(choose(), { id: 'noteLang' }));
+// Voice notes from WhatsApp, several at once. Each is cut here and then waits like any other guess. Nobody is asked for its words unless the box is ticked.
 const base64 = blob => new Promise((yes, no) => { const r = new FileReader(); r.onload = () => yes(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
 $('note').onsubmit = async e => {
-  e.preventDefault(); const b = $('note').querySelector('button'); b.disabled = true; b.textContent = 'Adding it…'; tell('');
-  try {
-    const { sound, type } = await openNote($('noteFile').files[0]), r = await ask('', { method: 'POST', body: JSON.stringify({ do: 'note', sound: await base64(sound), type, name: $('noteName').value, agreed: $('noteYes').value, adult: $('noteAdult').checked, text: $('noteText').value, lang: $('noteLang').value, english: $('noteEnglish').value, hear: $('noteHear').checked }) });
-    if (r.ok) { const { guess } = await r.json(); put(guess); $('note').reset(); count(); tell(guess.text ? 'Added. Listen to it below, check the words, and then show it.' : 'Added. It is waiting for its words: write them down below whenever you like.'); cards.get(guess.id).scrollIntoView({ block: 'center' }); }
-    else tell({ 413: 'That file is too big. Up to 30 seconds works best.', 429: 'There’s no room for more voices on the free plan.' }[r.status] || 'That didn’t work. Please try again.');
-  } catch (x) { tell(x.message === 'silent' ? 'I can’t hear anyone in that file.' : 'That file didn’t open. Please try again.'); }
-  b.disabled = false; b.textContent = 'Add it';
+  e.preventDefault(); const b = $('note').querySelector('button'), files = [...$('noteFile').files], lost = [], added = []; b.disabled = true; tell('');
+  for (const [i, file] of files.entries()) { b.textContent = files.length > 1 ? `Adding ${i + 1} of ${files.length}…` : 'Adding it…'; let why = '';
+    try {
+      const { sound, type } = await openNote(file), r = await ask('', { method: 'POST', body: JSON.stringify({ do: 'note', sound: await base64(sound), type, agreed: $('noteYes').value, adult: $('noteAdult').checked, hear: $('noteHear').checked }) });
+      if (r.ok) { const { guess } = await r.json(); put(guess); added.push(guess.id); count(); } else why = { 413: 'is too big, up to 30 seconds works best', 429: 'found no room: the free plan is full' }[r.status] || 'wasn’t added, please try it again';
+    } catch (x) { why = x.message === 'silent' ? 'has nobody speaking in it' : 'didn’t open'; }
+    if (why) lost.push(`${file.name} ${why}.`); }
+  b.disabled = false; b.textContent = 'Add'; if (added.length) { $('note').reset(); $('add').open = false; go(cards.get(added.at(-1))); }
+  tell([added.length && `${added.length} added. Listen, write down the words, and show it.`, ...lost].filter(Boolean).join(' '));
 };
+// One card after the other: when one is shown, the next that waits comes up and plays, so five notes are five times the words and one tap.
+function go(card) { document.querySelector('.now')?.classList.remove('now'); if (!card) return; card.classList.add('now'); card.scrollIntoView({ block: 'center' }); const listen = card.querySelector('.listen'); if (listen) play(guesses.get(card.dataset.id), listen); }
 $('lineDo').onclick = e => { const b = e.currentTarget; if (closed || b.dataset.sure) return send('', closed ? 'open' : 'close'); b.dataset.sure = 1; b.textContent = 'Close it for everyone?'; };
 const look = () => { if (stamp && !document.hidden) load(); }; setInterval(look, 60000); document.addEventListener('visibilitychange', look);

@@ -10,6 +10,7 @@ import { createHmac } from 'node:crypto';
 import { guard, json, limit, Refusal, sound } from './_http.js';
 import { hear, write, MOCK } from './_sarvam.js';
 import { hush, keep, loudness, oneMore, pack, readWav, same, state } from '../tools/line/book.mjs';
+import { rude } from '../tools/line/polite.mjs';
 import { speaking } from '../public/line/note.js';
 import { toWav } from '../public/shared/mic.js';
 
@@ -93,9 +94,9 @@ export const POST = guard(async request => {
     const later = async (known = {}) => { await send({ later: true }); if (wanted) await send({ kept: await store({ lang: '', text: '', english: '', words: [], seconds: seconds || 5, right: null, fit: null, ...known }) }); };
     if (!paid) return later();
     const h = await soon(hear(clip, { name: 'guess.' + kind, mode: 'transcribe' }), PATIENCE.hear).catch(e => { console.error(e.message); return null; }); if (!h) return later(); const guess = h.text.slice(0, 400); await send({ heard: { text: guess, lang: h.lang, words: h.words } }); if (!guess) return;
-    const list = hints(), hint = list.length ? list[Math.floor(Math.random() * list.length)] : '', both = await Promise.allSettled([judge(guess, process.env.LINE_ANSWER || 'a practice secret'), answerBack(guess, h.lang, hint)].map(x => soon(x, PATIENCE.answer))), j = both[0].value, timed = h.words.map(w => [w.text, w.start, w.end]), length = seconds || +Math.max(1, (h.words.at(-1)?.end || 3) + .3).toFixed(2);
+    const list = hints(), hint = list.length ? list[Math.floor(Math.random() * list.length)] : '', swears = rude(guess), both = await Promise.allSettled([judge(guess, process.env.LINE_ANSWER || 'a practice secret'), swears ? { english: '', reply: '', replyEnglish: '', fit: false } : answerBack(guess, h.lang, hint)].map(x => soon(x, PATIENCE.answer))), j = both[0].value, timed = h.words.map(w => [w.text, w.start, w.end]), length = seconds || +Math.max(1, (h.words.at(-1)?.end || 3) + .3).toFixed(2);
     for (const b of both) if (b.reason) console.error(b.reason.message);
-    if (typeof j?.right !== 'boolean') return later({ lang: h.lang, text: guess, words: timed, seconds: length });          // nobody can say whether it's right, so nothing is said about it
+    if (typeof j?.right !== 'boolean') return later({ lang: h.lang, text: guess, words: timed, seconds: length, ...(swears && { fit: false }) });          // nobody can say whether it's right, so nothing is said about it
     const a = both[1].value || { english: '', reply: '', replyEnglish: '', fit: null };
     const lang = spoken(h.lang), l = lang.split('-')[0], back = j.right ? { reply: YES[l], replyEnglish: l === 'en' ? '' : YES.en } : a.reply ? a : stock(l), { reply, replyEnglish } = back;
     await send({ verdict: { right: j.right, english: a.english === guess ? '' : a.english, reply, replyEnglish: replyEnglish || '', lang, pass: pass(reply, lang) } });
