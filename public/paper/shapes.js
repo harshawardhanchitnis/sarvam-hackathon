@@ -3,8 +3,8 @@
 // whole of one when Sarvam cannot be reached.
 //
 //   shape('I put salt in the tea', 'en')     // a paper like those in news.js, with the kind of mishap as its id. null when none fits
-//   anything('...', 'en')        // jokes that suit every small story, because they claim nothing. null in other languages
-//   sworn('...', 'en')           // a whole paper that quotes the person's own sentence as evidence
+//   anything('...', 'en', told)  // four jokes that suit every small story, because they claim nothing. null in other languages
+//   sworn('...', 'en', told)     // a whole paper that quotes the person's own sentence as evidence. told: jokes not to use again
 //   serious(text), tender(text)  // surely, or perhaps, not for jokes
 //
 // Each paper is nine lines, in the order of LINES in words.js. {thing} is a gap. {was|were} follows the thing: one or several in English,
@@ -71,6 +71,9 @@ const COOKED = [
 const SPILLS = [
   ...COOKED,
   W('juice|जूस', 'drink', 'juice', 1, 'जूस', '', M),
+  W('haldi|turmeric|हल्दी', 'food', 'haldi', 1, 'हल्दी', '', F),
+  W('tomato(?:es)?|टमाटर|tamatar', 'food', 'tomato', 1, 'टमाटर', '', M),
+  W('atta~|flour|आटा', 'food', 'flour', 1, 'आटा', 'आटे', M),
   W('ink~|स्याही', 'other', 'ink', 1, 'स्याही', '', F),
   W('oil~|तेल', 'food', 'oil', 1, 'तेल', '', M),
   W('water|पानी|pani~|paani', 'drink', 'water', 1, 'पानी', '', M),
@@ -80,7 +83,7 @@ const UNDER = [
   W('laptop|keyboard|लैपटॉप', 'laptop', 'laptop', 1, 'लैपटॉप', '', M),
   W('table|मेज|टेबल', 'other', 'table', 1, 'मेज़', '', F),
   W('sofa|सोफ', 'other', 'sofa', 1, 'सोफ़ा', 'सोफ़े', M),
-  W('bed~|bedsheet|बिस्तर|चादर', 'other', 'bed', 1, 'बिस्तर', '', M),
+  W('bed~|bed ?sheet|बिस्तर|चादर|बेडशीट', 'other', 'bed', 1, 'बिस्तर', '', M),
   W('carpet|rug~|कालीन', 'other', 'carpet', 1, 'क़ालीन', '', M),
   W('floor|फर्श|जमीन', 'other', 'floor', 1, 'फ़र्श', '', M),
 ];
@@ -100,6 +103,14 @@ const WILD = [
   W('crows?~|कौआ|कौवा|कौए|kauwa', 'other', 'crow', 1, 'कौआ', 'कौए', M),
   W('(?:rat|mouse|mice)s?~|चूह|chooh|chuh', 'other', 'rat', 1, 'चूहा', 'चूहे', M),
   W('lizards?~|छिपकली|chhipkali', 'other', 'lizard', 1, 'छिपकली', '', F),
+];
+const PARTS = [
+  W('zip~|zipper|चेन~|जिप|ज़िप|chain~', 'bag', 'zip', 1, 'ज़िप', '', F),
+  W('strap|handle(?! of)|स्ट्रैप|हैंडल|डंडी|तनी|dandi', 'bag', 'strap', 1, 'डंडी', '', F),
+  W('button~|बटन', 'clothes', 'button', 1, 'बटन', '', M),
+  W('slippers?|chappals?|sandals?|चप्पल|सैंडल', 'footwear', 'slipper', 1, 'चप्पल', '', F),
+  W('chairs?~|कुर्सी|kursi', 'other', 'chair', 1, 'कुर्सी', '', F),
+  W('umbrella|छात|chhat[ae]', 'umbrella', 'umbrella', 1, 'छाता', 'छाते', M),
 ];
 const VESSELS = [
   W('mug~|मग~', 'drink', 'mug', 1, 'मग', '', M),
@@ -919,6 +930,489 @@ const KINDS = [
       'रविवार, सोमवार और मंगलवार को वही खाना रहने के आसार।',
       'भूल सुधार। हमने लिखा था कि यह घरवालों के लिए है।',
       'आप सब आमंत्रित हैं।',
+    ],
+  },
+  {
+    id: 'mosquito',
+    drawing: 'other',
+    fit: t => has(t, 'mosquito(?:es)?(?! net was bought)|मच्छर|mach+ha?r') && {},
+    en: [
+      'One small voice keeps whole house awake',
+      'A mosquito held a concert last night. It was close to the ear, and it took requests from no one.',
+      'The bedroom light was asked what it saw when it came on.',
+      'Nothing. Every time.',
+      'Experts have counted the claps in the dark.',
+      'Eleven. No winner.',
+      'Humming from midnight, falling silent whenever the light is on.',
+      'A correction. We wrote that it had left the room.',
+      'It was resting.',
+    ],
+    hi: [
+      'एक छोटी सी आवाज़ ने पूरा घर जगाए रखा',
+      'कल रात एक मच्छर का संगीत कार्यक्रम हुआ। वह कान के पास था, और फ़रमाइश नहीं ली गई।',
+      'कमरे की बत्ती से पूछा गया कि जलने पर उसने क्या देखा।',
+      'कुछ नहीं। हर बार।',
+      'विशेषज्ञों ने अँधेरे में बजी तालियाँ गिनीं।',
+      'ग्यारह। विजेता कोई नहीं।',
+      'आधी रात से भनभनाहट, बत्ती जलते ही शांति।',
+      'भूल सुधार। हमने लिखा था कि वह कमरे से चला गया।',
+      'वह आराम कर रहा था।',
+    ],
+  },
+  {
+    id: 'ants',
+    drawing: 'food',
+    fit: t => has(t, 'ants?~|चींट|cheenti|chinti|cheeti') && {},
+    en: [
+      'Large delegation arrives in single file',
+      'Several hundred ants visited the kitchen yesterday. They kept to one side of the road throughout.',
+      'The last ant in the line was asked where they were going.',
+      'It was following the others.',
+      'Experts traced the line back to where it began.',
+      'It goes round.',
+      'Steady traffic along the wall, heavy near anything sweet.',
+      'A correction. We called it an invasion.',
+      'They had formed a queue.',
+    ],
+    hi: [
+      'बड़ा प्रतिनिधिमंडल एक क़तार में पहुँचा',
+      'कल कई सौ चींटियाँ रसोई के दौरे पर आईं। पूरे रास्ते वे अपनी लेन में रहीं।',
+      'क़तार की आख़िरी चींटी से पूछा गया कि सब कहाँ जा रहे हैं।',
+      'वह दूसरों के पीछे थी।',
+      'विशेषज्ञ क़तार के शुरू होने की जगह ढूँढने गए।',
+      'वह गोल घूमती है।',
+      'दीवार के साथ लगातार आवाजाही, मीठी चीज़ों के पास भीड़।',
+      'भूल सुधार। हमने इसे हमला कहा था।',
+      'वे क़तार में आई थीं।',
+    ],
+  },
+  {
+    id: 'noise',
+    drawing: 'other',
+    fit: t => {
+      const d = first(
+        [
+          ...POWERED,
+          W('fridge|फ्रिज', 'fridge', 'fridge', 1, 'फ्रिज', '', M),
+          W('inverter|इन्वर्टर|invartar', 'other', 'inverter', 1, 'इन्वर्टर', '', M),
+          W('cooler|कूलर', 'other', 'cooler', 1, 'कूलर', '', M),
+        ],
+        t,
+      );
+      return (
+        d && has(t, 'noise|sound|tak tak|tik tik|beep|humming|rattl|creak|आवाज|टक टक|टिक टिक|खट खट|बीप|awaa?z|khat khat') && { d, drawing: d.drawing }
+      );
+    },
+    en: [
+      '{D} speaks at length, meaning unclear',
+      'The {d} had a great deal to say yesterday, and said it at equal intervals.',
+      'The other machines in the house were asked to translate.',
+      'They pretended to be off.',
+      'Experts listened to the {d} for an hour.',
+      'They now nod along.',
+      'The same sound all night, with a pause just long enough for hope.',
+      'A correction. We wrote that the {d} works silently.',
+      'It wanted to be asked.',
+    ],
+    hi: [
+      '{d} का लंबा भाषण, मतलब साफ़ नहीं',
+      'कल {d.o} के पास कहने को बहुत कुछ था। बात बराबर अंतर पर कही गई।',
+      'घर की बाक़ी मशीनों से इसका अनुवाद माँगा गया।',
+      'सब बंद होने का नाटक करने लगीं।',
+      'विशेषज्ञों ने एक घंटे तक आवाज़ सुनी।',
+      'अब वे भी सिर हिला रहे हैं।',
+      'रात भर वही आवाज़, बीच में उम्मीद जगाने जितना विराम।',
+      'भूल सुधार। हमने लिखा था कि {d.o} से आवाज़ नहीं आती।',
+      'बस पूछना बाक़ी था।',
+    ],
+  },
+  {
+    id: 'sank',
+    drawing: 'drink',
+    fit: t =>
+      has(t, 'biscuit|parle|rusk|cookie|बिस्कुट|बिस्किट|रस्क|biskut|biskit') &&
+      has(t, 'tea~|chai|milk|coffee|चाय|दूध|कॉफी') &&
+      has(t, 'sank|fell|broke|drown|dissolv|डूब|गिर|टूट|घुल|doob|dub ga|gir|toot') &&
+      {},
+    en: [
+      'Biscuit goes down, tea closes over it',
+      'A biscuit entered the tea yesterday for two seconds. On the third it made its own decision.',
+      'The half that stayed behind was asked for a few words.',
+      'It is also quite soft.',
+      'Experts have searched the bottom of the cup.',
+      'It is part of the tea now.',
+      'Crumbs rising slowly, thick at the last sip.',
+      'A correction. We wrote that a rescue was possible.',
+      'The spoon fell in too.',
+    ],
+    hi: [
+      'बिस्कुट डूबा, चाय ऊपर से बराबर हो गई',
+      'कल एक बिस्कुट दो सेकंड के लिए चाय में उतरा। तीसरे सेकंड में उसने अपना फ़ैसला ख़ुद लिया।',
+      'हाथ में बचे आधे हिस्से से दो शब्द कहने को कहा गया।',
+      'वह भी काफ़ी नरम है।',
+      'विशेषज्ञों ने कप की तली में तलाश की।',
+      'अब वह चाय का हिस्सा है।',
+      'चूरा धीरे धीरे ऊपर, आख़िरी घूँट गाढ़ा रहने के आसार।',
+      'भूल सुधार। हमने लिखा था कि उसे बचाया जा सकता है।',
+      'चम्मच भी गिर गया।',
+    ],
+  },
+  {
+    id: 'cold',
+    drawing: 'drink',
+    fit: t => {
+      const dish = first([DISHES[2], DISHES[3]], t);
+      return (
+        dish &&
+        has(t, 'forg[oe]t to drink|(?:went|gone|got|was|became|is) cold|ice cold|पीना (?:ही )?भूल|ठंडी हो|peena (?:hi )?bh|thandi ho') && { dish }
+      );
+    },
+    en: [
+      '{Dish} waits all day, keeps its composure',
+      'The {dish} was made yesterday and then left to its thoughts. By evening it had grown a skin.',
+      'The table was asked how long it had stood there.',
+      'There is now a ring.',
+      'Experts have taken its temperature.',
+      'The same as the table.',
+      'Hot at first, cooling quickly, room temperature for the rest of the day.',
+      'A correction. We called it a quick {dish}.',
+      'It took nine hours.',
+    ],
+    hi: [
+      '{dish} दिन भर इंतज़ार में, धीरज बनाए रखा',
+      'कल {dish} बनी और फिर अपने ख़यालों में छोड़ दी गई। शाम तक उस पर मलाई जम गई।',
+      'मेज़ से पूछा गया कि कप कब से रखा था।',
+      'अब वहाँ गोल निशान है।',
+      'विशेषज्ञों ने उसका तापमान लिया।',
+      'मेज़ के बराबर निकला।',
+      'शुरू में गरमी, तेज़ी से गिरावट, फिर कमरे जितना तापमान।',
+      'भूल सुधार। हमने इसे झटपट {dish} कहा था।',
+      'झटपट कुछ नहीं हुआ।',
+    ],
+  },
+  {
+    id: 'notlit',
+    drawing: 'cooker',
+    fit: t =>
+      has(t, 'cook|rice~|dal~|cooker|stove|gas~|दाल|चावल|कुकर|खाना|गैस|daal|chawal|khana') &&
+      has(
+        t,
+        'forg[oe]t to (?:switch|turn|light|put)[\\\\w ]{0,16}(?:on~|cooker|stove|gas)|(?:cooker|stove|gas) (?:was )?(?:not|never) (?:on~|switched|lit)|(?:गैस|कुकर|चूल्हा|बटन) (?:जलाना|ऑन करना|चालू करना|चलाना|दबाना) (?:ही )?भूल|(?:gas|cooker|chulha) (?:jalana|on karna|chalana) (?:hi )?bh|पानी डालना (?:ही )?भूल|pani dalna (?:hi )?bh|सीटी लगाना (?:ही )?भूल',
+      ) &&
+      {},
+    en: [
+      'Meal spends an hour getting ready to begin',
+      'Everything was in the pot yesterday, at the right time and in the right order. Then came a long pause.',
+      'The pot was asked how it was coming along.',
+      'It was waiting for a sign.',
+      'Experts lifted the lid after an hour.',
+      'Very fresh.',
+      'Cool over the kitchen, with hunger building from the living room.',
+      'A correction. We wrote that dinner was on its way.',
+      'It had not left.',
+    ],
+    hi: [
+      'खाना एक घंटे तक शुरू होने की तैयारी में',
+      'कल सब कुछ सही समय पर और सही क्रम में बर्तन में था। उसके बाद लंबा विराम आया।',
+      'बर्तन से पूछा गया कि काम कहाँ तक पहुँचा।',
+      'वह इशारे का इंतज़ार कर रहा था।',
+      'विशेषज्ञों ने एक घंटे बाद ढक्कन उठाया।',
+      'सब एकदम ताज़ा।',
+      'रसोई में ठंडक, बैठक से बढ़ती हुई भूख।',
+      'भूल सुधार। हमने लिखा था कि खाना रास्ते में है।',
+      'वह निकला ही नहीं था।',
+    ],
+  },
+  {
+    id: 'coldbath',
+    drawing: 'bathroom',
+    fit: t => has(t, 'geyser|गीजर|gizar|geezer|bath~|नहा|naha') && has(t, `${UNSET}|not (?:switched )?on~|cold water|ठंडे पानी|thande pani`) && {},
+    en: [
+      'Bath completed in record time',
+      'The water came out yesterday exactly as it is. It had not been warned that anybody was hoping.',
+      'The bathroom tiles were asked what they had heard.',
+      'One long vowel.',
+      'Experts have timed the bath from start to finish.',
+      'Four mugs.',
+      'Icy at the tap, with loud singing to keep warm.',
+      'A correction. We called it refreshing.',
+      'It was brief.',
+    ],
+    hi: [
+      'नहाना रिकॉर्ड समय में पूरा हुआ',
+      'कल पानी जैसा था, वैसा ही आया। उसे किसी की उम्मीद की ख़बर नहीं थी।',
+      'बाथरूम की टाइलों से पूछा गया कि उन्होंने क्या सुना।',
+      'एक लंबा सा आ।',
+      'विशेषज्ञों ने नहाने का पूरा समय नापा।',
+      'चार मग।',
+      'नल पर बर्फ़ीली ठंड, गरम रहने के लिए ज़ोर का गाना।',
+      'भूल सुधार। हमने इसे ताज़गी भरा बताया था।',
+      'वह छोटा था।',
+    ],
+  },
+  {
+    id: 'lefthome',
+    drawing: 'bag',
+    fit: t => {
+      const thing = first([...CARRIED, ...OBJECTS], t);
+      return (
+        thing &&
+        !(has(t, 'rain|बारिश') && thing.drawing === 'umbrella') &&
+        has(
+          t,
+          '(?:left|forgot)[^.]{0,30}(?:at home|on the (?:kitchen )?(?:table|counter))|घर (?:पर|में) (?:ही )?(?:रह|छोड़|भूल|छूट)|ghar (?:pe|par|me|mein) (?:hi )?(?:reh|chhod|bh|chhoo?t)',
+        ) && { thing, drawing: thing.drawing }
+      );
+    },
+    en: [
+      '{Thing} {takes|take} the day off without applying',
+      'The {thing} stayed at home yesterday while everybody else went out. {It|They} had been ready since morning.',
+      'The front door was asked who had passed through.',
+      'Everything but the {thing}.',
+      'Experts have looked at how {it|they} spent the day.',
+      'Quietly. By the wall.',
+      'Calm at home, with sudden patting of pockets elsewhere.',
+      'A correction. We wrote that nothing had been left behind.',
+      'Nothing small, anyway.',
+    ],
+    hi: [
+      '{thing} बिना अर्ज़ी दिए छुट्टी पर {रहा|रही|रहे}',
+      'कल सब बाहर गए, और {thing} घर पर ही {रहा|रही|रहे}। तैयारी सुबह से पूरी थी।',
+      'दरवाज़े से पूछा गया कि कौन कौन बाहर निकला।',
+      '{thing.o} के सिवा सब।',
+      'विशेषज्ञों ने पता किया कि {thing.o} का दिन कैसा बीता।',
+      'चुपचाप। दीवार के पास।',
+      'घर में शांति, बाहर अचानक जेबें टटोलने के आसार।',
+      'भूल सुधार। हमने लिखा था कि कुछ छूटा नहीं।',
+      'बस एक चीज़।',
+    ],
+  },
+  {
+    id: 'battery',
+    drawing: 'remote',
+    fit: t =>
+      has(t, 'battery|cells?~|बैटरी|सेल~|bet?tr?y|baitri|bettry') &&
+      has(t, 'died|dead|finish|over~|empty|low~|gone|ran out|खत्म|खतम|khatam|khtm|gayi') &&
+      {},
+    en: [
+      'Battery completes service, asks for no farewell',
+      'A battery gave its last yesterday. Everything that depended on it is now being done by hand.',
+      'The second battery beside it was asked to carry on alone.',
+      'They were a pair.',
+      'Experts took them out and put them back again.',
+      'It worked. Once.',
+      'Weak signals through the evening, with firm pressing of buttons.',
+      'A correction. We wrote that pressing harder helps.',
+      'It helps the thumb.',
+    ],
+    hi: [
+      'बैटरी की सेवा पूरी, विदाई की माँग नहीं',
+      'कल एक बैटरी ने आख़िरी बार काम किया। जो उसके भरोसे था, वह अब हाथ से हो रहा है।',
+      'बग़ल वाली बैटरी से अकेले काम सँभालने को कहा गया।',
+      'वे जोड़ी में थीं।',
+      'विशेषज्ञों ने उन्हें निकालकर वापस लगाया।',
+      'चली। एक बार।',
+      'शाम भर कमज़ोर सिग्नल, बटन ज़ोर से दबने के आसार।',
+      'भूल सुधार। हमने लिखा था कि ज़ोर से दबाने से चलता है।',
+      'सिर्फ़ अँगूठा थकता है।',
+    ],
+  },
+  {
+    id: 'wifi',
+    drawing: 'laptop',
+    fit: t =>
+      has(t, 'wi-?fi|internet|router|net~|वाईफाई|वाई-फाई|इंटरनेट|राउटर|नेट~') &&
+      has(t, 'down|not working|stopp|gone|went|blink|red~|recharge|disconnect|बंद|नहीं चल|चला ग|खत्म|band|nahi chal|khatam|chala ga') &&
+      {},
+    en: [
+      'Internet leaves, family meets in living room',
+      'The connection dropped yesterday and everybody came out of their rooms. Some had grown.',
+      'The router was asked what the red light means.',
+      'It means red.',
+      'Experts switched it off and on again.',
+      'It is what they studied for.',
+      'No signal in any room, with conversation possible by evening.',
+      'A correction. We wrote that somebody was working.',
+      'Nobody has asked for proof.',
+    ],
+    hi: [
+      'इंटरनेट गया, परिवार की बैठक में मुलाक़ात',
+      'कल कनेक्शन टूटा और सब अपने कमरों से बाहर आए। कुछ लोग पहले से लंबे निकले।',
+      'राउटर से पूछा गया कि लाल बत्ती का मतलब क्या है।',
+      'लाल।',
+      'विशेषज्ञों ने उसे बंद करके फिर चालू किया।',
+      'उनकी पढ़ाई यही है।',
+      'किसी कमरे में सिग्नल नहीं, शाम तक आपस में बातचीत संभव।',
+      'भूल सुधार। हमने लिखा था कि ज़रूरी काम रुक गया।',
+      'किसी ने सबूत नहीं माँगा।',
+    ],
+  },
+  {
+    id: 'clogged',
+    drawing: 'bathroom',
+    fit: t => has(t, 'sink|drain|basin|pipe|सिंक|नाली|पाइप|बेसिन') && has(t, 'chok|clog|block|stuck|जाम|भर ग|jaam|jam~') && {},
+    en: [
+      'Sink decides to keep everything',
+      'The water went into the sink yesterday and liked it there. It is still there.',
+      'The plughole was asked for a short statement.',
+      'Glug.',
+      'Experts looked down the pipe with a torch.',
+      'Something looked back.',
+      'Standing water all day, with one large bubble towards evening.',
+      'A correction. We called it a sink.',
+      'It is a small lake.',
+    ],
+    hi: [
+      'सिंक ने सब कुछ अपने पास रखने का फ़ैसला किया',
+      'कल पानी सिंक में गया और उसे वहीं अच्छा लगा। वह अब भी वहीं है।',
+      'नाली से एक छोटा बयान माँगा गया।',
+      'गुड़ गुड़।',
+      'विशेषज्ञों ने टॉर्च लेकर पाइप में झाँका।',
+      'उधर से भी कोई झाँका।',
+      'दिन भर ठहरा हुआ पानी, शाम तक एक बड़ा बुलबुला।',
+      'भूल सुधार। हमने इसे सिंक कहा था।',
+      'वह छोटी झील है।',
+    ],
+  },
+  {
+    id: 'ranout',
+    drawing: 'food',
+    fit: t => {
+      const i = first(
+        [
+          ...SHOPPED,
+          W('tooth ?paste|टूथपेस्ट|toothpaste', 'bathroom', 'toothpaste', 1, 'टूथपेस्ट', '', M),
+          W('tea leaves|tea powder|चायपत्ती|चाय पत्ती|chai ?patti', 'drink', 'tea leaves', 2, 'चायपत्ती', '', F),
+          W('masala|मसाल', 'food', 'masala', 1, 'मसाला', 'मसाले', M),
+          W('atta~|flour|आटा|आटे', 'food', 'flour', 1, 'आटा', 'आटे', M),
+        ],
+        t,
+      );
+      return (
+        i &&
+        has(t, 'got over|finished|ran out|run out|no more|empty|over~|खत्म|खतम|khatam|khatm|gayab|नहीं थी~|नहीं था~') &&
+        !has(t, `बनाते|cylinder|सिलेंडर|recharge|बिना बताए|अचानक|unannounced|${BOILED}|over (?:while|because|again|the|all)`) && {
+          i,
+          drawing: i.drawing,
+        }
+      );
+    },
+    en: [
+      'Jar found to contain mostly jar',
+      'The {i} came to an end yesterday without a word to anybody. The jar was put back on the shelf as usual.',
+      'The jar was asked why it had said nothing.',
+      'It was full of hope.',
+      'Experts turned it over and tapped the bottom.',
+      'Enough for one ant.',
+      'Low {i} across the kitchen, with borrowing likely by evening.',
+      'A correction. We wrote that there was one more at the back.',
+      'That one is empty too.',
+    ],
+    hi: [
+      'डिब्बे में ज़्यादातर डिब्बा ही मिला',
+      'कल {i} किसी से कुछ कहे बिना ख़त्म {हो गया|हो गई|हो गए}। ख़ाली डिब्बा हमेशा की तरह वापस रख दिया गया।',
+      'डिब्बे से पूछा गया कि उसने बताया क्यों नहीं।',
+      'वह उम्मीद से भरा था।',
+      'विशेषज्ञों ने उसे उलटकर नीचे से ठोका।',
+      'एक चींटी भर का निकला।',
+      'रसोई में {i.o} की कमी, शाम तक पड़ोस से माँगने के आसार।',
+      'भूल सुधार। हमने लिखा था कि पीछे एक डिब्बा और है।',
+      'वह भी ख़ाली है।',
+    ],
+  },
+  {
+    id: 'snapped',
+    drawing: 'other',
+    fit: t => {
+      const c = first(PARTS, t);
+      return c && has(t, 'broke|snapp|came off|tore|torn|gave way|टूट|फट|उखड़|toot|tut ga|phat ga') && { c, drawing: c.drawing };
+    },
+    en: [
+      '{C} lets go after years of holding on',
+      'The {c} resigned yesterday, in public and with immediate effect. It had been under pressure.',
+      'A safety pin was asked to step in.',
+      'It feels ready.',
+      'Experts have pulled on what is left.',
+      'There is now less left.',
+      'Holding well until noon, giving way at the worst moment.',
+      'A correction. We wrote that the {c} would last for ever.',
+      'It lasted until yesterday.',
+    ],
+    hi: [
+      'बरसों थामे रखने के बाद {c.o} ने साथ छोड़ा',
+      'कल {c.o} ने सबके सामने, तुरंत असर से इस्तीफ़ा दिया। दबाव काफ़ी समय से था।',
+      'एक सेफ़्टी पिन से मदद माँगी गई।',
+      'वह तैयार बैठी थी।',
+      'विशेषज्ञों ने बचा हुआ हिस्सा खींचकर देखा।',
+      'अब उतना भी नहीं बचा।',
+      'दोपहर तक मज़बूती, सबसे ग़लत समय पर ढील के आसार।',
+      'भूल सुधार। हमने लिखा था कि {c} हमेशा {चलेगा|चलेगी|चलेंगे}।',
+      'कल तक का साथ था।',
+    ],
+  },
+  {
+    id: 'mistaken',
+    drawing: 'keys',
+    fit: t =>
+      has(
+        t,
+        '(?:wrong|someone else.?s|neighbou?r.?s) (?:scooter|scooty|bike|car|door|house|flat|floor)|(?:गलत|किसी और (?:की|के)|दूसरे (?:की|के)) (?:स्कूटी|गाड़ी|बाइक|कार|घर|फ्लैट|फ्लोर|मंजिल)|(?:galat|kisi aur (?:ki|ke)|dusre (?:ki|ke)) (?:scooty|gaa?di|bike|car|ghar|flat|floor|manzil)',
+      ) &&
+      has(t, 'key|unlock|open|enter|walked|went|sat~|start|tried|took|चाबी|खोल|घुस|पहुंच|बैठ|chabi|chaabi|khol|ghus|pahu?nch|baith') &&
+      !has(t, 'deliver|parcel|डिलीवर|पार्सल|sent|भेज') &&
+      {},
+    en: [
+      'Key makes sincere attempt on wrong lock',
+      'A key was turned yesterday with full confidence and no result. It was in every way the wrong place.',
+      'The lock was asked how it had felt.',
+      'Flattered.',
+      'Experts have compared this one with the right one.',
+      'The right one opens.',
+      'Repeated turning, then slow looking around.',
+      'A correction. We wrote that the lock was stuck.',
+      'It was loyal.',
+    ],
+    hi: [
+      'चाबी की ग़लत ताले पर पूरी ईमानदारी से कोशिश',
+      'कल एक चाबी पूरे यक़ीन से घूमी और कुछ नहीं हुआ। जगह हर तरह से ग़लत थी।',
+      'ताले से पूछा गया कि उसे कैसा लगा।',
+      'अच्छा लगा।',
+      'विशेषज्ञों ने इसे सही वाले से मिलाकर देखा।',
+      'सही वाला खुलता है।',
+      'बार बार घुमाना, फिर धीरे से इधर उधर देखना।',
+      'भूल सुधार। हमने लिखा था कि ताला अटक गया।',
+      'वह वफ़ादार था।',
+    ],
+  },
+  {
+    id: 'leaked',
+    drawing: 'bag',
+    fit: t =>
+      has(t, 'bag~|backpack|suitcase|बैग|थैल|झोल') &&
+      has(t, 'leak|opened (?:in|inside)|spill|खुल ग|रिस|फैल|leek|khul ga|fail ga|phail') &&
+      !has(t, 'gas|गैस') &&
+      {},
+    en: [
+      'Contents of bag come together at last',
+      'Something in the bag opened yesterday and introduced itself to the rest. Everybody in there now shares one smell.',
+      'The notebook was asked for its first impression.',
+      'It is see-through now.',
+      'Experts have emptied the pockets one by one.',
+      'The last one squelched.',
+      'Moist inside the bag, spreading to the papers by noon.',
+      'A correction. We wrote that the lid was tight.',
+      'It was friendly.',
+    ],
+    hi: [
+      'बैग की सारी चीज़ें आख़िरकार एक हुईं',
+      'कल बैग के अंदर कुछ खुला और उसने बाक़ी सबसे जान पहचान कर ली। अब सबकी ख़ुशबू एक है।',
+      'अंदर रखी कॉपी से उसकी राय पूछी गई।',
+      'वह अब आर पार दिखती है।',
+      'विशेषज्ञों ने एक एक करके सारी जेबें ख़ाली कीं।',
+      'आख़िरी वाली से छप आई।',
+      'बैग के अंदर नमी, दोपहर तक काग़ज़ों में फैलाव।',
+      'भूल सुधार। हमने लिखा था कि ढक्कन कसा हुआ था।',
+      'वह मिलनसार था।',
     ],
   },
   {
@@ -2034,138 +2528,195 @@ export function shape(text, lang) {
   }
   return null;
 }
-// ---------- anything else that is small. These claim nothing about what happened, so they can never be wrong about it. Joke by joke:
-// [setup, punch], and which ones a story gets depends on its letters, so that the same story always gets the same.
-const ANY = {
+// ---------- jokes for every other small story. They claim nothing about what happened, so they can never be wrong about it. There are enough
+// of them for a long evening: the page remembers which ones it has used (see told in kept.js), and starts again only when all are used.
+// [setup, punch, 1] speaks of "the statement" and is used only where the paper quotes the person: see sworn
+const POOL = {
   en: {
-    headline: ['Small matter reported from one home', 'Household event confirmed by household', 'Yesterday contained one incident'],
+    headline: [
+      'Statement received from one home, believed',
+      'Home speaks out, paper prints every word',
+      'Household matter is now official',
+      'Quiet home turns out to have something to say',
+      'Yesterday confirmed by somebody who was there',
+      'Front page cleared for a single sentence',
+      'Small event enters the written record',
+      'One home reports, all others listen',
+    ],
     lead: [
-      'Something small went wrong at home yesterday. This paper was the first to be told.',
-      'A small thing happened yesterday, and then it had happened. The rest of the day was normal.',
-      'One small thing did not go to plan yesterday. The plan has declined to be named.',
+      '“{q}” This statement reached the paper yesterday. It has been stamped.',
+      '“{q}” These words were received yesterday, in good condition.',
+      '“{q}” It was said once, clearly, and has been filed.',
+      '“{q}” The paper asked for nothing more, and got nothing more.',
+      '“{q}” A copy has been placed in the top drawer.',
+      '“{q}” The paper has checked the spelling and stands by it.',
+      '“{q}” This was handed in at the front desk without a fuss.',
+      '“{q}” The paper has nothing to add, and has added it.',
     ],
     statement: [
       ['A nearby chair was asked what it had seen.', 'It was facing the wall.'],
       ['The wall clock was asked when it happened.', 'It never stopped to look.'],
       ['The ceiling, which sees everything, was contacted.', 'It wishes it did not.'],
+      ['The doormat was asked who had come and gone.', 'Feet, mostly.'],
+      ['The mirror was asked for a description.', 'It described us.'],
+      ['The spoons were questioned as a group.', 'They all spoke at once.'],
+      ['The curtain was asked what it was hiding.', 'A window.'],
+      ['The bottom stair was asked for its view.', 'Ankles.'],
+      ['The statement was read out to the furniture.', 'The sofa confirmed it.', 1],
+      ['The statement was shown to the fridge.', 'It opened up a little.', 1],
+      ['The statement was left overnight under a paperweight.', 'It has not changed.', 1],
     ],
     expert: [
       ['Experts were called to the house at once.', 'They are still parking.'],
       ['Experts have asked for all the facts in writing.', 'They wanted something to read.'],
       ['Experts held a long meeting on the matter.', 'There were samosas.'],
+      ['Experts have compared yesterday with the day before.', 'The day before was quieter.'],
+      ['Experts have drawn a diagram of the event.', 'It has an arrow.'],
+      ['Experts repeated the whole thing in a laboratory.', 'Theirs went fine.'],
+      ['Experts were asked how often this happens.', 'They looked at each other.'],
+      ['Experts have formed a committee to look into it.', 'It needs a bigger table.'],
+      ['Experts have counted the words in the statement.', '{n}. All of them true.', 1],
+      ['Experts have read the statement twice.', 'It was worse the second time.', 1],
+      ['Experts held the statement up to the light.', 'You can see through it.', 1],
     ],
     weather: [
       'Mostly normal, with one small exception, already reported.',
       'Sighing in several rooms, clearing after tea.',
       'Quiet at first, then laughter spreading from the kitchen.',
+      'Raised eyebrows across the house, settling by dinner.',
+      'Clear today. It was less clear at the time.',
+      'A short silence, then everybody speaking together.',
+      'One small disturbance, moving slowly into family history.',
+      'Scattered remarks through the evening, some of them helpful.',
     ],
     correction: [
       ['A correction. We said this was not front page news.', 'We have seen the others.'],
       ['A correction. We promised it would stay in the family.', 'This is a newspaper.'],
       ['A correction. We wrote that it will not happen again.', 'It has a good record.'],
+      ['A correction. We called this a small matter.', 'It has a headline.'],
+      ['A correction. We wrote that nobody will remember this.', 'It is in print.'],
+      ['A correction. We said the paper would not take sides.', 'It has a front and a back.'],
+      ['A correction. We wrote that the full story is on page two.', 'There is one page.'],
+      ['A correction. We called the source reliable.', 'It asked us to.'],
+      ['A correction. We had planned to improve the statement.', 'It was finished.', 1],
+      ['A correction. We called the statement a rumour.', 'It has been signed.', 1],
     ],
   },
   hi: {
-    headline: ['एक घर से छोटे मामले की ख़बर', 'घर की घटना की घर ने पुष्टि की', 'कल के दिन में एक घटना पाई गई'],
+    headline: [
+      'एक घर से बयान मिला, भरोसा किया गया',
+      'घर ने चुप्पी तोड़ी, अख़बार ने छापी',
+      'घर का मामला अब सरकारी तौर पर दर्ज',
+      'शांत घर के पास कहने को कुछ निकला',
+      'कल के दिन की पुष्टि, गवाह ख़ुद मौजूद',
+      'एक वाक्य के लिए पहला पन्ना ख़ाली कराया गया',
+      'छोटी घटना लिखित इतिहास में शामिल',
+      'एक घर ने बताया, बाक़ी सब सुन रहे हैं',
+    ],
     lead: [
-      'कल घर में एक छोटी सी गड़बड़ हुई। सबसे पहले इसी अख़बार को बताया गया।',
-      'कल एक छोटी बात हुई, और फिर वह हो चुकी थी। बाक़ी दिन आम रहा।',
-      'कल एक छोटी चीज़ योजना के हिसाब से नहीं हुई। योजना ने अपना नाम छापने से मना किया है।',
+      '“{q}” यह बयान कल अख़बार को मिला। इस पर मुहर लग चुकी है।',
+      '“{q}” ये शब्द कल अच्छी हालत में प्राप्त हुए।',
+      '“{q}” बात एक बार, साफ़ साफ़ कही गई और दर्ज हुई।',
+      '“{q}” अख़बार ने और कुछ नहीं पूछा, और कुछ बताया भी नहीं गया।',
+      '“{q}” इसकी एक कॉपी ऊपर वाली दराज़ में रखी गई है।',
+      '“{q}” अख़बार ने एक एक शब्द जाँचा है और उस पर क़ायम है।',
+      '“{q}” यह बयान बिना किसी शोर के दफ़्तर में जमा हुआ।',
+      '“{q}” अख़बार को इसमें कुछ नहीं जोड़ना था, और यही जोड़ा गया।',
     ],
     statement: [
       ['पास की कुर्सी से पूछा गया कि उसने क्या देखा।', 'उसका मुँह दीवार की तरफ़ था।'],
       ['दीवार घड़ी से पूछा गया कि यह कब हुआ।', 'उसने रुककर नहीं देखा।'],
       ['सब कुछ देखने वाली छत से संपर्क किया गया।', 'काश वह न देखती।'],
+      ['पायदान से पूछा गया कि कौन आया और कौन गया।', 'ज़्यादातर पैर।'],
+      ['आईने से पूरा हुलिया पूछा गया।', 'उसने हमारा बता दिया।'],
+      ['सारे चम्मचों से एक साथ पूछताछ हुई।', 'सब एक साथ बोल पड़े।'],
+      ['परदे से पूछा गया कि वह क्या छिपा रहा है।', 'एक खिड़की।'],
+      ['सबसे निचली सीढ़ी से उसकी राय पूछी गई।', 'उसे सिर्फ़ टख़ने दिखते हैं।'],
+      ['यह बयान सोफ़े को पढ़कर सुनाया गया।', 'उसने पुष्टि कर दी।', 1],
+      ['यह बयान फ्रिज को दिखाया गया।', 'वह थोड़ा खुलकर बोला।', 1],
+      ['बयान को रात भर पेपरवेट के नीचे रखा गया।', 'सुबह भी वही निकला।', 1],
     ],
     expert: [
       ['विशेषज्ञों को तुरंत घर बुलाया गया।', 'वे अभी गाड़ी लगा रहे हैं।'],
       ['विशेषज्ञों ने पूरी बात लिखकर माँगी।', 'उन्हें कुछ पढ़ना था।'],
       ['विशेषज्ञों ने इस पर लंबी बैठक की।', 'समोसे अच्छे थे।'],
+      ['विशेषज्ञों ने कल की तुलना परसों से की।', 'परसों ज़्यादा शांत था।'],
+      ['विशेषज्ञों ने पूरी घटना का नक़्शा बनाया।', 'उसमें एक तीर है।'],
+      ['विशेषज्ञों ने यही काम प्रयोगशाला में दोहराया।', 'उनका ठीक हो गया।'],
+      ['विशेषज्ञों से पूछा गया कि ऐसा कितनी बार होता है।', 'वे एक दूसरे को देखने लगे।'],
+      ['विशेषज्ञों ने जाँच के लिए एक समिति बनाई।', 'उसे बड़ी मेज़ चाहिए।'],
+      ['विशेषज्ञों ने बयान के शब्द गिने।', '{n}। सब के सब सच।', 1],
+      ['विशेषज्ञों ने बयान दो बार पढ़ा।', 'दूसरी बार और बुरा लगा।', 1],
+      ['विशेषज्ञों ने बयान को रोशनी के सामने रखकर देखा।', 'आर पार दिखता है।', 1],
     ],
-    weather: ['ज़्यादातर सब सामान्य। एक छोटा अपवाद, जिसकी ख़बर दी जा चुकी है।', 'कई कमरों में ठंडी साँसें, चाय के बाद राहत।', 'शुरू में शांति, फिर रसोई से फैलती हँसी।'],
+    weather: [
+      'ज़्यादातर सब सामान्य। एक छोटा अपवाद, जिसकी ख़बर दी जा चुकी है।',
+      'कई कमरों में ठंडी साँसें, चाय के बाद राहत।',
+      'शुरू में शांति, फिर रसोई से फैलती हँसी।',
+      'पूरे घर में उठी हुई भौंहें, खाने तक सामान्य होने के आसार।',
+      'आज सब साफ़ है। उस समय इतना साफ़ नहीं था।',
+      'थोड़ी देर ख़ामोशी, फिर सब एक साथ बोलते हुए।',
+      'एक छोटी हलचल, धीरे धीरे घर के इतिहास में दाख़िल।',
+      'शाम भर छिटपुट टिप्पणियाँ, कुछ काम की भी।',
+    ],
     correction: [
       ['भूल सुधार। हमने कहा था कि यह पहले पन्ने की ख़बर नहीं।', 'बाक़ी ख़बरें भी देखीं।'],
       ['भूल सुधार। हमने वादा किया था कि बात घर में रहेगी।', 'यह अख़बार है।'],
       ['भूल सुधार। हमने लिखा था कि ऐसा दोबारा नहीं होगा।', 'इसका रिकॉर्ड अच्छा है।'],
+      ['भूल सुधार। हमने इसे छोटी बात कहा था।', 'इसकी तो हेडलाइन है।'],
+      ['भूल सुधार। हमने लिखा था कि यह किसी को याद नहीं रहेगा।', 'यह छप चुका है।'],
+      ['भूल सुधार। हमने कहा था कि अख़बार किसी के पक्ष में नहीं।', 'उसके दो पन्ने हैं।'],
+      ['भूल सुधार। हमने लिखा था कि बाक़ी ख़बर दूसरे पन्ने पर है।', 'पन्ना एक ही है।'],
+      ['भूल सुधार। हमने अपने सूत्र को भरोसेमंद बताया था।', 'उसी ने कहा था।'],
+      ['भूल सुधार। हम इस बयान को बेहतर बनाने वाले थे।', 'वह पहले से पूरा था।', 1],
+      ['भूल सुधार। हमने बयान को अफ़वाह बताया था।', 'उस पर दस्तख़त हैं।', 1],
     ],
   },
 };
-export function anything(text, lang) {
-  if (!ANY[lang]) return null;
-  let n = 7;
-  for (const c of plain(String(text || ''))) n = (n * 31 + c.codePointAt(0)) >>> 0;
-  const set = l => {
-    const at = (part, k) => ANY[l][part][Math.floor(n / 3 ** k) % 3],
-      [s, e, c] = [at('statement', 2), at('expert', 3), at('correction', 5)];
-    return Object.fromEntries(LINES.map((name, i) => [name, [at('headline', 0), at('lead', 1), ...s, ...e, at('weather', 4), ...c][i]]));
-  };
-  return {
-    id: '',
-    lang,
-    drawing: 'other',
-    object: lang === 'en' ? 'the scene' : 'मौक़ा',
-    ...set(lang),
-    deck: '',
-    english: lang === 'en' ? null : set('en'),
-  };
-}
-// ---------- the person's own sentence as evidence, for a whole paper when nothing fits and Sarvam did not write. Only once the tone is settled
 const NUMBERS = {
   en: 'No One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen Twenty'.split(
     ' ',
   ),
   hi: 'शून्य एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस'.split(' '),
 };
-const SWORN = {
-  en: {
-    headline: ['Statement received from one home, believed', 'Home speaks out, paper prints every word', 'Household matter is now official'],
-    lead: q => `“${q}.” This statement reached the paper yesterday. It has been stamped.`,
-    statement: [
-      ['The statement was read out to the furniture.', 'The sofa confirmed it.'],
-      ['The wall clock was asked to confirm the statement.', 'It had been there.'],
-      ['The statement was shown to the fridge.', 'It opened up a little.'],
-    ],
-    expert: [
-      ['Experts have counted the words in the statement.', n => `${n}. All of them true.`],
-      ['Experts have read the statement twice.', 'It was worse the second time.'],
-      ['Experts have looked for a mistake in the statement.', 'Only the one it is about.'],
-    ],
-    weather: [
-      'Sighing in several rooms, clearing after tea.',
-      'Quiet at first, then laughter spreading from the kitchen.',
-      'Mostly normal, with one exception, stated above.',
-    ],
-    correction: [
-      ['A correction. We had planned to improve the statement.', 'It was finished.'],
-      ['A correction. We promised it would stay in the family.', 'This is a newspaper.'],
-      ['A correction. We called the statement a rumour.', 'It has been signed.'],
-    ],
-  },
-  hi: {
-    headline: ['एक घर से बयान मिला, भरोसा किया गया', 'घर ने चुप्पी तोड़ी, अख़बार ने छापी', 'घर का मामला अब सरकारी तौर पर दर्ज'],
-    lead: q => `“${q}${/[a-z]$/i.test(q) ? '.' : '।'}” यह बयान कल अख़बार को मिला। इस पर मुहर लग चुकी है।`,
-    statement: [
-      ['यह बयान सोफ़े को पढ़कर सुनाया गया।', 'उसने पुष्टि कर दी।'],
-      ['दीवार घड़ी से बयान की पुष्टि माँगी गई।', 'वह मौक़े पर मौजूद थी।'],
-      ['यह बयान फ्रिज को दिखाया गया।', 'वह थोड़ा खुलकर बोला।'],
-    ],
-    expert: [
-      ['विशेषज्ञों ने बयान के शब्द गिने।', n => `${n}। सब के सब सच।`],
-      ['विशेषज्ञों ने बयान दो बार पढ़ा।', 'दूसरी बार और बुरा लगा।'],
-      ['विशेषज्ञों ने बयान में ग़लती ढूँढी।', 'सिर्फ़ वही, जिसका ज़िक्र है।'],
-    ],
-    weather: ['कई कमरों में ठंडी साँसें, चाय के बाद राहत।', 'शुरू में शांति, फिर रसोई से फैलती हँसी।', 'ज़्यादातर सब सामान्य। एक अपवाद, जो ऊपर दर्ज है।'],
-    correction: [
-      ['भूल सुधार। हम इस बयान को बेहतर बनाने वाले थे।', 'वह पहले से पूरा था।'],
-      ['भूल सुधार। हमने वादा किया था कि बात घर में रहेगी।', 'यह अख़बार है।'],
-      ['भूल सुधार। हमने बयान को अफ़वाह बताया था।', 'उस पर दस्तख़त हैं।'],
-    ],
-  },
+// Chooses one number of every part, by the letters of the story, and never one in told: { statement: [0, 4], ... }
+function draw(text, told, quoting) {
+  let n = 7;
+  for (const c of plain(text)) n = (n * 31 + c.codePointAt(0)) >>> 0;
+  return Object.fromEntries(
+    Object.entries(POOL.en).map(([part, list], k) => {
+      const all = list.map((_, i) => i).filter(i => quoting || !list[i][2] || typeof list[i] === 'string'),
+        fresh = all.filter(i => !(Array.isArray(told?.[part]) && told[part].includes(i))),
+        from = fresh.length ? fresh : all;
+      return [part, from[Math.floor(n / 7 ** k) % from.length]];
+    }),
+  );
+}
+const lines = (picks, l, q, count) => {
+  const p = POOL[l],
+    [s, e, c] = ['statement', 'expert', 'correction'].map(k => p[k][picks[k]]);
+  return {
+    statement_setup: s[0],
+    statement_punch: s[1],
+    expert_setup: e[0],
+    expert_punch: e[1].replace('{n}', NUMBERS[l][count] || count),
+    weather: p.weather[picks.weather],
+    correction_setup: c[0],
+    correction_punch: c[1],
+    ...(q && { headline: p.headline[picks.headline], lead: p.lead[picks.lead].replace('{q}', () => q) }),
+  };
 };
+// Four jokes, for a paper whose news Sarvam has written
+export function anything(text, lang, told) {
+  if (!POOL[lang]) return null;
+  const picks = draw(String(text || ''), told, false);
+  return { lang, picks, ...lines(picks, lang), english: lang === 'en' ? null : lines(picks, 'en') };
+}
+// A whole paper around the person's own sentence, for when nothing fits and Sarvam did not write. Only once the tone is settled.
+// Their words as they said them, on one line, without the last full stop, and cut at a word when they are long
 const LONG = 78;
-export function sworn(text, lang) {
-  if (!SWORN[lang]) return null;
-  // as they said it, on one line, without the last full stop, and cut at a word when it is long
+export function sworn(text, lang, told) {
+  if (!POOL[lang]) return null;
   const all = String(text || '')
       .replace(/["“”«»]/g, '')
       .replace(/\s*[!?…।.]+\s*(?=\S)/g, ', ')
@@ -2174,27 +2725,11 @@ export function sworn(text, lang) {
       .trim(),
     said = all.length <= LONG ? all : all.slice(0, LONG + 1).replace(/[\s,;:]+\S*$/, ''),
     count = said.split(/\s+/).length;
-  if (!said || said.length < 4) return null;
-  let n = 7;
-  for (const c of plain(all)) n = (n * 31 + c.codePointAt(0)) >>> 0;
-  const set = l => {
-    const at = (part, k) => SWORN[l][part][Math.floor(n / 3 ** k) % 3],
-      punch = (p, words) => (typeof p === 'function' ? p(NUMBERS[l][words] || words) : p),
-      [s, e, c] = [at('statement', 1), at('expert', 2), at('correction', 4)],
-      quote = l === 'en' ? cap(said) : said;
-    return Object.fromEntries(
-      LINES.map((name, i) => [name, [at('headline', 0), SWORN[l].lead(quote), ...s, e[0], punch(e[1], count), at('weather', 3), ...c][i]]),
-    );
-  };
-  return {
-    id: 'sworn',
-    lang,
-    drawing: 'paper',
-    object: lang === 'en' ? 'the statement' : 'बयान',
-    ...set(lang),
-    deck: '',
-    english: lang === 'en' ? null : set('en'),
-  };
+  if (said.length < 4) return null;
+  const picks = draw(all, told, true),
+    quote = l => (l === 'en' ? cap(said) : said) + (/\p{Script=Devanagari}/u.test(said.slice(-3)) ? '।' : '.'),
+    set = l => ({ object: l === 'en' ? 'the statement' : 'बयान', ...lines(picks, l, quote(l), count) });
+  return { id: 'sworn', lang, picks, drawing: 'paper', ...set(lang), deck: '', english: lang === 'en' ? null : set('en') };
 }
 // what stands under the picture when the story has no gap for it
 const NAMES = {
@@ -2214,6 +2749,16 @@ const NAMES = {
   message: { en: 'message', hi: 'संदेश' },
   power: { en: 'electricity', hi: 'बिजली' },
   guests: { en: 'doorbell', hi: 'घंटी' },
+  mosquito: { en: 'mosquito', hi: 'मच्छर' },
+  ants: { en: 'ants', hi: 'चींटियाँ' },
+  sank: { en: 'biscuit', hi: 'बिस्कुट' },
+  notlit: { en: 'pot', hi: 'पतीला' },
+  coldbath: { en: 'bathroom', hi: 'बाथरूम' },
+  battery: { en: 'battery', hi: 'बैटरी' },
+  wifi: { en: 'router', hi: 'राउटर' },
+  clogged: { en: 'sink', hi: 'सिंक' },
+  mistaken: { en: 'key', hi: 'चाबी' },
+  leaked: { en: 'bag', hi: 'बैग' },
   password: { en: 'password', hi: 'पासवर्ड' },
   fridgeopen: { en: 'fridge', hi: 'फ्रिज' },
   mixer: { en: 'mixer', hi: 'मिक्सी' },

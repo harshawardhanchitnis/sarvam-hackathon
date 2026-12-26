@@ -18,6 +18,7 @@ import {
   utter,
   clip,
   leave,
+  kept,
   room,
   lineUrl,
   voice,
@@ -215,6 +216,7 @@ function paperInProgress(story) {
     try {
       for await (const e of window.PREVIEW ? rehearse(story, stop.signal) : ask(story, stop.signal)) {
         job.by.take(e);
+        if (e.picks) kept.tell(e.picks);
         if (e.practice) {
           document.body.classList.add('practice');
         }
@@ -223,6 +225,7 @@ function paperInProgress(story) {
           put('heard', e.heard);
           desk('heard');
         }
+        if (e.silent) job.silent = true;
         if (e.tongue) put('tongue', e.tongue);
         if (e.verdict) {
           put('verdict', e.verdict);
@@ -272,7 +275,7 @@ function paperInProgress(story) {
 async function* ask(story, signal) {
   const how = story.wav
       ? { headers: { 'Content-Type': 'audio/wav' }, body: story.wav }
-      : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(story) },
+      : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...story, told: kept.told() }) },
     r = await fetch('/api/paper-print', { method: 'POST', signal, ...how });
   if (!r.ok || !r.body) return yield { sorry: r.status === 429 ? 'full' : 'broken' };
   const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -303,7 +306,9 @@ async function* rehearse(story, signal) {
   await wait(400);
   yield { verdict: v };
   if (v === 'help' || v === 'gentle') return;
-  const w = written(text, lang);
+  const w = written(text, lang, kept.told());
+  if (w.picks) kept.tell(w.picks);
+  if (!w.id) yield { silent: true };
   yield { heard: { text, lang: w.language } };
   for (const f of ['drawing', 'object', ...LINES]) {
     await wait(260);
@@ -394,7 +399,7 @@ async function late({ text, lang }, { why, by }) {
     );
     return type ? tell() : ready(spare());
   }
-  const own = shape(text, lang) || sworn(text, lang);
+  const own = shape(text, lang) || sworn(text, lang, kept.told());
   if (!own) {
     const other = await choice(
       `He can’t write in ${WORDS[lang]?.english || 'that language'} today.`,
@@ -412,6 +417,7 @@ async function late({ text, lang }, { why, by }) {
     by.permit();
   }
   by.hand();
+  kept.tell(own.picks);
   who = by;
   show('press');
   $('pressSay').textContent =
@@ -424,6 +430,7 @@ async function late({ text, lang }, { why, by }) {
   const news = { ...own, live: true };
   ready(news, {
     by,
+    silent: true,
     voice: voice(() => null, false),
     laid: async () => {},
     get: async part => news[part],

@@ -19,6 +19,13 @@ export const kept = {
       /* it stays in memory */
     }
   },
+  // which of the jokes that suit every story have been told, so that five stories in one evening do not share one
+  told: () => kept.read().told || {},
+  tell(picks) {
+    const told = { ...kept.told() };
+    for (const [part, n] of Object.entries(picks || {})) told[part] = [...(told[part] || []).filter(i => i !== n), n].slice(-7);
+    kept.write({ told });
+  },
   today: () => Math.floor(midnight() / DAY),
   without: () => Math.max(0, Math.round((midnight() - (kept.read().last || SINCE)) / DAY)), // days since anyone laughed
   seconds: () => (kept.read().day === midnight() ? kept.read().seconds || 0 : 0),

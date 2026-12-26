@@ -143,7 +143,8 @@ export function voice(ask, all, none = () => false) {
 const SPEED = { hi: 11, en: 13 }; // characters a second, when there is no voice and everybody reads for themselves
 export async function utter(text, english, { sound: promised, part, fast } = {}) {
   const lang = now.news.lang,
-    ready = promised && (await within(promised, 3500));
+    silent = !!now.live?.silent, // nobody has recorded this paper: he mouths all of it, the greeting too, instead of falling silent after it
+    ready = !silent && promised && (await within(promised, 3500));
   caption(text, english);
   let seconds, done;
   if (ready) {
@@ -157,7 +158,7 @@ export async function utter(text, english, { sound: promised, part, fast } = {})
   } else {
     // no borrowed voice: his mouth goes on, the words stay long enough to read, and one line says why
     now.speaking = 'made up';
-    if (part && now.scene === 'read') $('away').hidden = false;
+    if ((part || silent) && now.scene === 'read') $('away').hidden = false;
     seconds = Math.max(1.5, text.length / (SPEED[lang] || 10.5) / (fast ? 1.2 : 1) + 0.35);
     done = rest(seconds * 1000);
   }

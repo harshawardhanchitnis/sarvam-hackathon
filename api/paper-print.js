@@ -463,7 +463,7 @@ async function edit({ clip, typed }, send, gone) {
   let ready = MOCK ? null : shape(text, lang);
   let whole = false;
   const { refused, best, shots } = await paper.catch(e => {
-    ready ||= MOCK ? null : sworn(text, lang);
+    ready ||= MOCK ? null : sworn(text, lang, typed?.told);
     if (!toned || !ready || !(e instanceof SarvamError)) throw e;
     whole = true; // Sarvam could not write this one. We have one just like it, or one that quotes them
     return { best: { draft: { ...ready }, marks: {} } };
@@ -476,14 +476,16 @@ async function edit({ clip, typed }, send, gone) {
     }
   };
   give(['drawing', 'object', 'headline', 'lead']); // enough for the press
-  let ours = { used: [], english: {} };
+  let ours = { used: [], english: {} },
+    drawer = null;
   if (!MOCK && !gone()) {
     if (!ready) await again(lang, text, best, shots).catch(() => {}); // it was good enough already
-    const drawer = ready || anything(text, lang);
+    drawer = ready || anything(text, lang, typed?.told);
     if (drawer && (ready || Object.keys(best.marks).length)) ours = fromDrawer(best, drawer, ready ? SURE : FLAT);
   }
   give(LINES.slice(2));
-  if (whole || ours.used.length) send({ ours: whole ? 'all' : ours.used.length });
+  const drawn = whole ? ready.picks : drawer?.picks && ours.used.length && Object.fromEntries(ours.used.map(k => [k, drawer.picks[k]]));
+  if (whole || ours.used.length) send({ ours: whole ? 'all' : ours.used.length, ...(drawn && { picks: drawn }) });
   const english =
     lang === 'en' || gone() ? null : MOCK ? best.draft.english : whole ? ready.english : await subtitles(best.draft, lang).catch(() => null);
   if (english) send({ english: { ...english, ...ours.english } });

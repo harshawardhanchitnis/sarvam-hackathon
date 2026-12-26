@@ -40,17 +40,20 @@ test('nothing sad, dangerous or merely annoying is taken for a small mishap', ()
     ['hi', 'शॉर्ट सर्किट से पंखे में आग लग गई और पर्दे भी जल गए'],
     ['en', 'The water supply in our area is pathetic.'],
     ['hi', 'टमाटर खरीदना भी मुश्किल है, दाम बहुत बढ़ गए हैं।'],
-    ['hi', 'गीज़र ऑन करना भूल गया और ठंडे पानी से नहाना पड़ा।'], // small, but the geyser was never on
   ])
     assert.equal(shape(told, lang), null, told);
 });
 test('there is always something for a small story in English or Hindi, and the same story gets the same', () => {
   for (let i = 0; i < 300; i++)
     for (const lang of ['en', 'hi']) {
-      const p = anything('story ' + i, lang);
-      whole(p, lang, 'anything');
-      assert.deepEqual(p, anything('story ' + i, lang));
+      const p = sworn('story ' + i, lang);
+      whole(p, lang, 'sworn');
+      assert.deepEqual(p, sworn('story ' + i, lang));
+      const four = anything('story ' + i, lang),
+        said = LINES.map(l => four[l] || '').join(' ');
+      assert.ok(four.weather && four.correction_punch && !/undefined|statement|बयान|[{}]/.test(said), said);
     }
+  assert.equal(shape('गीज़र ऑन करना भूल गया और ठंडे पानी से नहाना पड़ा।', 'hi').id, 'coldbath'); // it was never on, so nothing about the bill
   assert.equal(anything('கதை', 'ta'), null);
   assert.equal(written('Salt went into the tea', 'en').object, 'tea');
 });
@@ -91,4 +94,21 @@ test('a story no paper fits is quoted, whatever it looks like', () => {
     assert.deepEqual(p, sworn(told, lang));
   }
   assert.equal(sworn('ஒரு கதை', 'ta'), null);
+});
+test('eight stories in one evening: no headline and no punch twice, whatever was typed', () => {
+  for (const lang of ['en', 'hi'])
+    for (let start = 0; start < 60; start++) {
+      const told = {},
+        seen = new Set();
+      for (let i = 0; i < 8; i++) {
+        const p = i % 3 === 2 ? anything(`story ${start} ${i}`, lang, told) : sworn(`story ${start} ${i}`, lang, told);
+        for (const l of ['headline', 'statement_punch', 'expert_punch', 'weather', 'correction_punch']) {
+          const said = p[l]?.replace(/^\S+?([.।]) (?=All of|सब के)/, 'N$1 ');
+          assert.ok(!said || !seen.has(said), `${lang}: ${said}`);
+          seen.add(said);
+        }
+        for (const [part, n] of Object.entries(p.picks)) told[part] = [...(told[part] || []), n].slice(-7);
+      }
+    }
+  assert.ok(sworn('a story', 'en', { statement: 'nonsense', expert: [99, null] }));
 });

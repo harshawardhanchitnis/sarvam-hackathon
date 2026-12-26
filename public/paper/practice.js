@@ -28,9 +28,9 @@ export function odds(text) {
 }
 // What the page prints without Sarvam: our own hand-written paper about this kind of mishap, or one that suits any. In the other
 // languages, the ready-made paper nearest to the story.
-export function written(text, lang) {
+export function written(text, lang, told) {
   const print = !(SAD.test(text) || DANGER.test(text) || serious(text)),
-    ours = shape(text, lang) || sworn(text, lang);
+    ours = shape(text, lang) || sworn(text, lang, told);
   if (ours) return { print, ...ours, id: null, language: lang }; // no id: nobody has recorded it
   const same = NEWS.filter(n => n[lang]),
     { deck, id, lang: l, ...lines } = nearest(text, lang) || edition(same[text.length % Math.max(1, same.length)] || NEWS[0], lang);
