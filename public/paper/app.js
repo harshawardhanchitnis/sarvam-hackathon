@@ -248,6 +248,7 @@ $('paper').onpointerup = e => {
 
 // ---------- frames
 let last = 0,
+  since, // when it could first have been thrown
   frames = 0,
   spent = 0,
   quality = 1;
@@ -257,12 +258,16 @@ function frame(t) {
     last = 0;
     return;
   }
-  if (!paper.ready) return void (last = 0); // the paper is thrown in when the graphics card can catch it
+  // the paper is thrown in when the graphics card can catch it, and onto wood: that is waited for a second and a half at most
+  if (!paper.ready || (!now.first && !paper.wooden && t < (since ??= t) + 1500)) return void (last = 0);
   const real = last ? (t - last) / 1000 : 1 / 60;
   last = t;
   advance(Math.min(0.25, real) * PACE);
   paper.draw();
-  now.first ??= performance.now();
+  if (!now.first) {
+    now.first = performance.now();
+    document.body.classList.add('drawn');
+  }
   if (real < 0.5) {
     const part = now.scene === 'read' && paper.S.burst >= 0 ? 'burst' : now.scene, // for report.js
       p = (now.frames[part] ??= { n: 0, secs: 0, slow: 0 });

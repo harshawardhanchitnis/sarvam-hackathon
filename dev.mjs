@@ -27,6 +27,7 @@ async function api(req, res, url) {
   if (answer.body) await pipeline(Readable.fromWeb(answer.body), res); else res.end();
 }
 async function page(req, res, url) {
+  if (url.pathname === '/') { res.writeHead(307, { Location: '/line/' + url.search }).end(); return; }   // as vercel.json does
   let file = path.join(PUBLIC, path.normalize(decodeURIComponent(url.pathname)));
   if (file !== PUBLIC && !file.startsWith(PUBLIC + path.sep)) { res.writeHead(403).end(); return; }
   let s = await stat(file).catch(() => null);

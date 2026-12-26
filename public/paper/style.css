@@ -41,6 +41,21 @@ body {
   touch-action: pinch-zoom;
   user-select: none;
   -webkit-user-select: none;
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+.drawn #paper {
+  opacity: 1;
+}
+/* until the first real picture: the table, out of focus */
+body {
+  background-size: 100% 100%;
+  background-image: url(data:image/webp;base64,UklGRiIBAABXRUJQVlA4IBYBAAAwDACdASpgADYAPrVQnUonJSKhrBcdUOAWiWkA1fdSwh8g/Ni6Vcmo8xYJbsabiMXjXknAB/4p0dm+STZAbTOsEntkm48OCATHGd+GvATj7cvQZ0l+m5pTsbrEJtLnTaCeqON0/W4amymgAP7zfCwi/eSpSxcmkrrW8YqHj3IeQYdHKJSHyKlVdwNhhw6BCRNOCvq2QfLN6ch5kP0XgRKr6cJTbn9S0cEZ0bkfQEjDaWWAxGNSbFrFiY4l8rL4epGAV4+Hu/X7qnTwKnuaUErVZHDBdWTVR09UyOsV10LZdyoLJanvXehTpuXMRko6r9FhFlMuuUo4oBNL9s1vg6XCMFubAQx5FIs4TV3VcP1PK+bquwAAAA==);
+}
+@media (orientation: portrait) {
+  body {
+    background-image: url(data:image/webp;base64,UklGRkIBAABXRUJQVlA4IDYBAACQCgCdASowAGgAPrVQok0nKKMiJjgLwRAWiWkA1bgWjfeBMFtircMECgmzytrFEmkjAF/K9MEwh1hDo47xrqYMVH5r3TPHPLTRyKN3tL3oahsZ4hfhIMz0XPVG2gAA/vNCO2hv/rIqdb4khkF64zdrulOLHBa9irEi/o/keqW3TFiqC/r6wH0JUP9X1fusa2vaBzOWnLs1KDH9asFpGt7ezyfS8czGlnUl6zQgvfpi8xtZ/CaiGhTk7Mp0iewokeyifQ6MRMyx6U1CbkWB5q1KkKD71qiuIQ6d+zqw1CLg8eURyKScRR7Jwxz0iXy+n/Cvhpv1gfAjYclaSh+8ix+BmWedLzrh4CvMLTyyxnC31PieAR4TM/bz2tSYmjDmg0fAdVAuGFa3lo0jKpwxkcQ2rXZ0AAAA);
+  }
 }
 [hidden] {
   display: none !important;

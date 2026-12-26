@@ -17,6 +17,7 @@ const repo = process.env.REPO || path.resolve(path.dirname(fileURLToPath(import.
   [SITE, FRONT, DRIVER] = [base, base + 1, base + 2],
   screen = ':' + (base % 1000),
   started = [];
+if (out) fs.mkdirSync(out, { recursive: true });
 const wait = s => new Promise(r => setTimeout(r, s * 1000)),
   start = (command, args, env = {}) =>
     started.push(spawn(command, args, { cwd: repo, env: { ...process.env, ...env }, stdio: 'ignore', detached: true }));

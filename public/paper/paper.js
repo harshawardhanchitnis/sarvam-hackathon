@@ -282,6 +282,7 @@ export function Paper(canvas, { calm = false } = {}) {
     const im = tiles[name];
     if (im?.complete) {
       upload(gl, pics[name], im, { smooth: true });
+      im.laid = true;
       for (const way of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, way, gl.REPEAT);
     } else {
       tiles[name] = new Image();
@@ -1782,6 +1783,10 @@ export function Paper(canvas, { calm = false } = {}) {
     },
     get ready() {
       return ready();
+    },
+    // the wood has come, or there is none to wait for
+    get wooden() {
+      return !gl || !!tiles.planks?.laid;
     },
     get news() {
       return news;
