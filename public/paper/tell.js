@@ -32,6 +32,8 @@ import { credits } from './credit.js';
 
 const PRESS = 5000,
   LATE = 11500, // the press always runs five seconds; after LATE a ready-made paper is read instead
+  DEAF = 8000, // when nothing has been heard by then, he cannot hear today
+  GREET = 6200, // when the writing takes longer than this, he says good morning while the press is still running
   LAST = 900; // its last two strokes, the knife, and a breath
 export const EXAMPLES = ['Salt went into the tea', 'The keys were in the fridge', 'Ten minutes in the lift, and nobody had pressed the button'];
 let spare = null,
@@ -337,7 +339,7 @@ export async function print(story) {
   paper.roll(1, 3.9, 9, 0.13);
   paper.look(0.3, 0.8);
   try {
-    const heard = await within(job.get('heard'), left(LATE));
+    const heard = await within(job.get('heard'), left(DEAF));
     if (!heard) return late(told(), job);
     if (heard.text) {
       $('quote').textContent = `“${heard.text}”`;
@@ -358,6 +360,8 @@ export async function print(story) {
       by.permit();
       desk('cleared');
     }
+    const early = greet(job, left);
+    early.catch(() => {}); // the round may be over before he has said it
     if (!(await within(job.get('headline'), left(LATE)))) {
       ruling = job.box.get('verdict');
       return ruling === 'gentle' || ruling === 'help' ? sorry(ruling) : late(told(), job);
@@ -379,12 +383,29 @@ export async function print(story) {
     navigator.vibrate?.(30);
     paper.cut();
     await rest(LAST * 0.42);
+    await early;
     round(job.news, job).then(ended).catch(oops);
   } catch (e) {
     if (!(e instanceof Over)) oops(e);
   }
 }
-async function late({ text, lang }, { why, by }) {
+// Nobody waits more than ten seconds for his voice. Only for a story that may be joked about, and only when it is slow.
+async function greet(job, left) {
+  if (
+    await within(
+      job.get('lead').then(() => true),
+      left(GREET),
+    )
+  )
+    return;
+  const hello = await clip('greeting', job.news.lang);
+  if (!hello || now.live !== job || now.scene !== 'press' || job.box.get('lead')) return;
+  job.greeted = true;
+  now.sound.press(0.3);
+  $('pressSay').textContent = WORDS[job.news.lang].greeting;
+  await during(now.sound.play(hello));
+}
+async function late({ text, lang }, { why, by, greeted }) {
   // Nobody sees an error, and nobody is told a story that is not true: Sarvam did not write this one, so it says who did. First a
   // hand-written paper about the same kind of thing, then one that quotes them, and a ready-made one only when they choose it.
   now.live?.stop();
@@ -430,6 +451,7 @@ async function late({ text, lang }, { why, by }) {
   const news = { ...own, live: true };
   ready(news, {
     by,
+    greeted,
     silent: true,
     voice: voice(() => null, false),
     laid: async () => {},

@@ -113,6 +113,10 @@ test('he never shouts', () => {
 test('typed words give their language away', () => {
   for (const [name, n, l] of all) assert.equal(tongue(n[l].lead, l === 'mr' ? 'mr' : 'hi'), l, name);
   assert.equal(tongue('kal maine chashma dhoondha', 'en'), 'hi');
+  // Hindi and Marathi share their letters
+  for (const told of ['कुकरच्या शिट्ट्या मोजायला विसरलो, तीन झाल्या की चार', 'गजर संध्याकाळी सहाचा लागला', 'साखरेऐवजी मीठ टाकलं चहात', 'पाण्याची टाकी भरून वाहिली'])
+    assert.equal(tongue(told, 'hi'), 'mr', told);
+  for (const told of ['दूधवाला आया ही नहीं आज, काली चाय पीनी पड़ी', 'कुकर की सीटियाँ गिनना भूल गई']) assert.equal(tongue(told, 'hi'), 'hi', told);
   assert.equal(tongue('the keys were in the fridge', 'ta'), 'en');
 });
 

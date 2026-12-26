@@ -140,11 +140,17 @@ export function voice(ask, all, none = () => false) {
   };
 }
 
+// Each line is asked for one line ahead, so a line that is still not here is late. He waits for the first late one, and after that
+// hardly at all, until his voice is back: a slow Sarvam costs the round one pause, not nine.
+const PATIENCE = 1500,
+  ONCE_BITTEN = 350;
+let patience = PATIENCE;
 const SPEED = { hi: 11, en: 13 }; // characters a second, when there is no voice and everybody reads for themselves
 export async function utter(text, english, { sound: promised, part, fast } = {}) {
   const lang = now.news.lang,
     silent = !!now.live?.silent, // nobody has recorded this paper: he mouths all of it, the greeting too, instead of falling silent after it
-    ready = !silent && promised && (await within(promised, 3500));
+    ready = !silent && promised && (await within(promised, patience));
+  if (promised && !silent) patience = ready ? PATIENCE : ONCE_BITTEN;
   caption(text, english);
   let seconds, done;
   if (ready) {

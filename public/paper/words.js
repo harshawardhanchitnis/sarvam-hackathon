@@ -364,10 +364,20 @@ const ROMAN =
     /\b(hai|hain|tha|thi|thee|mein|maine|mene|main|nahi|nhi|nahin|gay[aio]|gy[aio]|gaye|ghar|kal|aaj|aur|ko|ki|ka|ke|se|pe|par|ho|hi|bhi|toh?|kar|kiya|diy[ai]|dal|daal|liya|raat|subah|poor[aei]|pura|sab|mera|meri|mere|hum|bhool|bhul|phir|fir|wo|woh|koi|ek|do|mummy|papa|mil[aie]?|rah[aei]|reh|chhod|galat|galti|kapde|andar|band|yaar)\b/g,
   ENGLISH =
     /\b(the|my|i|was|were|and|it|a|an|in|on|had|for|of|with|is|are|this|that|got|went|left|from|at|not|didn'?t|again|because|all|we|our|out|over|into|she|he|his|her|then|now|so|but|just|only|came|forgot|put)\b/g;
+// Hindi and Marathi share their letters, so their small words vote. "की" and "तो" are left out: both languages have them.
+const HINDI_ONLY =
+    /^(में|मे|है|हैं|था|थी|थे|का|के|को|से|मैं|मैंने|मेरा|मेरी|मेरे|मुझे|और|नहीं|गया|गई|गए|गयी|रहा|रही|रहे|लिया|दिया|दी|किया|वह|वो|यह|ने|पर|भी|कल|हो|लिए|अपना|अपनी|अपने)$/,
+  MARATHI_ONLY =
+    /ळ|^(मी|आणि|काल|आहे|आहेत|नाही|नव्हत.*|होत[ंेाो]|होती|माझ.*|आपल.*|त्या.*|ते|हे|पण|मग|म्हण.*|कुठे|परत|एका|दोनदा|सकाळी|उशिरा|सगळ.*|झाल.*|केल[ंेाीो].*|गेल[ंेाीो].*|आल[ंेाीो].*|राहिल.*|विसरल.*|ठेवल.*|टाकल.*|सापडल.*|बसल[ंेो].*)$|(च्या|मध्ये|साठी|ऐवजी|वरून|मधून|ातून|ांना|[रूून]ून|ीला|ीत|ात|लं)$/;
+function hindiOrMarathi(text, hint) {
+  let sum = 0;
+  for (const w of text.split(/[^\u0900-\u0963]+/)) if (w) sum += HINDI_ONLY.test(w) ? -1 : MARATHI_ONLY.test(w) ? 1 : 0;
+  return sum ? (sum > 0 ? 'mr' : 'hi') : hint === 'mr' ? 'mr' : 'hi';
+}
 // Typed words: the letters give the language away, except Hindi or Marathi, and any language typed in English letters.
 export function tongue(text, hint) {
   for (const [lang, letters] of SCRIPT) if (letters.test(text)) return lang;
-  if (/[\u0900-\u097f]/.test(text)) return hint === 'mr' || /आहे|नाही|होत[ंेा]|झाल[ेंाी]|मध्ये/.test(text) ? 'mr' : 'hi';
+  if (/[\u0900-\u097f]/.test(text)) return hindiOrMarathi(text, hint);
   // Hindi in English letters shares words with English ("rahe the", "to", "me"), so the longer list of matches wins
   const hits = words => (text.toLowerCase().match(words) || []).length,
     hindi = hits(ROMAN),

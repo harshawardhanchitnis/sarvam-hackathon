@@ -437,6 +437,12 @@ No exclamation marks, no questions, no quotation marks.`,
   return Object.fromEntries(LINES.map(l => [l, flat(en[l], 'en')]));
 }
 
+// Prism answers in under half a second. When it takes three, the person is not kept waiting: our own list is asked, and then they are.
+const soon = (promise, ms) => {
+  let t;
+  return Promise.race([promise, new Promise((_, no) => (t = setTimeout(no, ms, new SarvamError('deciding', 0))))]).finally(() => clearTimeout(t));
+};
+
 async function edit({ clip, typed }, send, gone) {
   if (MOCK) send({ practice: true });
   const back = MOCK ? () => {} : await ticket();
@@ -451,7 +457,7 @@ async function edit({ clip, typed }, send, gone) {
   if (!LANGS.includes(lang)) return (back(), send({ tongue: said.lang }));
 
   let toned = false;
-  const tone = decide(text, ASKS, { sample: odds(text) })
+  const tone = soon(decide(text, ASKS, { sample: odds(text) }), 3000)
       .then(verdict)
       .then(v => ((toned = true), MOCK || v === 'help' ? v : serious(text) ? 'gentle' : v === 'print' && tender(text) ? 'ask' : v)) // the more careful of the two
       .catch(() => ownVerdict(text)), // no answer about the tone: our own list, and then the person

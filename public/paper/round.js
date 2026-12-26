@@ -98,9 +98,11 @@ export async function round(news, live = null) {
     await during(ears());
     voices.then(() => now.sound.band?.load({ mic: !!now.mic }));
     await rest(200);
-    now.ear?.learn();
-    await stock('greeting');
-    now.ear?.learned();
+    if (!live?.greeted) {
+      now.ear?.learn();
+      await stock('greeting');
+      now.ear?.learned();
+    }
     if (live) await live.laid();
     paper.S.timer = 0;
     clock = paper.S.t;

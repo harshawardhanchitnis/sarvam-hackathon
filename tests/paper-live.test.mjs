@@ -7,7 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 const calls = [];
-let refuse = null; // set to a path to make it answer 429
+let refuse = null, // set to a path to make it answer 429
+  hang = null; // and this one never to answer
 const draft = {
   print: true,
   angle: 'a',
@@ -29,6 +30,7 @@ const sarvam = http.createServer(async (q, r) => {
   let body = '';
   for await (const b of q) body += b;
   calls.push(q.url);
+  if (hang && q.url.startsWith(hang)) return;
   if (refuse && q.url.startsWith(refuse)) return r.writeHead(429).end('{}');
   const json = o => r.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(o));
   if (q.url === '/speech-to-text') return json({ transcript: 'The kettle boiled and I forgot it', language_code: 'en-IN' });
@@ -149,6 +151,17 @@ test('a mishap we have jokes for: Sarvam writes the news, and the page is told w
 test('Sarvam says a story is fine, and our own guard is not sure: he asks first', async t => {
   await fresh(t);
   assert.ok((await tell('Our dog is lost since Monday')).some(o => o.verdict === 'ask'));
+});
+test('Prism does not answer: after three seconds our own list decides, and the paper goes on', async t => {
+  await fresh(t);
+  hang = '/v2/systemone';
+  const began = Date.now(),
+    said = tell('I put salt in the tea instead of sugar');
+  setTimeout(() => (hang = null), 3300);
+  const ruling = (await said).find(o => o.verdict);
+  assert.equal(ruling.verdict, 'print');
+  assert.equal(ruling.by, 'list');
+  assert.ok(Date.now() - began < 15000);
 });
 test('after the last story of the day nothing more is asked of Sarvam', async () => {
   assert.equal((await marks()).length, 3);
