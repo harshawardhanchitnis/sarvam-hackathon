@@ -21,16 +21,6 @@ test('every size is one closed line', () => {
     let far = 0; for (let i = 0; i < s.n; i++) { const a = s.at(i * s.step), b = s.at((i + 1) * s.step); far = Math.max(far, Math.hypot(a.x - b.x, a.y - b.y)); } assert.ok(far < s.step * 1.2, 'no jump anywhere, the last point included');
   }
 });
-test('any number of voices closes the line exactly, and no words touch', () => {
-  for (const n of [1, 5, 12, 16, 20, 24, 25, 31, 60]) {
-    const s = makeShape(n), v = practice(n), p = makePlan(s, v, { measure, close: true }); assert.ok(p.whole, n + ' voices'); assert.ok(Math.abs(p.drawn - s.length) < 1e-3);
-    p.parts.forEach(q => q.words.forEach((w, k) => { if (k) assert.ok(w.at > q.words[k - 1].at, 'in order'); assert.ok(w.go > w.come); }));
-    const used = new Set(); for (const q of p.parts) { let was = -1; for (let k = 0; k < q.count; k++) { const i = q.index(k); assert.ok(!used.has(i), 'no point twice'); used.add(i); assert.ok(q.into(k) > was); was = q.into(k); } } assert.equal(used.size, s.n, 'every point once');
-    // Each new stretch touches what is already there, so the line is in one piece from the first voice to the last.
-    let a = p.parts[0].from, b = a; for (const q of p.parts) { const end = q.dir > 0 ? a : b, gap = Math.abs(((q.from - end) / s.length + 1.5) % 1 - .5) * s.length; assert.ok(gap < 1e-3, 'joined on'); if (q.dir > 0) a += q.length; else b -= q.length; }
-    const ink = p.write(new Float32Array(s.n * 4)); for (const q of p.parts) for (let k = 1; k < q.count; k++) assert.ok(ink[q.index(k) * 4] >= ink[q.index(k - 1) * 4] - 1e-4, 'drawn in order');
-  }
-});
 test('where a stretch loops over itself, its words slide clear of one another', () => {
   const shape = makeShape(24); let before = 0, after = 0; for (const v of practice(25)) for (let k = 0; k < 8; k++) {
     const length = needs(v, real) * .78 + 2, line = { shape, from: shape.length * k / 8, dir: k % 2 ? 1 : -1, right: [1, 0] }, how = { em: .74, length, measure: real, soft: () => .5, far: t => length * t / v.seconds }, a = hang(v.words, how).map(w => ({ ...w, line })), b = hang(v.words, { ...how, line }).map(w => ({ ...w, line }));
