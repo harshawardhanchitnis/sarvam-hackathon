@@ -71,7 +71,7 @@ const texts = (names, special = {}) => ({
   required: names,
   properties: Object.fromEntries(names.map(n => [n, special[n] || { type: 'string' }])),
 });
-const HOUSE = `The thing did it all. Never mention the person who told it, or that anybody forgot, failed, lost or broke something. No people, bodies, illness, danger, religion, politics or brands.`,
+const HOUSE = `The thing did it all. Never mention the person who told it, or that anybody forgot, failed, lost or broke something. No people, bodies, illness, danger, religion, politics or brands. When a god, a temple, a mosque, a church, a prayer, a festival, a leader or a company is part of the story, do not name it. Write about the small thing: the slippers, never the temple.`,
   ENGLISH = `Plain English as it is spoken in homes in India, with easy words. Short sentences. No exclamation marks, questions, quotation marks or brackets. Numbers are words.`;
 
 // ---------- the front desk
@@ -194,6 +194,13 @@ export const lazy = line => LAZY.test(line.trim());
 const PEOPLE =
   /\b(?:he|she|him|his|her|hers|person|owner|passenger|buyer|customer|resident|cook|father|mother|son|daughter|husband|wife)\b/i;
 export const personal = text => PEOPLE.test(text);
+// or that nobody's god and nobody's leader is to be laughed at, even when the slippers were lost at the temple
+const HALLOWED =
+  /\b(?:gods?|goddess\w*|deit(?:y|ies)|idols?|temples?|mandir|mosques?|masjid|church(?:es)?|gurud?wara|dargah|shrines?|holy|sacred|worship\w*|pray(?:s|ed|er|ers|ing)?|puja|pooja|aa?rti|namaz|prasad(?:am)?|priests?|pandit|pujari|imam|monks?|devotees?|pilgrims?|ministers?|politicians?|parliament|government|elections?|leaders?|modi|gandhi)\b/i;
+export const hallowed = text => HALLOWED.test(text);
+const faults = text => (personal(text) ? 0.5 : 0) + (hallowed(text) ? 1 : 0);
+// "a off key note"
+export const an = text => text.replace(/\b(a) (?=(?!one\b|once\b|eu|uni(?!nt|m)|us[eu]|ut[eio]|uk)[aeiou]|hours?\b|honest)/gi, '$1n ');
 // And it likes the examples too much. alike() is 1 when two sentences use the same words, apart from the little ones: "It was a mime." and
 // "It was a holiday." have nothing in common
 export const bag = t =>
@@ -245,8 +252,8 @@ export async function frontPage(told) {
     .map(({ object, drawing, headline, lead }) => ({
       object,
       drawing,
-      headline: headline.replace(/[.,;:\s]+$/, ''),
-      lead,
+      headline: an(headline).replace(/[.,;:\s]+$/, ''),
+      lead: an(lead),
     }));
   if (!pages.length) throw all.error || new SarvamError('writing', 422);
   const given = await marks(
@@ -254,7 +261,7 @@ export async function frontPage(told) {
       pages.map(p => `${p.headline}. ${p.lead}`),
       PAGE,
     ),
-    worth = pages.map((p, i) => (given?.[i] || 0) - (copied(p.headline) > 0.7 || personal(p.headline + ' ' + p.lead) ? 0.5 : 0));
+    worth = pages.map((p, i) => (given?.[i] || 0) - (copied(p.headline) > 0.7 ? 0.5 : 0) - faults(`${p.object} ${p.headline} ${p.lead}`));
   return pages[worth.indexOf(Math.max(...worth))];
 }
 // The best joke of each kind with its mark: { statement: { said: [setup, punch], mark }, ... }. Nothing when Prism does not answer
@@ -263,7 +270,8 @@ export async function fourJokes(told, paper) {
     all = sets
       .flatMap(items)
       .map(([kind, ...said]) => ({ kind, said }))
-      .filter(({ kind, said }) => english(said) && said.every((s, i) => s.length <= MOST[JOKES[kind][i]] * 1.4)),
+      .filter(({ kind, said }) => english(said) && said.every((s, i) => s.length <= MOST[JOKES[kind][i]] * 1.4))
+      .map(({ kind, said }) => ({ kind, said: said.map(an) })),
     given =
       all.length &&
       (await marks(
@@ -278,7 +286,7 @@ export async function fourJokes(told, paper) {
     return {
       kind,
       said,
-      mark: given[i] - (lazy(end) || personal(said.join(' ')) ? 0.5 : 0) - (copied(end) >= 0.6 ? 0.7 : 0),
+      mark: given[i] - (lazy(end) ? 0.5 : 0) - faults(said.join(' ')) - (copied(end) >= 0.6 ? 0.7 : 0),
     };
   });
   // the best one first. An ending that is in the paper already is not used again

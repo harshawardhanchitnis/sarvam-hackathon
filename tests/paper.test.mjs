@@ -6,7 +6,7 @@ import { WORDS, LANGS, LINES, tongue } from '../public/paper/words.js';
 import { THINGS } from '../public/paper/things.js';
 process.env.SARVAM_MOCK = '1';
 const { POST: print, verdict, flat, pass, echoes, pairs } = await import('../api/paper-print.js'),
-  { EXAMPLES, MOST, alike, copied, lazy, personal } = await import('../api/_desk.js'),
+  { EXAMPLES, MOST, alike, an, copied, hallowed, lazy, personal } = await import('../api/_desk.js'),
   { POST: say, GET: stock, EDITORS } = await import('../api/paper-say.js');
 
 const SCRIPT = {
@@ -122,6 +122,15 @@ test('the two desks learn from our own jokes, and what they must not hand in is 
   for (const s of ['It is resting.', 'It was very polite.', 'They are asleep now.']) assert.ok(lazy(s), s);
   for (const s of ['It was a mime.', 'It is on the ceiling.', 'Round is boring.']) assert.ok(!lazy(s), s);
   assert.ok(personal('He smiled.') && !personal('The heater was here.'));
+  for (const s of ['Temple keeps footwear for extra security', 'The minister was asked.', 'It is praying.', 'A very good pandit.']) assert.ok(hallowed(s), s);
+  for (const s of ['Slippers change careers.', 'It was a sprayer.', 'The administration of tea.', 'Idle since noon.']) assert.ok(!hallowed(s), s);
+  assert.ok(!EXAMPLES.some(({ paper }) => hallowed(Object.values(paper).join(' '))));
+  for (const [s, right] of [
+    ['A off key note, and a empty cup.', 'An off key note, and an empty cup.'],
+    ['It took a hour.', 'It took an hour.'],
+    ['A useful one, a uniform and a one time offer to a user.', 'A useful one, a uniform and a one time offer to a user.'],
+  ])
+    assert.equal(an(s), right);
 });
 test('a front page that only says the story again is noticed', () => {
   const told = 'કાલે મેં પહેલી વાર રોટલી બનાવી. એ ગોળ નહીં પણ નકશા જેવી થઈ ગઈ.';
