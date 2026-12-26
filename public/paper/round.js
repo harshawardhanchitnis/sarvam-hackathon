@@ -370,7 +370,8 @@ async function club() {
     if (!count) return;
     newAct(); // finished early: the band comes in on the next beat
     const at = m.playing ? now.sound.band.finale() : null;
-    if (at) await rest(Math.max(0, at - now.sound.ctx.currentTime) * 1000);
+    if (at) await quietly(rest(Math.max(0, at - now.sound.ctx.currentTime) * 1000)); // tapped twice: then at once
+    if (now.scene !== 'club' || !count) return;
   }
   finish(m);
 }
