@@ -6,7 +6,7 @@
 //   { practice: true }                            there is no Sarvam key here, so what follows is not real
 //   { heard: { text, lang } }                     Saaras heard this
 //   { tongue: 'sat-IN' }                          a language Bulbul cannot read aloud, so the page offers Hindi or English
-//   { verdict: 'print' | 'ask' | 'gentle' | 'help' }    Prism: may we joke about it?
+//   { verdict: 'print' | 'ask' | 'gentle' | 'help', by: 'prism' }    may we joke about it? by: 'list' is our own short list of harmless mishaps, when Prism does not answer
 //   { line: ['headline', '...'], pass: '...' }    105B wrote this. The pass lets paper-say read this line, and nothing else
 //   { without: ['weather'] }                      jokes this paper does without
 //   { english: { headline: '...', ... } }         subtitles, for everyone at the table who does not know the language
@@ -27,7 +27,7 @@ import { NEWS } from '../public/paper/news.js';
 import { LINES, LANGS, WORDS, tongue } from '../public/paper/words.js';
 import { THINGS } from '../public/paper/things.js';
 import { odds, written } from '../public/paper/practice.js';
-import { shape, anything, sworn, serious, tender } from '../public/paper/shapes.js';
+import { shape, anything, sworn, serious, tender, ownVerdict } from '../public/paper/shapes.js';
 
 // ---------- how many stories. One costs up to 1.2 rupees with tax, most of it for his voice, so there is a number for a day and a
 // number in all: 250 can never cost more than 300 rupees. Change them on the server, without touching the code.
@@ -454,17 +454,17 @@ async function edit({ clip, typed }, send, gone) {
   const tone = decide(text, ASKS, { sample: odds(text) })
       .then(verdict)
       .then(v => ((toned = true), v === 'print' && !MOCK && (serious(text) || tender(text)) ? 'ask' : v)) // one question too many is better
-      .catch(() => 'ask'), // no answer about the tone: ask the person
+      .catch(() => ownVerdict(text)), // no answer about the tone: our own list, and then the person
     paper = draftAll(lang, text);
   paper.catch(() => {});
   const ruling = await tone;
-  send({ verdict: ruling });
+  send({ verdict: ruling, ...(!MOCK && (toned ? { by: 'prism' } : ruling === 'print' && { by: 'list' })) });
   if (ruling === 'gentle' || ruling === 'help') return;
   let ready = MOCK ? null : shape(text, lang);
   let whole = false;
   const { refused, best, shots } = await paper.catch(e => {
-    ready ||= toned && !MOCK ? sworn(text, lang) : null;
-    if (!ready || !(e instanceof SarvamError)) throw e;
+    ready ||= MOCK ? null : sworn(text, lang);
+    if (!toned || !ready || !(e instanceof SarvamError)) throw e;
     whole = true; // Sarvam could not write this one. We have one just like it, or one that quotes them
     return { best: { draft: { ...ready }, marks: {} } };
   });

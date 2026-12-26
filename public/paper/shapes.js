@@ -181,7 +181,7 @@ const PLACES = [
   ['in[^.]{0,14}(?:bathroom|toilet)|(?:बाथरूम|गुसलखाने) में|bathroom mein', 'in the bathroom', 'बाथरूम में'],
 ].map(([w, en, hi]) => ({ is: say(w), en: { is: en }, hi: { is: hi } }));
 const ON_ME = [
-  ["on (?:my|his|her|their|papa's|dad's) (?:own )?(?:head|forehead)|सिर पर|माथे पर|sir pa?r|sar pe", 'on the head', 'सिर पर'],
+  ["on (?:my|his|her|their|papa's|dad's) (?:own )?(?:head|forehead)|सिर पर|माथे पर|s[ia]r p(?:ar|e|r)~", 'on the head', 'सिर पर'],
   ['in (?:my|his|her|their) (?:own |other )?hands?~|हाथ में|haath? (?:mein|me)~', 'in the hand', 'हाथ में'],
   ['in (?:my|his|her|their) (?:own |back |shirt |trouser )*pockets?|जेब में|jeb (?:mein|me)~', 'in the pocket', 'जेब में'],
   ['on (?:my|his|her) (?:nose|face|wrist|feet|neck)|नाक पर|कलाई पर|गले में', 'already being worn', 'अपनी जगह पर ही'],
@@ -223,6 +223,9 @@ const TENDER = say(
 );
 // may this be about something that hurts? Then nothing here jokes about it before the person has been asked
 export const tender = text => TENDER.test(plain(String(text || '')));
+// What we can say about a story by ourselves, when Prism does not answer: a mishap we know is harmless, a serious one is not printed, and
+// about everything else he asks first. No list of sad words is ever complete
+export const ownVerdict = text => (serious(text) ? 'gentle' : !tender(text) && (shape(text, 'en') || shape(text, 'hi')) ? 'print' : 'ask');
 
 // ---------- finding things in a story
 const first = (list, t) => {
@@ -240,7 +243,7 @@ const UNSET =
     'forg[oe]t to (?:turn|switch|put)[\\w ]{0,12} on~|did ?n.?t (?:turn|switch)[\\w ]{0,12} on~|(?:ऑन|चालू) करना (?:ही )?भूल|(?:on|chalu) karna (?:hi )?bhu?oo?l',
   LOST =
     'look(?:ed|ing) (?:everywhere )?for|search|hunt|find~|found|lost|missing|turned the house|ढूंढ|खोज|तलाश|मिल[ाीे]~|मिल ग|गुम|खो ग|dho?oo?ndh?|dhund|mil[ai]~',
-  INSTEAD = 'instead of|rather than|in place of|(?:thought|thinking) it was|mistook|mixed up|की जगह|के बदले|समझकर|ki jagah|samajh ?kar',
+  INSTEAD = 'instead of|rather than|in place of|(?:thought|thinking) it was|mistook|mixed up|की जगह|के बदले|समझकर|समझ के|ki jagah|samajh ke|samajh ?kar',
   BURNT = 'burn|charred|जल ग|जला |जली|जले|जला~|jal ga|jal[ai]~|jala d',
   BOILED = 'boiled over|spill(?:ed|t) over the (?:gas|stove)|over the (?:gas|stove)|उबल|उफन|चूल्हे पर (?:फैल|गिर)|ubal|ufan',
   FELL = 'spill|knocked|dropp|tipped|गिर|छलक|फैल|chhoo?t ga|chhut g|gir ga|gira d|छूट ग',
@@ -858,6 +861,7 @@ const KINDS = [
     id: 'mop',
     drawing: 'clothes',
     fit: t =>
+      !has(t, 'threw|thrown|फेंक|fek|phek|phenk') &&
       has(t, 't-?shirt|shirt|saree|sari|dupatta|kurta|jeans|towel|टी-?शर्ट|शर्ट|कमीज|कुर्त|दुपट्ट|तौलिय|kurta|tshirt') &&
       has(t, 'mop|dust(?:er|ing) ?cloth|duster|wiping|cleaning cloth|rag~|पोंछ|पोछ|डस्टर|pochh?a|jhadan|झाड़न') &&
       {},
@@ -1400,7 +1404,10 @@ const KINDS = [
     drawing: 'phone',
     fit: t =>
       has(t, 'sent|send|texted|forwarded|messaged|भेज|फॉरवर्ड|bhej') &&
-      has(t, 'message|text|photo|picture|selfie|voice note|email|e-mail|whatsapp|group|मैसेज|संदेश|फोटो|ग्रुप|msg') &&
+      has(
+        t,
+        'message|text|photo|picture|selfie|voice note|good (?:night|morning)|love you|baby~|darling|email|e-mail|whatsapp|group|मैसेज|संदेश|फोटो|ग्रुप|msg',
+      ) &&
       has(t, 'wrong|by mistake|accident|landlord|boss~|teacher|office group|instead of|गलत|गलती|बॉस|की जगह|galat|galti') &&
       !first(PETS, t) &&
       {},
@@ -2136,7 +2143,7 @@ const SWORN = {
   },
   hi: {
     headline: ['एक घर से बयान मिला, भरोसा किया गया', 'घर ने चुप्पी तोड़ी, अख़बार ने छापी', 'घर का मामला अब सरकारी तौर पर दर्ज'],
-    lead: q => `“${q}।” यह बयान कल अख़बार को मिला। इस पर मुहर लग चुकी है।`,
+    lead: q => `“${q}${/[a-z]$/i.test(q) ? '.' : '।'}” यह बयान कल अख़बार को मिला। इस पर मुहर लग चुकी है।`,
     statement: [
       ['यह बयान सोफ़े को पढ़कर सुनाया गया।', 'उसने पुष्टि कर दी।'],
       ['दीवार घड़ी से बयान की पुष्टि माँगी गई।', 'वह मौक़े पर मौजूद थी।'],

@@ -20,14 +20,14 @@ import {
   leave,
   room,
   lineUrl,
-  recorded,
   voice,
 } from './stage.js';
 import { round } from './round.js';
 import { WORDS, LINES, tongue } from './words.js';
 import { odds, written } from './practice.js';
 import { LOUD } from './sound.js';
-import { nearest } from './news.js';
+import { shape, sworn, ownVerdict } from './shapes.js';
+import { credits } from './credit.js';
 
 const PRESS = 5000,
   LATE = 11500, // the press always runs five seconds; after LATE a ready-made paper is read instead
@@ -145,10 +145,13 @@ export function hear(dt) {
 }
 
 // ---------- the press
-let practising = false;
+let who = null; // the credits of the paper in the press
 function desk(name) {
   const li = document.querySelector(`[data-desk=${name}]`);
   if ((now.scene !== 'press' && now.scene !== 'ask') || li.classList.contains('done')) return;
+  const label = who?.stamp(name);
+  if (!label) return; // nobody did this
+  li.querySelector('b').textContent = label;
   li.classList.add('done');
   now.sound.hum('stamp', { gain: LOUD.desk, rate: 1.25 });
 }
@@ -185,6 +188,7 @@ function paperInProgress(story) {
   const job = {
     news,
     box,
+    by: credits({ typed: !!story.text }),
     why: '', // why there will be no paper, when there will be none
     voice: voice(
       part => job.get(part).then(() => spoken[part]?.()),
@@ -192,9 +196,7 @@ function paperInProgress(story) {
       part => news[part] === null,
     ),
     get credit() {
-      return practising
-        ? ''
-        : `${story.text ? '' : 'Heard by Saaras. '}Cleared by Prism, ${job.ours === 'all' ? 'from our own drawer' : 'written by Sarvam 105B'}, read by Bulbul.${job.ours > 0 ? ` ${['', 'One', 'Two', 'Three', 'All four'][job.ours]} of the jokes came from our own drawer.` : ''}`;
+      return job.by.line();
     },
     get: k => (box.has(k) || over ? Promise.resolve(box.get(k)) : new Promise(r => waiting.set(k, [...(waiting.get(k) || []), r]))),
     stop() {
@@ -212,10 +214,9 @@ function paperInProgress(story) {
   (async () => {
     try {
       for await (const e of window.PREVIEW ? rehearse(story, stop.signal) : ask(story, stop.signal)) {
+        job.by.take(e);
         if (e.practice) {
-          practising = true;
           document.body.classList.add('practice');
-          for (const b of document.querySelectorAll('.desks b')) b.textContent = 'practice';
         }
         if (e.heard) {
           news.lang = WORDS[e.heard.lang] ? e.heard.lang : news.lang;
@@ -241,7 +242,7 @@ function paperInProgress(story) {
               );
           else if (e.file) spoken[part] = () => now.sound.fetch(e.file);
           put(part, text);
-          if (part === 'headline') job.voice.want(part).then(v => v && desk('voiced'));
+          if (part === 'headline') job.voice.want(part).then(v => v && (job.by.voice(), desk('voiced')));
           if (part === 'lead') job.voice.want(part);
         }
         for (const joke of e.without || [])
@@ -250,7 +251,6 @@ function paperInProgress(story) {
             news[part] = null;
             put(part, null);
           }
-        if (e.ours) job.ours = e.ours;
         if (e.english) news.english = e.english;
         if (e.done) {
           desk('written');
@@ -318,10 +318,10 @@ export async function print(story) {
   unlock();
   const began = performance.now();
   let asked = 0;
-  practising = false;
   clearDesks(!!story.text);
   const left = ms => ms - (performance.now() - began - asked),
     job = (now.live = paperInProgress(story)),
+    by = (who = job.by),
     told = () => job.box.get('heard') || { text: story.text || '', lang: story.into || tongue(story.text || '', hint) };
   $('pressBig').textContent = 'Stop press.';
   $('pressSay').textContent = story.text ? '' : 'He is writing it down.';
@@ -333,7 +333,7 @@ export async function print(story) {
   paper.look(0.3, 0.8);
   try {
     const heard = await within(job.get('heard'), left(LATE));
-    if (!heard) return late(told(), job.why);
+    if (!heard) return late(told(), job);
     if (heard.text) {
       $('quote').textContent = `“${heard.text}”`;
       $('quote').lang = heard.lang;
@@ -350,11 +350,12 @@ export async function print(story) {
       show('press');
       now.sound.press(1);
       $('pressSay').textContent = 'Printed with your permission.';
+      by.permit();
       desk('cleared');
     }
     if (!(await within(job.get('headline'), left(LATE)))) {
       ruling = job.box.get('verdict');
-      return ruling === 'gentle' || ruling === 'help' ? sorry(ruling) : late(told(), job.why);
+      return ruling === 'gentle' || ruling === 'help' ? sorry(ruling) : late(told(), job);
     }
     await rest(Math.max(0, left(2600)));
     await paper.set({ ...job.news, lead: '' }, job.news.lang, { keep: true });
@@ -364,7 +365,7 @@ export async function print(story) {
     for (let i = 0; i < secs / 0.075; i++) now.sound.hum('stamp', { gain: LOUD.letter, late: i * 0.075 });
     paper.slip();
     $('pressSay').textContent = 'Front page.';
-    if (!(await within(job.get('lead'), left(LATE)))) return late(told(), job.why);
+    if (!(await within(job.get('lead'), left(LATE)))) return late(told(), job);
     await rest(Math.max(0, left(PRESS) - LAST));
     paper.roll(1, 0.46, 2);
     await rest(LAST * 0.58);
@@ -378,20 +379,67 @@ export async function print(story) {
     if (!(e instanceof Over)) oops(e);
   }
 }
-async function late({ text, lang }, why) {
-  // Nobody sees an error: he reads something finished, about the same kind of thing when he can. It is one he has recorded,
-  // because whatever stopped the writing would stop his voice too.
+async function late({ text, lang }, { why, by }) {
+  // Nobody sees an error, and nobody is told a story that is not true: Sarvam did not write this one, so it says who did. First a
+  // hand-written paper about the same kind of thing, then one that quotes them, and a ready-made one only when they choose it.
   now.live?.stop();
   now.live = null;
-  const filed = [lang, hint, 'en'].map(l => nearest(text, l)).find(n => n && recorded(n)),
-    news = filed || spare();
-  document.querySelector('.desks').hidden = true; // nobody there did any work on this one
-  $('quote').textContent = '';
-  $('pressBig').textContent = why === 'full' ? 'Sold out for today.' : 'Your story missed the deadline.';
+  const out = why === 'full' ? 'his new stories from it are used up for today' : 'it is not answering';
+  if (!text) {
+    const type = await choice(
+      'He can’t hear you today.',
+      `Sarvam listens for him, and ${out}. Type your story, and he will print it by hand.`,
+      'Type it',
+      'Read today’s paper',
+    );
+    return type ? tell() : ready(spare());
+  }
+  const own = shape(text, lang) || sworn(text, lang);
+  if (!own) {
+    const other = await choice(
+      `He can’t write in ${WORDS[lang]?.english || 'that language'} today.`,
+      `Sarvam does that for him, and ${out}. By hand he writes only Hindi and English.`,
+      'Read today’s paper',
+      'Go back',
+    );
+    return other ? ready(spare()) : tell();
+  }
+  const ours = ownVerdict(text);
+  if (ours === 'gentle') return sorry('gentle');
+  if (!by.did.cleared && ours === 'print') by.take({ verdict: 'print', by: 'list' });
+  if (!by.did.cleared) {
+    if (!(await permission())) return tell();
+    by.permit();
+  }
+  by.hand();
+  who = by;
+  show('press');
   $('pressSay').textContent =
-    (why === 'full' ? 'He prints only so many new stories a day. ' : '') +
-    (filed ? 'He has one like it on file.' : 'He is reading today’s paper instead.');
+    why === 'full'
+      ? 'Sarvam’s new stories are used up for today, so this one is written by hand.'
+      : 'Sarvam is not answering, so this one is written by hand.';
+  desk('cleared');
+  desk('written');
+  document.querySelector('[data-desk=voiced]').hidden = true;
+  const news = { ...own, live: true };
+  ready(news, {
+    by,
+    voice: voice(() => null, false),
+    laid: async () => {},
+    get: async part => news[part],
+    stop() {},
+    get credit() {
+      return by.line();
+    },
+  });
+}
+async function ready(news, live = null) {
+  // a finished paper goes through the press
+  if (!live) document.querySelector('.desks').hidden = true; // nobody there did any work on this one
+  if (!live) $('quote').textContent = $('pressSay').textContent = '';
+  show('press');
   room(0.4);
+  now.sound.press(1);
   await paper.set(news, news.lang, { keep: true });
   paper.S.seen = 0;
   paper.glide('seen', 1, 0.7);
@@ -403,8 +451,8 @@ async function late({ text, lang }, why) {
     now.sound.hum('cut');
     paper.cut();
   }
-  await quiet(rest(why === 'full' ? 2100 : 600)); // long enough to read why
-  if (now.scene === 'press') round(news).then(ended).catch(oops);
+  await quiet(rest(live ? 2100 : 600)); // long enough to read why
+  if (now.scene === 'press') round(news, live).then(ended).catch(oops);
 }
 
 // ---------- the questions, and the two times nothing is printed

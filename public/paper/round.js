@@ -53,7 +53,8 @@ export async function round(news, live = null) {
   newAct();
   now.news = news;
   now.live = live;
-  now.muted = false;
+  now.read = false; // whether his voice has read a line of this paper
+  $('away').hidden = true;
   by = '';
   unlock();
   awake(true);
@@ -433,7 +434,7 @@ function finish(m) {
           : theirs > 0
             ? `Then the club laughed for ${secondsOf(theirs)}. Allow the microphone next time, and the seconds will be yours.`
             : 'The minute of laughing was skipped. The paper has noticed.';
-  $('imprint').textContent = now.live?.credit || (recorded(now.news) ? 'Read by Bulbul, a voice from Sarvam.' : '');
+  $('imprint').textContent = now.live?.credit || (now.read && !now.live ? 'Read by Bulbul, a voice from Sarvam.' : '');
   const next = now.tomorrow?.();
   $('tomorrow').textContent = next ? 'Tomorrow’s paper: ' : '';
   if (next) $('tomorrow').append(Object.assign(document.createElement('span'), { lang: next.lang, textContent: next.headline }));

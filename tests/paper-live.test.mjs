@@ -120,7 +120,7 @@ test('a pass runs out, and cannot be made longer', () => {
 });
 test('a sad story is not printed', async () => {
   const said = await tell('We were late for a funeral');
-  assert.deepEqual(said.at(-1), { verdict: 'gentle' });
+  assert.deepEqual(said.at(-1), { verdict: 'gentle', by: 'prism' });
   assert.ok(!said.some(o => o.line));
 });
 test('when Sarvam has too much to do, the page is told so', async () => {

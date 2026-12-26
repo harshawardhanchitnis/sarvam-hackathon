@@ -538,34 +538,3 @@ export function openSound({ off = false } = {}) {
   }
   return sound;
 }
-
-// The device's own voice, used only while there is no recording: gives { seconds, done } or null.
-export function deviceVoice(text, lang, { rate = 0.9, pitch = 0.75 } = {}) {
-  const v = window.speechSynthesis,
-    all = v?.getVoices().filter(q => q.lang.toLowerCase().startsWith(lang)) || [];
-  if (!all.length) return null;
-  const u = new SpeechSynthesisUtterance(text);
-  u.voice =
-    all.find(
-      q =>
-        /IN/.test(q.lang) &&
-        /male|rishi|prabhat|madhur|hemant|kumar|pradeep|mohan|manohar|valluvar|midhun|niranjan|bashkar/i.test(q.name) &&
-        !/female/i.test(q.name),
-    ) ||
-    all.find(q => /IN/.test(q.lang)) ||
-    all[0];
-  u.lang = u.voice.lang;
-  u.rate = rate;
-  u.pitch = pitch;
-  const seconds = text.length / 12.5 / rate + 0.35;
-  const done = new Promise(r => {
-    const t = setTimeout(r, seconds * 2300 + 2500);
-    u.onend = u.onerror = () => {
-      clearTimeout(t);
-      r();
-    };
-  });
-  v.cancel();
-  v.speak(u);
-  return { seconds, done };
-}

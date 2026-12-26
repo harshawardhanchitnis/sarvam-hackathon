@@ -119,7 +119,6 @@ const silence = off => {
   $('hush').classList.toggle('silent', off);
   $('hush').ariaLabel = off ? 'Turn the sound on' : 'Turn the sound off';
   if (now.sound) now.sound.off = off;
-  if (off) window.speechSynthesis?.cancel();
 };
 silence(!!kept.read().off);
 $('hush').onclick = () => {

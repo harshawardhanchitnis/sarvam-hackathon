@@ -1,7 +1,7 @@
 // What every part of the round shares: the paper, the scenes, his voice, the microphone, and what this device remembers.
 import { Paper } from './paper.js';
 import { WORDS, LINES } from './words.js';
-import { openSound, deviceVoice } from './sound.js';
+import { openSound } from './sound.js';
 import { openEar } from './ear.js';
 import { flapBoard } from './board.js';
 import { kept } from './kept.js';
@@ -13,19 +13,7 @@ export const ASK = new URLSearchParams(location.search),
   PACE = +ASK.get('pace') || 1; // ?pace=4 runs a silent round four times as fast, for tests
 export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const paper = Paper($('paper'), { calm });
-export const now = {
-  frames: {},
-  quality: 1,
-  scene: 'cover',
-  news: null,
-  voice: null,
-  live: null,
-  speaking: '',
-  sound: null,
-  mic: null,
-  ear: null,
-  muted: false,
-};
+export const now = { frames: {}, quality: 1, scene: 'cover', news: null, voice: null, live: null, speaking: '', sound: null, mic: null, ear: null };
 
 export { kept };
 const days = flapBoard($('days'), 5, { calm }),
@@ -110,7 +98,6 @@ export const quietly = p =>
 export function unlock() {
   now.sound ||= openSound({ off: !!kept.read().off });
   now.sound.ctx.resume?.();
-  window.speechSynthesis?.getVoices();
   return now.sound;
 } // inside a tap
 const SERVER = !window.PREVIEW,
@@ -153,7 +140,7 @@ export function voice(ask, all, none = () => false) {
   };
 }
 
-const SPEED = { hi: 12.5, en: 14.5 }; // characters a second, when nothing can be heard
+const SPEED = { hi: 11, en: 13 }; // characters a second, when there is no voice and everybody reads for themselves
 export async function utter(text, english, { sound: promised, part, fast } = {}) {
   const lang = now.news.lang,
     ready = promised && (await within(promised, 3500));
@@ -163,16 +150,16 @@ export async function utter(text, english, { sound: promised, part, fast } = {})
     seconds = ready.duration;
     done = now.sound.play(ready);
     now.speaking = 'heard';
-  } else {
-    const d = !now.muted && !now.sound.off && deviceVoice(text, lang, { rate: fast ? 1.05 : 0.88 });
-    now.speaking = 'made up';
-    if (d) {
-      seconds = d.seconds;
-      done = d.done;
-    } else {
-      seconds = Math.max(1.3, text.length / (SPEED[lang] || 11.5) / (fast ? 1.2 : 1) + 0.25);
-      done = rest(seconds * 1000);
+    if (part) {
+      now.live?.by.voice();
+      now.read = true;
     }
+  } else {
+    // no borrowed voice: his mouth goes on, the words stay long enough to read, and one line says why
+    now.speaking = 'made up';
+    if (part && now.scene === 'read') $('away').hidden = false;
+    seconds = Math.max(1.5, text.length / (SPEED[lang] || 10.5) / (fast ? 1.2 : 1) + 0.35);
+    done = rest(seconds * 1000);
   }
   if (part) paper.say(part, seconds * 0.93);
   try {
@@ -185,7 +172,6 @@ export const stock = name => utter(WORDS[now.news.lang][name], now.news.lang ===
 export function hush() {
   now.sound?.hush();
   now.sound?.press(0);
-  window.speechSynthesis?.cancel();
   now.speaking = '';
 }
 

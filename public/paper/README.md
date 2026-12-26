@@ -19,7 +19,7 @@ Not every joke about your own story is Sarvam's. 105B always writes the headline
 
 On 85 small stories written by somebody who had not seen the drawer, 35 found their own kind of mishap and one of those 35 got a fact wrong, which is now fixed. None of the 25 serious stories and opinions was joked about.
 
-When Sarvam cannot write and the drawer knows nothing like it, the paper prints your own sentence as a sworn statement. Prism decides whether a story may be joked about. A second guard of our own makes him ask first when a story may be about a lost pet, a fall, a quarrel or somebody ill, and when Prism cannot be reached he prints nothing without asking.
+When Sarvam cannot write and the drawer knows nothing like it, the paper prints your own sentence as a sworn statement. A stamp in the press or a name on the last screen appears only when that model really worked on that paper (`credit.js`); otherwise it says “by hand” or “our list”. Without his voice, the page is read in silence and says so. Prism decides whether a story may be joked about. A second guard of our own makes him ask first when a story may be about a lost pet, a fall, a quarrel or somebody ill, and when Prism cannot be reached he prints only harmless mishaps he knows without asking.
 
 Hearing the laugh is not Sarvam's. It is YAMNet, an open sound model by Google, and it runs inside the visitor's browser. The sound of the room never leaves the device. Only the story you choose to tell is sent.
 
