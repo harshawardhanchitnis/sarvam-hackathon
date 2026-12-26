@@ -27,7 +27,7 @@ Tell it something small that happened at home. A very serious editor reads it to
 | Model | Its job | In [`api/_sarvam.js`](api/_sarvam.js) |
 |---|---|---|
 | Saaras v4 | Writes down what people say, in the language they said it, and times every word | `hear` |
-| Sarvam 105B | Judges guesses, and writes the replies and the news, with many tries at every joke | `write`, `writeStream` |
+| Sarvam 105B | Judges guesses, and writes the replies and the news, with many tries at every joke. For the likeliest guesses, [one of our own](api/_likely.js) goes in among them | `write`, `writeStream` |
 | Sarvam Prism | Decides whether something is fit to joke about, and picks the joke that's told or printed | `decide` |
 | Bulbul v4 Flash | Speaks the replies and reads the paper aloud | `say`, `sayStream` |
 | Sarvam's latest TTS model | Performed the Editor's cough, the moment his voice cracks, and his laugh. We recorded them once, so the page never calls it | [`public/paper/clips`](public/paper/clips) |

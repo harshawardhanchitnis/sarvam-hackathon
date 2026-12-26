@@ -72,7 +72,7 @@ const chat = ({ system, shots = [], user, schema, name = 'answer', model = 'sarv
 
 export async function write(ask) {
   if (MOCK) return fakeWrite(ask);
-  const j = await (await call('/v2/chat/completions', chat(ask, false), { what: 'writing', wait: 30000 })).json();
+  const j = await (await call('/v2/chat/completions', chat(ask, false), { what: 'writing', wait: 30000, tries: ask.tries })).json();
   const text = j.choices?.[0]?.message?.content || '';
   if (!ask.schema) return text.trim();
   try { return JSON.parse(text.replace(/^\s*```(?:json)?|```\s*$/g, '')); } catch { throw new SarvamError('writing', 422); }
