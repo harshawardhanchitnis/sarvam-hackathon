@@ -58,7 +58,7 @@ export function openEar(stream, { onLaugh } = {}) {
     seconds: 0,
     level: 0,
     score: 0,
-    bar: 0.005,
+    bar: 0.01,
     laughs: 0,
     closed: false,
     learn() {

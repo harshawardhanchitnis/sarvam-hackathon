@@ -16,13 +16,16 @@ export const MIC = { echoCancellation: true, noiseSuppression: false, autoGainCo
 export const RULE = {
   win: 0.975,
   hop: 0.125, // seconds. The model hears 0.975 s at a time; we ask eight times a second
-  // Chosen on real laughs mixed into rooms full of talk, against coughs, sneezes and crying babies
-  laugh: 0.005, // laugh score needed,
-  cry: 2, // and it must be this many times the score for crying,
-  cough: 4, // and for coughing
-  need: 5, // so many of the last
-  of: 6, // overlapping windows must agree
+  // Chosen on real laughs mixed into rooms full of talk, against coughs, sneezes and crying babies: half the recordings to choose, half to count
+  laugh: 0.01, // laugh score needed,
+  need: 3, // in so many overlapping windows in a row
+  cry: 1.5, // and it must be this many times the score for crying,
+  cough: 1, // and above coughing
   hush: 0.5, // seconds after a clear cough in which nothing counts: a fit of coughing sounds like laughing between the coughs
+  // Talk hides a laugh and lowers its score. So half the score is enough when it stands this far above what the same room scored before
+  above: 4, // times,
+  votes: 3, // in so many of the last six windows
+  before: 48, // windows the room is judged by: six seconds
   quiet: 0.0015, // below this loudness (about -56 dB) the window is not scored
   hold: 0.75, // seconds without laughter before a laugh counts as over
   lead: 0.25, // seconds added to each laugh for its start, which the model hears late
@@ -87,7 +90,7 @@ function workerModel(base) {
   });
 }
 
-if (typeof document === 'undefined' && self.location?.hash === '#laugh-worker') {
+if (typeof document === 'undefined' && globalThis.location?.hash === '#laugh-worker') {
   // the model's own chatter ("INFO: Created TensorFlow Lite XNNPACK delegate") is not an error
   for (const kind of ['error', 'warn', 'log', 'info']) {
     const say = console[kind];
@@ -179,7 +182,9 @@ export class Ear {
     this.acc = 0;
     this.cnt = 0; // loudness every 10 ms, for the backup
     this.spans = [];
-    this.votes = []; // whether each of the last windows was a laugh
+    this.run = 0; // clear windows in a row
+    this.votes = []; // which of the last windows stood out from the room
+    this.past = []; // and what the room scored
     this.coughed = -Infinity;
     this.laughing = false;
     this.seconds = 0;
@@ -219,7 +224,7 @@ export class Ear {
       this.acc = this.cnt = 0;
       if (this.db.length > 150) this.db.shift();
       if (this.db.length === 150 && (this.beats = (this.beats || 0) + 1) % 12 === 0)
-        this.decide({ laugh: rhythm(this.db) ? 1 : 0, cry: 0, cough: 0, speech: 0, t: at, rms: this.level }, 0.12, 2, 2);
+        this.decide({ laugh: rhythm(this.db) ? 1 : 0, cry: 0, cough: 0, speech: 0, t: at, rms: this.level }, 0.12, 2);
     }
   }
   async ask(t) {
@@ -251,15 +256,22 @@ export class Ear {
     }
     this.decide({ ...s, t, rms, hidden });
   }
-  decide(w, hop = this.R.hop, need = this.R.need, of = this.R.of) {
+  decide(w, hop = this.R.hop, need = this.R.need) {
     const R = this.R;
     this.last = w;
     if (w.cough >= 0.02 && w.cough > w.laugh) this.coughed = w.t;
-    const yes = w.laugh >= R.laugh && w.laugh > w.cry * R.cry && w.laugh > w.cough * R.cough && w.t - this.coughed >= R.hush * 1000;
-    this.votes = [...this.votes, yes].slice(-of);
+    const only = w.laugh > w.cry * R.cry && w.laugh > w.cough * R.cough && w.t - this.coughed >= R.hush * 1000,
+      sure = only && w.laugh >= R.laugh,
+      room = this.past.slice(0, -8), // not the last second, which may be the laugh itself
+      usual = room.length >= 24 ? room.sort((a, b) => a - b)[Math.floor(room.length * 0.9)] : Infinity,
+      likely = only && w.laugh >= R.laugh / 2 && w.laugh >= usual * R.above,
+      yes = sure || likely;
+    this.past = [...this.past, w.laugh].slice(-R.before - 8);
+    this.votes = [...this.votes, likely].slice(-6);
+    this.run = sure ? this.run + 1 : 0;
     if (yes && this.laughing) this.seconds += (w.t - this.lastYes) / 1000;
     if (yes) this.lastYes = w.t;
-    if (!this.laughing && yes && this.votes.filter(Boolean).length >= need) {
+    if (!this.laughing && (this.run >= need || this.votes.filter(Boolean).length >= R.votes)) {
       this.laughing = true;
       this.seconds += (need - 1) * hop + R.lead;
       this.onLaugh?.({ at: w.t, score: w.laugh, seconds: this.seconds });
