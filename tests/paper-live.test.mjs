@@ -114,6 +114,30 @@ test('when Sarvam has too much to do, the page is told so', async () => {
   assert.deepEqual((await tell('The kettle boiled again today')).at(-1), { sorry: 'busy' });
   refuse = null;
 });
+test('a mishap we have jokes for: Sarvam writes the news, and the page is told which jokes are ours', async t => {
+  const kept = await marks(),
+    clear = async () => {
+      for (const f of await marks()) await rm(path.join(data, 'paper-live', f));
+    };
+  await clear();
+  t.after(async () => {
+    refuse = null;
+    await clear();
+    for (const f of kept) await writeFile(path.join(data, 'paper-live', f), '1');
+  });
+  const before = calls.length,
+    said = await tell('I put salt in the tea instead of sugar'),
+    line = l => said.find(o => o.line?.[0] === l).line[1];
+  assert.equal(line('headline'), draft.headline); // Prism marks everything 0.8 here, so all of it stays Sarvam's
+  assert.ok(!said.some(o => o.ours));
+  assert.equal(calls.slice(before).filter(u => u.includes('chat')).length, 3);
+  refuse = '/v2/chat';
+  const alone = await tell('I put salt in the tea instead of sugar');
+  refuse = null;
+  assert.equal(alone.find(o => o.ours).ours, 'all');
+  assert.match(alone.find(o => o.line?.[0] === 'expert_punch').line[1], /Both are white/);
+  assert.ok(alone.at(-1).done);
+});
 test('after the last story of the day nothing more is asked of Sarvam', async () => {
   assert.equal((await marks()).length, 3);
   const before = calls.length;

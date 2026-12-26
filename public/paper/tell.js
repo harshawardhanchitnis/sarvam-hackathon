@@ -192,7 +192,9 @@ function paperInProgress(story) {
       part => news[part] === null,
     ),
     get credit() {
-      return practising ? '' : `${story.text ? '' : 'Heard by Saaras. '}Cleared by Prism, written by Sarvam 105B, read by Bulbul.`;
+      return practising
+        ? ''
+        : `${story.text ? '' : 'Heard by Saaras. '}Cleared by Prism, ${job.ours === 'all' ? 'from our own drawer' : 'written by Sarvam 105B'}, read by Bulbul.${job.ours > 0 ? ` ${['', 'One', 'Two', 'Three', 'All four'][job.ours]} of the jokes came from our own drawer.` : ''}`;
     },
     get: k => (box.has(k) || over ? Promise.resolve(box.get(k)) : new Promise(r => waiting.set(k, [...(waiting.get(k) || []), r]))),
     stop() {
@@ -248,6 +250,7 @@ function paperInProgress(story) {
             news[part] = null;
             put(part, null);
           }
+        if (e.ours) job.ours = e.ours;
         if (e.english) news.english = e.english;
         if (e.done) {
           desk('written');
@@ -304,7 +307,7 @@ async function* rehearse(story, signal) {
   yield { heard: { text, lang: w.language } };
   for (const f of ['drawing', 'object', ...LINES]) {
     await wait(260);
-    yield { line: [f, w[f]], file: LINES.includes(f) && lineUrl({ id: w.id, lang: w.language }, f) };
+    yield { line: [f, w[f]], file: w.id && LINES.includes(f) && lineUrl({ id: w.id, lang: w.language }, f) };
   }
   if (w.english) yield { english: w.english };
   yield { done: true };

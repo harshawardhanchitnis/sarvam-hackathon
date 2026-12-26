@@ -1,0 +1,63 @@
+// The hand-written papers for people's own stories: they fit the stories they should, and nothing else.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { WORK, UNSEEN } from './paper-told.mjs';
+const { shape, anything, KIND_IDS } = await import('../public/paper/shapes.js'),
+  { LINES } = await import('../public/paper/words.js'),
+  { THINGS } = await import('../public/paper/things.js'),
+  { MOST, fromDrawer } = await import('../api/paper-print.js'),
+  { written } = await import('../public/paper/practice.js');
+
+const LIKE = { alarm: ['alarm', 'evening'], wash: ['wash', 'tissue'] };
+const whole = (p, lang, name) => {
+  assert.ok(THINGS.includes(p.drawing), `${name}: no picture called ${p.drawing}`);
+  assert.ok(p.object, `${name}: nothing to write under the picture`);
+  for (const l of LINES) {
+    assert.ok(p[l] && !/[{}|]|undefined/.test(p[l]), `${name} ${l}: ${p[l]}`);
+    assert.ok(p[l].length <= MOST[l] * 1.32, `${name} ${l} has ${p[l].length} characters`);
+    assert.ok(!/[!?"…]/.test(p[l]), `${name} ${l} is not flat`);
+    assert.equal(/\p{Script=Devanagari}/u.test(p[l]), lang === 'hi', `${name} ${l} is in the wrong letters`);
+  }
+};
+test('every story gets the paper about its own kind of mishap', () => {
+  for (const [lang, told, want] of [...WORK, ...UNSEEN]) {
+    const p = shape(told, lang);
+    assert.ok((LIKE[want] || [want]).includes(p?.id || ''), `${told}: ${p?.id}`);
+    if (p) whole(p, lang, p.id);
+    if (p?.english) whole(p.english && { ...p, ...p.english }, 'en', p.id + ' in English');
+  }
+  assert.ok(KIND_IDS.length > 40);
+});
+test('nothing sad, dangerous or merely annoying is taken for a small mishap', () => {
+  for (const [lang, told] of [
+    ['en', 'My father slipped on the wet floor and broke his hip.'],
+    ['en', 'Our dog died this morning, his bowl is still near the fridge.'],
+    ['en', 'I burnt my hand on the milk pan.'],
+    ['hi', 'तवा पकड़ते हुए मेरा पूरा हाथ जल गया।'],
+    ['hi', 'गैस की बदबू आ रही है और सिलेंडर से आवाज़ भी आ रही है।'],
+    ['hi', 'meri maa ko kal raat se tez bukhar hai'],
+    ['en', 'The water supply in our area is pathetic.'],
+    ['hi', 'टमाटर खरीदना भी मुश्किल है, दाम बहुत बढ़ गए हैं।'],
+    ['hi', 'गीज़र ऑन करना भूल गया और ठंडे पानी से नहाना पड़ा।'], // small, but the geyser was never on
+  ])
+    assert.equal(shape(told, lang), null, told);
+});
+test('there is always something for a small story in English or Hindi, and the same story gets the same', () => {
+  for (let i = 0; i < 300; i++)
+    for (const lang of ['en', 'hi']) {
+      const p = anything('story ' + i, lang);
+      whole(p, lang, 'anything');
+      assert.deepEqual(p, anything('story ' + i, lang));
+    }
+  assert.equal(anything('கதை', 'ta'), null);
+  assert.equal(written('Salt went into the tea', 'en').object, 'tea');
+});
+test('our jokes go only where Sarvam’s are marked under the bar', () => {
+  const best = { draft: Object.fromEntries(LINES.map(l => [l, 'theirs'])), marks: { statement: 0.9, expert: 0.2, weather: 0.7, correction: 0.1 } },
+    { used, english } = fromDrawer(best, shape('चाय में चीनी की जगह नमक डाल दिया', 'hi'), 0.55);
+  assert.deepEqual(used, ['expert', 'correction']);
+  assert.equal(best.draft.headline, 'theirs');
+  assert.equal(best.draft.statement_punch, 'theirs');
+  assert.equal(best.draft.expert_punch, 'दोनों सफ़ेद हैं।');
+  assert.equal(english.expert_punch, 'Both are white.');
+});

@@ -10,11 +10,15 @@
 //   { line: ['headline', '...'], pass: '...' }    105B wrote this. The pass lets paper-say read this line, and nothing else
 //   { without: ['weather'] }                      jokes this paper does without
 //   { english: { headline: '...', ... } }         subtitles, for everyone at the table who does not know the language
+//   { ours: 3 }                                   how many of the four jokes are hand-written ones of ours. 'all': the whole paper is
 //   { done: true }   or   { sorry: 'why' }        sorry: the page reads a ready-made paper instead, and nobody sees an error
 //                                                 ('full' when today's stories are used up, 'busy' when Sarvam has too much to do)
 //
 // The newsroom: 105B writes three drafts at once, Prism marks every joke in them, and the best draft is printed with the best
 // lines of the others. Whatever is still flat gets five new versions, while the page is already in the press.
+// For stories in English and Hindi there is also a drawer of hand-written jokes (public/paper/shapes.js). Of 9 jokes Prism had marked
+// above the bar, 4 were plain or lost when we read them. So where the drawer knows this kind of mishap its jokes are printed, unless
+// Prism is very sure of Sarvam's; and where it does not, it replaces only what stayed flat. The page says how many were ours.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { hear, decide, write, MOCK, SarvamError } from './_sarvam.js';
 import { guard, limit, sound, Refusal } from './_http.js';
@@ -23,6 +27,7 @@ import { NEWS } from '../public/paper/news.js';
 import { LINES, LANGS, WORDS, tongue } from '../public/paper/words.js';
 import { THINGS } from '../public/paper/things.js';
 import { odds, written } from '../public/paper/practice.js';
+import { shape, anything } from '../public/paper/shapes.js';
 
 // ---------- how many stories. One costs up to 1.2 rupees with tax, most of it for his voice, so there is a number for a day and a
 // number in all: 250 can never cost more than 300 rupees. Change them on the server, without touching the code.
@@ -280,7 +285,8 @@ const JOKES = {
   },
   KINDS = Object.keys(JOKES),
   DRAFTS = 3,
-  FLAT = 0.55; // a joke marked under this gets another try
+  FLAT = 0.55, // a joke marked under this gets another try
+  SURE = 0.75; // and from here on Sarvam's own joke is printed even where we have one ready
 const funny = n => ({
   type: 'noul',
   instructions: `Is there a small surprise or a silly thought in the last sentence of item ${n}, rather than a plain fact the person already told us?`,
@@ -405,6 +411,17 @@ The chief says these parts are too plain: ${weak.join(', ')}. For each of them w
   });
 }
 
+// Puts our own jokes where Sarvam's are marked under the bar. Says which, with their English.
+export function fromDrawer({ draft, marks }, ours, bar) {
+  const used = KINDS.filter(k => !(marks[k] >= bar)),
+    english = {};
+  for (const l of used.flatMap(k => JOKES[k])) {
+    draft[l] = ours[l];
+    if (ours.english) english[l] = ours.english[l];
+  }
+  return { used, english };
+}
+
 async function subtitles(draft, lang) {
   const lines = Object.fromEntries(LINES.map(l => [l, flat(draft[l], lang)])),
     en = await write({
@@ -441,7 +458,13 @@ async function edit({ clip, typed }, send, gone) {
   const ruling = await tone;
   send({ verdict: ruling });
   if (ruling === 'gentle' || ruling === 'help') return;
-  const { refused, best, shots } = await paper;
+  const ready = MOCK ? null : shape(text, lang);
+  let whole = false;
+  const { refused, best, shots } = await paper.catch(e => {
+    if (!ready || !(e instanceof SarvamError)) throw e;
+    whole = true; // Sarvam could not write this one, and we have one just like it
+    return { best: { draft: { ...ready }, marks: {} } };
+  });
   if (refused) return send({ verdict: 'gentle' });
   const give = names => {
     for (const l of names) {
@@ -450,10 +473,17 @@ async function edit({ clip, typed }, send, gone) {
     }
   };
   give(['drawing', 'object', 'headline', 'lead']); // enough for the press
-  if (!MOCK && !gone()) await again(lang, text, best, shots).catch(() => {}); // it was good enough already
+  let ours = { used: [], english: {} };
+  if (!MOCK && !gone()) {
+    if (!ready) await again(lang, text, best, shots).catch(() => {}); // it was good enough already
+    const drawer = ready || anything(text, lang);
+    if (drawer && (ready || Object.keys(best.marks).length)) ours = fromDrawer(best, drawer, ready ? SURE : FLAT);
+  }
   give(LINES.slice(2));
-  const english = lang === 'en' || gone() ? null : MOCK ? best.draft.english : await subtitles(best.draft, lang).catch(() => null);
-  if (english) send({ english });
+  if (whole || ours.used.length) send({ ours: whole ? 'all' : ours.used.length });
+  const english =
+    lang === 'en' || gone() ? null : MOCK ? best.draft.english : whole ? ready.english : await subtitles(best.draft, lang).catch(() => null);
+  if (english) send({ english: { ...english, ...ours.english } });
   send({ done: true });
 }
 
