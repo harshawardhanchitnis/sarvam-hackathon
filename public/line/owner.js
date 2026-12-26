@@ -14,7 +14,7 @@ async function send(id, what, more = {}) {
   const r = await ask('', { method: 'POST', body: JSON.stringify({ id, do: what, ...more }) });
   if (r.ok) { const j = await r.json(); tell(''); if (j.gone) drop(id); else if (j.guess) put(j.guess); else closed = j.closed; }
   else if (id && r.status === 404) { drop(id); tell('The person who said it has taken that one down.'); }
-  else tell(r.status === 422 ? 'Please listen and write down the words first.' : 'That didn’t work. Please try again.');
+  else tell(what === 'hear' ? { 422: 'Sarvam heard no words in that one. Please write them down.', 429: 'Sarvam’s guesses for today are used up, or paused.', 503: 'This site has no Sarvam key.' }[r.status] || 'That didn’t work. Please try again.' : r.status === 422 ? 'Please listen and write down the words first.' : 'That didn’t work. Please try again.');
   count(); return r.ok;
 }
 async function play(g, button) {
@@ -24,16 +24,19 @@ async function play(g, button) {
   player.onended = player.onpause = () => { button.textContent = 'Listen'; if (playing === button) playing = null; }; player.play();
 }
 
+// A list of languages. Left open, the letters decide.
+const choose = (now = '') => { const s = make('select', {}, make('option', { value: '', textContent: 'From its letters' }), ...Object.entries(NAMES).map(([k, v]) => make('option', { value: k, textContent: v }))); s.value = NAMES[now.split('-')[0]] ? now.split('-')[0] : ''; return s; };
 function card(g) {
   const on = g.state === 'shown', field = (label, props) => { const input = make('input', props); return [input, make('label', { textContent: label }, input)]; }, button = (textContent, className, onclick) => { const b = make('button', { type: 'button', textContent, className }); b.onclick = () => onclick(b); return b; };
   const [text, said] = field('What they said', { value: g.text, lang: g.lang }), [english, meant] = field('In English', { value: g.english || '' }), [name, who] = field('Name to show', { value: g.name || '', placeholder: 'No name' });
-  const words = () => ({ text: text.value, english: english.value, name: name.value }), busy = async (b, work) => { b.disabled = true; await work(); b.disabled = false; };
-  const flags = [g.right && 'Right guess. Keep it hidden until Tuesday', g.fit === false && 'Listen carefully before showing this', g.practice && 'Practice, not a real guess', !g.text && 'No words yet: please listen and write them down. Nobody has checked whether it is right'];
+  const lang = choose(g.lang), words = () => ({ text: text.value, lang: lang.value, english: english.value, name: name.value }), busy = async (b, work) => { b.disabled = true; await work(); b.disabled = false; };
+  const flags = [g.right && 'Right guess. Keep it hidden until Tuesday', g.fit === false && 'Listen carefully before showing this', g.practice && 'Practice, not a real guess', !g.text && 'Waiting for its words: listen and write them down below. That costs nothing', g.text && g.right == null && !g.practice && 'Nobody has checked whether this is right. If it is, keep it hidden until Tuesday'];
   const facts = [NAMES[(g.lang || '').split('-')[0]] || g.lang, g.seconds + ' seconds', new Date(g.at).toLocaleString(), 'agreed: ' + (g.agreed?.how || 'unknown')];
-  return make('article', {}, ...flags.filter(Boolean).map(f => make('span', { className: 'flag', textContent: f })), make('p', { textContent: facts.filter(Boolean).join(' · ') }), said, meant, who, make('div', { className: 'row' },
+  return make('article', {}, ...flags.filter(Boolean).map(f => make('span', { className: 'flag', textContent: f })), make('p', { textContent: facts.filter(Boolean).join(' · ') }), said, make('label', { textContent: 'Language' }, lang), meant, who, make('div', { className: 'row' },
     button('Listen', '', b => play(g, b)),
     button(on ? 'Hide it' : 'Yes, show it', on ? '' : 'yes', b => busy(b, () => send(g.id, on ? 'hide' : 'show', words()))),
     button('Save the words', '', b => busy(b, () => send(g.id, 'words', words()))),
+    ...(g.text ? [] : [button('Ask Sarvam, for credits', '', b => { if (b.dataset.sure) return busy(b, () => send(g.id, 'hear')); b.dataset.sure = 1; b.textContent = 'Spend about 0.1 credit?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Ask Sarvam, for credits'; }, 4000); })]),
     button('Delete', 'no', b => { if (b.dataset.sure) return busy(b, () => send(g.id, 'remove')); b.dataset.sure = 1; b.textContent = 'Delete for good?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Delete'; }, 4000); })));
 }
 // Waiting ones have the newest on top. Those on the page are in the order visitors hear them.
@@ -45,7 +48,7 @@ function put(g) {
 function drop(id) { cards.get(id)?.remove(); cards.delete(id); guesses.delete(id); }
 function count() {
   const all = [...guesses.values()], real = all.filter(g => g.state === 'shown' && !g.practice);
-  $('count').textContent = `${all.filter(g => g.state === 'waiting').length} waiting. ${real.length} on the page, in ${new Set(real.map(g => g.lang)).size} languages. ${used[0]} of ${used[1]} guesses used.`;
+  $('count').textContent = `${all.filter(g => g.state === 'waiting').length} waiting${all.some(g => !g.text) ? `, ${all.filter(g => !g.text).length} of them for their words` : ''}. ${real.length} on the page, in ${new Set(real.map(g => g.lang)).size} languages. ${used[0]} of ${used[1]} guesses used.`;
   $('lineSays').textContent = closed ? 'The line is closed. Nobody can guess any more.' : 'The line is open, and people can still guess.'; $('lineDo').textContent = closed ? 'Open it again' : 'Close the line'; delete $('lineDo').dataset.sure;
 }
 
@@ -58,13 +61,14 @@ async function load() {
   for (const id of guesses.keys()) if (!j.ids.includes(id)) drop(id); j.guesses.forEach(put); $('door').hidden = true; $('lists').hidden = false; count();
 }
 $('door').onsubmit = e => { e.preventDefault(); key = $('pass').value; stamp = ''; load(); }; if (key) load();
-// A voice note from WhatsApp. It's cut here, written down by Saaras, and then waits like any other guess.
+// A voice note from WhatsApp. It's cut here and then waits like any other guess. Nobody is asked for its words unless the box is ticked.
+$('noteLang').replaceWith(Object.assign(choose(), { id: 'noteLang' }));
 const base64 = blob => new Promise((yes, no) => { const r = new FileReader(); r.onload = () => yes(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
 $('note').onsubmit = async e => {
-  e.preventDefault(); const b = $('note').querySelector('button'); b.disabled = true; b.textContent = 'Listening to it…'; tell('');
+  e.preventDefault(); const b = $('note').querySelector('button'); b.disabled = true; b.textContent = 'Adding it…'; tell('');
   try {
-    const { sound, type } = await openNote($('noteFile').files[0]), r = await ask('', { method: 'POST', body: JSON.stringify({ do: 'note', sound: await base64(sound), type, name: $('noteName').value, agreed: $('noteYes').value, adult: $('noteAdult').checked }) });
-    if (r.ok) { const { guess } = await r.json(); put(guess); $('note').reset(); count(); tell(guess.text ? 'Added. Listen to it below, and check the words.' : 'Added, but without words. Please listen and write them down.'); cards.get(guess.id).scrollIntoView({ block: 'center' }); }
+    const { sound, type } = await openNote($('noteFile').files[0]), r = await ask('', { method: 'POST', body: JSON.stringify({ do: 'note', sound: await base64(sound), type, name: $('noteName').value, agreed: $('noteYes').value, adult: $('noteAdult').checked, text: $('noteText').value, lang: $('noteLang').value, english: $('noteEnglish').value, hear: $('noteHear').checked }) });
+    if (r.ok) { const { guess } = await r.json(); put(guess); $('note').reset(); count(); tell(guess.text ? 'Added. Listen to it below, check the words, and then show it.' : 'Added. It is waiting for its words: write them down below whenever you like.'); cards.get(guess.id).scrollIntoView({ block: 'center' }); }
     else tell({ 413: 'That file is too big. Up to 30 seconds works best.', 429: 'There’s no room for more voices on the free plan.' }[r.status] || 'That didn’t work. Please try again.');
   } catch (x) { tell(x.message === 'silent' ? 'I can’t hear anyone in that file.' : 'That file didn’t open. Please try again.'); }
   b.disabled = false; b.textContent = 'Add it';

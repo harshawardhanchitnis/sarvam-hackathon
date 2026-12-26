@@ -2,13 +2,15 @@
 // as the x-owner header, letters escaped. A saved credential that the network adds comes as x-owner-key, as it is.
 //   GET                       every guess                GET ?id=...   the sound of one
 //   GET ?have=id,id&since=... only the guesses the page hasn't got, or { same: true } when nobody has guessed since. It asks this every minute
-//   POST {id, do}  show, hide, remove, or change its words (text, english, name, order)
+//   POST {id, do}  show, hide, remove, or change its words (text, lang, english, name, order)
+//   POST {id, do: 'hear'}    Sarvam writes down a voice that still waits for its words. This and `hear` below are all that costs credits here
 //   POST {do}      close or open the whole line
-//   POST {do: 'note', sound, type, name, agreed, adult}    a voice note somebody sent the builder, sound in base64
+//   POST {do: 'note', sound, type, name, agreed, adult, text, lang, english, hear}    a voice note somebody sent the builder, sound in base64.
+//                  With text it is written down by hand. With hear: true Sarvam does it. With neither it waits for its words
 //   POST {do: 'bring', guess, sound}    a guess from the builder's own computer, sound in base64: see tools/line/sync.mjs
 import { guard, json, limit, Refusal } from './_http.js';
 import { hear, MOCK } from './_sarvam.js';
-import { answerBack, DAY, judge, KIND, kindOf } from './line-guess.js';
+import { answerBack, DAY, judge, KIND, kindOf, SPOKEN } from './line-guess.js';
 import { along, bring, change, close, counts, gone, hush, IN_ALL, ids, keep, loudness, mend, oneMore, pack, read, readWav, same, some, sound, state, takeDown } from '../tools/line/book.mjs';
 
 function owner(request) {
@@ -16,18 +18,25 @@ function owner(request) {
   let given = request.headers.get('x-owner-key') || ''; if (!given) try { given = decodeURIComponent(request.headers.get('x-owner') || ''); } catch { /* not ours */ }
   if (!same(given, secret)) { limit(request, 'line-owner', { times: 10, minutes: 10 }); throw new Refusal(401, 'wrong password'); }
 }
-// Written down and timed like a guess on the page, but nobody is answered, so it costs a third as much. If Sarvam is busy or the day's
-// credits are used up, the voice is kept all the same and the owner writes the words down.
+// What Sarvam hears in it. Timed like a guess on the page, but nobody is answered, so it costs a third as much.
+async function heard(bytes, kind, loud) {
+  const h = await hear(new Blob([bytes], { type: KIND[kind] }), { name: 'note.' + kind, mode: 'transcribe' }), text = h.text.slice(0, 400); if (!text) return null;
+  const timed = h.words.length && h.words.every(w => w.end > w.start), [j, a] = await Promise.all([process.env.LINE_ANSWER ? judge(text, process.env.LINE_ANSWER) : { right: null }, answerBack(text, h.lang, '')]);
+  return { lang: h.lang, text, words: timed ? h.words.map(w => [w.text, w.start, w.end]) : along(text.split(/\s+/), loud), right: j.right, english: a.english, fit: a.fit };
+}
+// The language somebody chose, or else the one its letters belong to.
+const LANGS = Object.keys(SPOKEN).concat('ur'), LETTERS = [[/[\u0980-\u09ff]/, 'bn'], [/[\u0a00-\u0a7f]/, 'pa'], [/[\u0a80-\u0aff]/, 'gu'], [/[\u0b00-\u0b7f]/, 'od'], [/[\u0b80-\u0bff]/, 'ta'], [/[\u0c00-\u0c7f]/, 'te'], [/[\u0c80-\u0cff]/, 'kn'], [/[\u0d00-\u0d7f]/, 'ml'], [/[\u0600-\u06ff]/, 'ur'], [/[\u0900-\u097f]/, 'hi']];
+export const langOf = (given, text) => { const l = String(given || '').split('-')[0]; return (LANGS.includes(l) ? l : LETTERS.find(([re]) => re.test(text))?.[1] || 'en') + '-IN'; };
+const split = text => String(text || '').slice(0, 400).trim().split(/\s+/).filter(Boolean), levels = g => g.loud ? [...Buffer.from(g.loud, 'base64')].map(v => v / 255) : new Array(Math.round((g.seconds || 3) * 50)).fill(.5);
+// A note is kept whatever happens. If nobody has written it down, and Sarvam wasn't asked, is busy or has no room left today, it waits for its words.
 async function note(ask) {
   const bytes = Buffer.from(String(ask.sound || ''), 'base64'), how = String(ask.agreed || '').trim().slice(0, 200); if (ask.adult !== true || !how) throw new Refusal(422, 'nobody agreed to this voice being kept');
   if (bytes.length < 800) throw new Refusal(400, 'no sound'); if (bytes.length > 3_200_000) throw new Refusal(413, 'too big');
-  const paid = await oneMore('guess', DAY); if (!paid && !await oneMore('later', 300)) throw new Refusal(429, 'no room');
-  const wav = readWav(bytes), kind = wav ? 'wav' : kindOf(String(ask.type || 'audio/ogg')), seconds = wav ? wav.pcm.length / wav.rate : 0, loud = wav ? hush(loudness(wav.pcm, wav.rate)) : [], said = { lang: '', text: '', english: '', words: [], right: null, fit: null };
-  if (paid) try {
-    const h = await hear(new Blob([bytes], { type: KIND[kind] }), { name: 'note.' + kind, mode: 'transcribe' }), text = h.text.slice(0, 400);
-    if (text) { const timed = h.words.length && h.words.every(w => w.end > w.start); Object.assign(said, { lang: h.lang, text, words: timed ? h.words.map(w => [w.text, w.start, w.end]) : along(text.split(/\s+/), loud) }); const [j, a] = await Promise.all([process.env.LINE_ANSWER ? judge(text, process.env.LINE_ANSWER) : { right: null }, answerBack(text, h.lang, '')]); Object.assign(said, { right: j.right, english: a.english, fit: a.fit }); }
-  } catch (e) { console.error('note:', e.message); }
-  const { id } = await keep({ sound: bytes, type: KIND[kind], loud: pack(loud), seconds: +(seconds || Math.max(1, (said.words.at(-1)?.[2] || 3) + .3)).toFixed(2), name: String(ask.name || '').trim().slice(0, 200), how: 'note', practice: MOCK || undefined, agreed: { public: true, adult: true, at: new Date().toISOString(), how }, ...said }); return read(id);
+  const words = split(ask.text), paid = ask.hear === true && !words.length && await oneMore('guess', DAY); if (!paid && !await oneMore('later', 300)) throw new Refusal(429, 'no room');
+  const wav = readWav(bytes), kind = wav ? 'wav' : kindOf(String(ask.type || 'audio/ogg')), seconds = wav ? wav.pcm.length / wav.rate : 0, loud = wav ? hush(loudness(wav.pcm, wav.rate)) : [], said = { lang: ask.lang ? langOf(ask.lang, '') : '', text: '', english: '', words: [], right: null, fit: null };
+  if (words.length) Object.assign(said, { lang: langOf(ask.lang, words.join(' ')), text: words.join(' '), english: String(ask.english || '').trim().slice(0, 200), words: along(words, loud), by: 'hand' });
+  if (paid) try { Object.assign(said, await heard(bytes, kind, loud)); } catch (e) { console.error('note:', e.message); }
+  const { id } = await keep({ sound: bytes, type: KIND[kind], loud: pack(loud), seconds: +(seconds || Math.max(1, (said.words.at(-1)?.[2] || 3) + .3)).toFixed(2), name: String(ask.name || '').trim().slice(0, 200), how: 'note', practice: paid && MOCK || undefined, agreed: { public: true, adult: true, at: new Date().toISOString(), how }, ...said }); return read(id);
 }
 const inside = g => ({ ...g, key: undefined, file: undefined });
 export const GET = guard(async request => {
@@ -43,9 +52,15 @@ export const POST = guard(async request => {
   if (ask.do === 'note') return json({ guess: inside(await note(ask)) });
   if (ask.do === 'bring') { const g = await bring(ask.guess || {}, Buffer.from(String(ask.sound || ''), 'base64')); if (!g) throw new Refusal(410, 'taken down'); return json({ guess: inside(g) }); }
   if (ask.do === 'remove') { if (!await takeDown(id)) throw new Refusal(404, 'not here'); return json({ gone: true }); }
+  if (ask.do === 'hear') {
+    const g = await read(id), bytes = g && await sound(g); if (!bytes) throw new Refusal(404, 'not here'); if (g.text) return json({ guess: inside(g) });          // somebody has written it down already: nothing is spent
+    if (MOCK && !process.env.SARVAM_MOCK) throw new Refusal(503, 'no key'); if (!await oneMore('guess', DAY)) throw new Refusal(429, 'no room'); const h = await heard(Buffer.from(bytes), kindOf(g.type), levels(g)); if (!h) throw new Refusal(422, 'no words heard');
+    return json({ guess: inside(await change(id, { ...h, practice: MOCK || undefined })) });
+  }
   const how = { show: { state: 'shown' }, hide: { state: 'waiting' }, words: {} }[ask.do], was = await read(id); if (!how) throw new Refusal(400, 'do what?'); if (!was) throw new Refusal(404, 'not here');
   for (const k of ['english', 'name']) if (typeof ask[k] === 'string') how[k] = ask[k].slice(0, 200).trim(); if (Number.isFinite(ask.order)) how.order = ask.order;
-  if (typeof ask.text === 'string') { const next = ask.text.trim().split(/\s+/).filter(Boolean); if (next.length) { how.text = next.join(' '); how.words = was.words.length ? fit(next, was.words) : along(next, was.loud ? [...Buffer.from(was.loud, 'base64')].map(v => v / 255) : new Array(Math.round((was.seconds || 3) * 50)).fill(.5)); } }
+  const next = typeof ask.text === 'string' ? split(ask.text) : []; if (next.length) { how.text = next.join(' '); how.words = was.words.length ? fit(next, was.words) : along(next, levels(was)); if (!was.text) how.by = 'hand'; }
+  if (how.text || ask.lang) how.lang = langOf(ask.lang || was.lang, how.text || was.text);
   if (how.state === 'shown' && !how.text && !was.text) throw new Refusal(422, 'no words yet');
   return json({ guess: inside(await change(id, how)) });
 });
