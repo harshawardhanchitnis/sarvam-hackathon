@@ -296,7 +296,7 @@ async function edit({ clip, typed }, send, gone) {
   try {
     paper = await drafting;
     if (!paper) return send({ verdict: 'gentle' });
-    const theirs = lang === 'en' ? { ...paper } : edition(story, FRONT, paper); // asked for before the jokes, so that it does not queue
+    const theirs = lang === 'en' ? { ...paper } : edition(story, FRONT, paper); // asked for first, so that it does not wait behind the jokes
     joking = (async () => {
       if (gone()) return;
       const best = await fourJokes(told, paper).catch(() => ({})); // then all four are ours

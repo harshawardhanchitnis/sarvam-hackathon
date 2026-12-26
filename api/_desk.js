@@ -11,7 +11,7 @@ import { THINGS } from '../public/paper/things.js';
 import { LINES } from '../public/paper/words.js';
 
 const PAGES = 4, // front pages to choose from
-  SETS = 7; // and sets of four jokes. Sarvam answers eight of our calls at a time, and one of them is the front page in their language
+  SETS = 7; // and sets of four jokes
 
 // The four small items, and the lines of the paper that each is made of
 export const JOKES = {

@@ -19,6 +19,14 @@ export const CLIPS = {
 export const RECORDED = {
   'glasses-hi': true,
   'glasses-pa': true,
+  'glasses-mr': true,
+  'glasses-bn': true,
+  'glasses-ta': true,
+  'glasses-te': true,
+  'glasses-kn': true,
+  'glasses-ml': true,
+  'glasses-gu': true,
+  'glasses-or': true,
   'glasses-en': true,
   'gym-hi': true,
   'gym-en': true,
@@ -47,6 +55,7 @@ export const RECORDED = {
   'phone-hi': true,
   'phone-en': true,
   'salt-hi': true,
+  'salt-pa': true,
   'salt-en': true,
 };
 // When his voice cracks in "breaks", in seconds from its beginning
