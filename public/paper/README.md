@@ -15,6 +15,10 @@ Somebody says one small thing that went wrong at home. Five seconds later it is 
 | Writes new versions of the jokes that are still flat, and the English subtitles | Sarvam 105B Conversations | `api/paper-print.js` |
 | Reads every line in the Editor's voice | Bulbul v4 Flash | `api/paper-say.js` |
 
+Not every joke about your own story is Sarvam's. 105B always writes the headline and the news. But when we read its jokes, only about one in six was good, and the marks did not tell us which. So there is a drawer of hand-written jokes in English and Hindi (`shapes.js`), for 52 kinds of small mishap, with gaps for your own objects, and a few that suit any story. Where the drawer knows the mishap, its jokes are printed unless Prism is very sure of Sarvam's. Where it does not, only Sarvam's flat jokes are replaced. In the other nine languages all of it is Sarvam's. The last screen says how many of the four jokes came from the drawer.
+
+On 85 small stories written by somebody who had not seen the drawer, 35 found their own kind of mishap and one of those 35 got a fact wrong, which is now fixed. None of the 25 serious stories and opinions was joked about.
+
 Hearing the laugh is not Sarvam's. It is YAMNet, an open sound model by Google, and it runs inside the visitor's browser. The sound of the room never leaves the device. Only the story you choose to tell is sent.
 
 ## Run it

@@ -19,7 +19,9 @@ const plain = s =>
     .replace(/(^|\s)पे(?=\s|$)/g, '$1पर')
     .replace(/संडे/g, 'रविवार')
     .toLowerCase()
-    .replace(/(^|\s)(?:nhi|nahin|nai|ni)(?=\s|$)/g, '$1nahi');
+    .replace(/(^|\s)(?:nhi|nahin|nai|ni)(?=\s|$)/g, '$1nahi')
+    .replace(/(^|\s)g(?:ya|yi|ye|yee)(?=\s|$)/g, '$1gaya')
+    .replace(/(^|\s)सर (?=पर)/g, '$1सिर ');
 // Words that begin where a word begins. ~ at the end of one: and it ends there too.
 const say = words => new RegExp(`(?<![\\p{L}\\p{M}])(?:${plain(words).replace(/~/g, '(?![\\p{L}\\p{M}])')})`, 'u');
 
@@ -1313,6 +1315,7 @@ const KINDS = [
       const p = first(PETS, t);
       return (
         p &&
+        !has(t, 'neighbou?r|next door|street|पड़ोस|गली|पडोस|pados|gali') &&
         has(
           t,
           'ate~|eaten|chew|bit~|drank|slept|sat~|walked (?:on|over|across)|stole|knocked|took~|licked|खा ग|पी ग|चबा|सो ग|बैठ|ले ग|चाट|गिरा|kha ga|pee ga|pi ga|so ga|baith|chaba',
@@ -1671,7 +1674,7 @@ const KINDS = [
     id: 'mixer',
     drawing: 'other',
     fit: t =>
-      has(t, 'mixie|mixer|grinder|blender|मिक्सी|मिक्सर|ग्राइंडर|miksi') &&
+      has(t, 'mixie?|mixer|grinder|blender|मिक्सी|मिक्सर|ग्राइंडर|miksi') &&
       has(t, 'lid|open|ceiling|wall|everywhere|splash|ढक्कन|छत|दीवार|फैल|dhakkan|chhat|diwar') &&
       {},
     en: [

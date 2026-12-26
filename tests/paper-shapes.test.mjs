@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WORK, UNSEEN } from './paper-told.mjs';
 const { shape, anything, KIND_IDS } = await import('../public/paper/shapes.js'),
-  { LINES } = await import('../public/paper/words.js'),
+  { LINES, tongue } = await import('../public/paper/words.js'),
   { THINGS } = await import('../public/paper/things.js'),
   { MOST, fromDrawer } = await import('../api/paper-print.js'),
   { written } = await import('../public/paper/practice.js');
@@ -62,4 +62,9 @@ test('our jokes go only where Sarvam’s are marked under the bar', () => {
   assert.equal(best.draft.statement_punch, 'theirs');
   assert.equal(best.draft.expert_punch, 'दोनों सफ़ेद हैं।');
   assert.equal(english.expert_punch, 'Both are white.');
+});
+test('the language of typed words, Hindi in English letters too', () => {
+  for (const hint of ['hi', 'en']) for (const [lang, told] of [...WORK, ...UNSEEN]) assert.equal(tongue(told, hint), lang, told);
+  assert.equal(tongue('chabi fridge ke andar mili, subah se dhoond rahe the', 'hi'), 'hi');
+  assert.equal(tongue('Salt went into the tea', 'hi'), 'en');
 });

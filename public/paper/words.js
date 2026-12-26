@@ -360,10 +360,19 @@ const SCRIPT = [
   ['kn', /[\u0c80-\u0cff]/],
   ['ml', /[\u0d00-\u0d7f]/],
 ];
+const ROMAN =
+    /\b(hai|hain|tha|thi|thee|mein|maine|mene|main|nahi|nhi|nahin|gay[aio]|gy[aio]|gaye|ghar|kal|aaj|aur|ko|ki|ka|ke|se|pe|par|ho|hi|bhi|toh?|kar|kiya|diy[ai]|dal|daal|liya|raat|subah|poor[aei]|pura|sab|mera|meri|mere|hum|bhool|bhul|phir|fir|wo|woh|koi|ek|do|mummy|papa|mil[aie]?|rah[aei]|reh|chhod|galat|galti|kapde|andar|band|yaar)\b/g,
+  ENGLISH =
+    /\b(the|my|i|was|were|and|it|a|an|in|on|had|for|of|with|is|are|this|that|got|went|left|from|at|not|didn'?t|again|because|all|we|our|out|over|into|she|he|his|her|then|now|so|but|just|only|came|forgot|put)\b/g;
 // Typed words: the letters give the language away, except Hindi or Marathi, and any language typed in English letters.
 export function tongue(text, hint) {
   for (const [lang, letters] of SCRIPT) if (letters.test(text)) return lang;
   if (/[\u0900-\u097f]/.test(text)) return hint === 'mr' || /आहे|नाही|होत[ंेा]|झाल[ेंाी]|मध्ये/.test(text) ? 'mr' : 'hi';
-  if (/\b(the|my|i|was|were|and|to|it|a|in|on|had|for)\b/i.test(text)) return 'en';
-  return hint && hint !== 'en' ? hint : /\b(hai|tha|thi|mein|maine|nahi|gaya|gayi|ghar|kal|aur|ko|se)\b/i.test(text) ? 'hi' : 'en';
+  // Hindi in English letters shares words with English ("rahe the", "to", "me"), so the longer list of matches wins
+  const hits = words => (text.toLowerCase().match(words) || []).length,
+    hindi = hits(ROMAN),
+    english = hits(ENGLISH);
+  if (hindi > english) return hint && hint !== 'en' ? hint : 'hi';
+  if (english) return 'en';
+  return hint && hint !== 'en' ? hint : 'en';
 }
