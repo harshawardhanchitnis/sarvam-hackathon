@@ -30,4 +30,4 @@ test('no guessing until the answer and the owner’s password are both set', asy
   for (const name of ['LINE_ANSWER', 'LINE_OWNER_PASSWORD']) { const was = process.env[name]; delete process.env[name]; assert.equal((await send()).status, 503); assert.equal((await (await GET(new Request('http://x/api/line-guess'))).json()).open, false); process.env[name] = was; } assert.equal((await (await GET(new Request('http://x/api/line-guess'))).json()).open, true);
 });
 test('silence is only silence', async () => { says = ''; const n = asked.length; assert.deepEqual(JSON.parse(await go()).heard.words, []); assert.equal(asked.length, n); says = 'x'; });
-test('when Sarvam fails, the visitor hears one short word and no more', async () => { stand.close(); stand.closeAllConnections(); const text = await go(); assert.deepEqual(JSON.parse(text.trim()), { error: 'lost' }); });
+test('when Sarvam fails, the visitor hears that it will be later and no more', async () => { stand.close(); stand.closeAllConnections(); const text = await go(); assert.deepEqual(JSON.parse(text.trim()), { later: true }); });

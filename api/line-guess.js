@@ -1,6 +1,7 @@
 // A guess comes in as sound. What goes back is one JSON object to a line, each sent as soon as it is known:
 //   {"heard": {text, lang, words}}   {"verdict": {right, english, reply, replyEnglish, pass}}   {"kept": {id, key}}
-// When the day's credits are used up it is only {"later": true}: the voice is kept, and the owner writes the words down.
+// When the day's credits are used up it is only {"later": true}: the voice is kept, and the owner writes the words down. The same goes for a
+// Sarvam that fails or takes too long, so nobody waits for nothing and no guess is lost. After {"heard"} it means: kept with its words, no reply.
 // With LINE_LISTEN=later, or on a live site without a key, that is so for every guess, and Sarvam is never asked.
 //
 // Two models read the guess side by side. One knows the answer and may only say right or wrong. The other writes what
@@ -59,6 +60,8 @@ Write the way people talk at home, not the way they write, in that language’s 
 export const KIND = { mp3: 'audio/mpeg', ogg: 'audio/ogg', m4a: 'audio/mp4', wav: 'audio/wav' }, kindOf = type => type === 'audio/mpeg' ? 'mp3' : /ogg|opus/.test(type) ? 'ogg' : /mp4|m4a|aac/.test(type) ? 'm4a' : 'wav';
 const hints = () => (process.env.LINE_HINTS || '').split('|').map(h => h.trim()).filter(Boolean);
 
+const soon = (promise, seconds) => { let t; return Promise.race([promise, new Promise((_, no) => { t = setTimeout(() => no(new Error('too slow')), seconds * 1000); })]).finally(() => clearTimeout(t)); };
+export const PATIENCE = { hear: 9, answer: 8 };          // seconds. On a good day both take one or two
 const byHand = () => process.env.LINE_LISTEN === 'later' || !MOCK && !process.env.SARVAM_API_KEY;
 // Without the answer nobody can be told whether they are right, and without the owner's password nobody could ever approve a guess.
 const open = () => MOCK || !!((process.env.LINE_ANSWER || byHand()) && process.env.LINE_OWNER_PASSWORD);
@@ -84,12 +87,16 @@ export const POST = guard(async request => {
   const out = new TransformStream(), pen = out.writable.getWriter(), ink = new TextEncoder(), send = o => pen.write(ink.encode(JSON.stringify(MOCK ? { ...o, sample: true } : o) + '\n'));
   const seconds = wav ? +(wav.pcm.length / wav.rate).toFixed(2) : 0, store = async guess => keep({ sound: bytes, type: KIND[kind], loud: '', how: 'page', practice: MOCK || undefined, agreed: { public: true, adult: true, at: new Date().toISOString(), how: 'ticked the box on the page' }, ...guess, ...(wav && await onlyVoice(wav, guess.words)) });
   const work = async () => {
-    if (!paid) { await send({ later: true }); return send({ kept: await store({ lang: '', text: '', english: '', words: [], seconds: seconds || 5, right: null, fit: null }) }); }
-    const h = await hear(clip, { name: 'guess.' + kind, mode: 'transcribe' }), guess = h.text.slice(0, 400); await send({ heard: { text: guess, lang: h.lang, words: h.words } }); if (!guess) return;
-    const list = hints(), hint = list.length ? list[Math.floor(Math.random() * list.length)] : '', [j, a] = await Promise.all([judge(guess, process.env.LINE_ANSWER || 'a practice secret'), answerBack(guess, h.lang, hint)]);
+    const later = async (known = {}) => { await send({ later: true }); if (wanted) await send({ kept: await store({ lang: '', text: '', english: '', words: [], seconds: seconds || 5, right: null, fit: null, ...known }) }); };
+    if (!paid) return later();
+    const h = await soon(hear(clip, { name: 'guess.' + kind, mode: 'transcribe' }), PATIENCE.hear).catch(e => { console.error(e.message); return null; }); if (!h) return later(); const guess = h.text.slice(0, 400); await send({ heard: { text: guess, lang: h.lang, words: h.words } }); if (!guess) return;
+    const list = hints(), hint = list.length ? list[Math.floor(Math.random() * list.length)] : '', both = await Promise.allSettled([judge(guess, process.env.LINE_ANSWER || 'a practice secret'), answerBack(guess, h.lang, hint)].map(x => soon(x, PATIENCE.answer))), j = both[0].value, timed = h.words.map(w => [w.text, w.start, w.end]), length = seconds || +Math.max(1, (h.words.at(-1)?.end || 3) + .3).toFixed(2);
+    for (const b of both) if (b.reason) console.error(b.reason.message);
+    if (typeof j?.right !== 'boolean') return later({ lang: h.lang, text: guess, words: timed, seconds: length });          // nobody can say whether it's right, so nothing is said about it
+    const a = both[1].value || { english: '', reply: '', replyEnglish: '', fit: null };
     const lang = spoken(h.lang), l = lang.split('-')[0], back = j.right ? { reply: YES[l], replyEnglish: l === 'en' ? '' : YES.en } : a.reply ? a : stock(l), { reply, replyEnglish } = back;
     await send({ verdict: { right: j.right, english: a.english === guess ? '' : a.english, reply, replyEnglish: replyEnglish || '', lang, pass: pass(reply, lang) } });
-    if (wanted) await send({ kept: await store({ lang: h.lang, text: guess, english: a.english, words: h.words.map(w => [w.text, w.start, w.end]), seconds: seconds || +Math.max(1, (h.words.at(-1)?.end || 3) + .3).toFixed(2), right: j.right, fit: a.fit }) });
+    if (wanted) await send({ kept: await store({ lang: h.lang, text: guess, english: a.english, words: timed, seconds: length, right: j.right, fit: a.fit }) });
   };
   work().catch(e => { console.error(e.message); return send({ error: e.status === 429 ? 'busy' : 'lost' }); }).catch(() => {}).finally(() => pen.close().catch(() => {}));
   return new Response(out.readable, { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' } });
