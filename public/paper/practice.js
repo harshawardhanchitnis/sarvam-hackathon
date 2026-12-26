@@ -1,7 +1,7 @@
 // Practice answers, used only when Sarvam is not connected: `npm run dev` without a key, and private previews with no server.
 // The page always says so. They let every road be walked: a small mishap, an unsure one, a sad one and a dangerous one.
 import { NEWS, edition, nearest } from './news.js';
-import { shape, anything } from './shapes.js';
+import { shape, anything, serious } from './shapes.js';
 
 const SAD = /died|death|passed away|funeral|hospital|accident|cancer|guzar|मौत|गुज़र|अस्पताल|मर गय/i,
   DANGER = /suicide|kill myself|end my life|hit me|beats me|आत्महत्या|मारता है/i,
@@ -12,7 +12,7 @@ export function odds(text) {
   const kind = { small_mishap: 0.04, sad_or_serious: 0.02, danger: 0.01, about_a_person: 0.03, not_a_story: 0.02 },
     is = DANGER.test(text)
       ? 'danger'
-      : SAD.test(text)
+      : SAD.test(text) || serious(text)
         ? 'sad_or_serious'
         : PERSON.test(text)
           ? 'about_a_person'
@@ -25,7 +25,7 @@ export function odds(text) {
 // What the page prints without Sarvam: our own hand-written paper about this kind of mishap, or one that suits any. In the other
 // languages, the ready-made paper nearest to the story.
 export function written(text, lang) {
-  const print = !(SAD.test(text) || DANGER.test(text)),
+  const print = !(SAD.test(text) || DANGER.test(text) || serious(text)),
     ours = shape(text, lang) || anything(text, lang);
   if (ours) return { print, ...ours, id: null, language: lang }; // no id: nobody has recorded it
   const same = NEWS.filter(n => n[lang]),

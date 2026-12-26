@@ -36,6 +36,8 @@ test('nothing sad, dangerous or merely annoying is taken for a small mishap', ()
     ['hi', 'तवा पकड़ते हुए मेरा पूरा हाथ जल गया।'],
     ['hi', 'गैस की बदबू आ रही है और सिलेंडर से आवाज़ भी आ रही है।'],
     ['hi', 'meri maa ko kal raat se tez bukhar hai'],
+    ['en', 'My two year old pulled the hot tea cup on herself and her arm is badly burnt.'],
+    ['hi', 'शॉर्ट सर्किट से पंखे में आग लग गई और पर्दे भी जल गए'],
     ['en', 'The water supply in our area is pathetic.'],
     ['hi', 'टमाटर खरीदना भी मुश्किल है, दाम बहुत बढ़ गए हैं।'],
     ['hi', 'गीज़र ऑन करना भूल गया और ठंडे पानी से नहाना पड़ा।'], // small, but the geyser was never on

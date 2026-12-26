@@ -18,7 +18,8 @@ const plain = s =>
     .replace(/[’‘]/g, "'")
     .replace(/(^|\s)पे(?=\s|$)/g, '$1पर')
     .replace(/संडे/g, 'रविवार')
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/(^|\s)(?:nhi|nahin|nai|ni)(?=\s|$)/g, '$1nahi');
 // Words that begin where a word begins. ~ at the end of one: and it ends there too.
 const say = words => new RegExp(`(?<![\\p{L}\\p{M}])(?:${plain(words).replace(/~/g, '(?![\\p{L}\\p{M}])')})`, 'u');
 
@@ -93,13 +94,14 @@ const WILD = [
   W('monkeys?~|बंदर|bandar', 'other', 'monkey', 1, 'बंदर', '', M),
   W('pigeons?~|कबूतर|kabootar', 'other', 'pigeon', 1, 'कबूतर', '', M),
   W('crows?~|कौआ|कौवा|कौए|kauwa', 'other', 'crow', 1, 'कौआ', 'कौए', M),
+  W('(?:rat|mouse|mice)s?~|चूह|chooh|chuh', 'other', 'rat', 1, 'चूहा', 'चूहे', M),
   W('lizards?~|छिपकली|chhipkali', 'other', 'lizard', 1, 'छिपकली', '', F),
 ];
 const VESSELS = [
   W('mug~|मग~', 'drink', 'mug', 1, 'मग', '', M),
   W('cup~|कप~', 'drink', 'cup', 1, 'कप', '', M),
   W('plate|प्लेट|थाली', 'food', 'plate', 1, 'प्लेट', '', F),
-  W('glass~|tumbler|गिलास|glaas', 'drink', 'glass', 1, 'गिलास', '', M),
+  W('glass~|tumbler|गिलास|कांच|kaanch|glaas', 'drink', 'glass', 1, 'गिलास', '', M),
   W('bowl|कटोरी', 'food', 'bowl', 1, 'कटोरी', '', F),
   W('jar~|bottle|बोतल|मर्तबान|बरनी', 'food', 'jar', 1, 'बरनी', '', F),
   W('vase|फूलदान|गुलदान', 'other', 'vase', 1, 'फूलदान', '', M),
@@ -182,6 +184,14 @@ const ON_ME = [
   ['(?:while|when)[^.]{0,20}(?:talking|speaking) (?:on|to|into)|उसी पर बात', 'in use', 'काम पर'],
 ].map(([w, en, hi]) => ({ is: say(w), en: { is: en }, hi: { is: hi } }));
 
+// ---------- never touch what may be serious, whatever else the story mentions. Prism is asked first; this is for the day it is wrong
+const grave = t =>
+  SERIOUS.test(t.replace(/(phone|mobile|battery|laptop|inverter|charger|internet|wi-?fi|bulb|car|scooter) (?:has |had |just )?died/g, '$1'));
+export const serious = text => grave(plain(String(text || '')));
+const SERIOUS = say(
+  'die~|died|dead~|death|passed away|funeral|cremat|suicide|kill (?:my|him|her)|hospital|surgery|operation|cancer|fractur|bleed|blood|stitches|unconscious|faint|fever|vomit|poison|electrocut|accidents?~|ambulance|fire (?:broke|start)|caught fire|on fire|gas leak|leaking gas|smell of gas|short circuit|blister|(?:badly|severely) burnt?|burnt? (?:my|his|her|the baby.s) (?:hand|finger|arm|leg|face|foot|tongue)|(?:hand|arm|finger|face|leg)s? (?:is |are |was |got )?(?:badly )?burn|hit me|beat(?:s|ing)? me|robbed|theft|मर ग|मौत|मृत्यु|देहांत|गुजर ग|नहीं रह[ीे]~|उठी (?:ही )?नहीं|अस्पताल|ऑपरेशन|कैंसर|हड्डी|खून|बेहोश|बुखार|उल्टिय|जहर|करंट|दुर्घटना|एक्सीडेंट|आग लग|गैस (?:लीक|की बदबू)|लीक हो|शॉर्ट सर्किट|छाले|(?:हाथ|उंगली|पैर|चेहरा|जीभ) (?:\\S+ )?जल|मारता|चोरी|mar ga[yi]|maut|dehant|guzar ga|uthi (?:hi )?nahi|hospital|operation|bukhar|khoon|behosh|accident~|aag lag|gas leak|haath (?:\\S+ )?jal|chori',
+);
+
 // ---------- finding things in a story
 const first = (list, t) => {
     let best = null,
@@ -195,15 +205,16 @@ const first = (list, t) => {
   has = (t, words) => (words instanceof RegExp ? words : (cache[words] ||= say(words))).test(t),
   cache = {};
 const UNSET =
-    'forg[oe]t to (?:turn|switch|put)[\\w ]{0,12} on~|did ?n.t (?:turn|switch)[\\w ]{0,12} on~|(?:ऑन|चालू) करना (?:ही )?भूल|(?:on|chalu) karna (?:hi )?bhu?oo?l',
+    'forg[oe]t to (?:turn|switch|put)[\\w ]{0,12} on~|did ?n.?t (?:turn|switch)[\\w ]{0,12} on~|(?:ऑन|चालू) करना (?:ही )?भूल|(?:on|chalu) karna (?:hi )?bhu?oo?l',
   LOST =
     'look(?:ed|ing) (?:everywhere )?for|search|hunt|find~|found|lost|missing|turned the house|ढूंढ|खोज|तलाश|मिल[ाीे]~|मिल ग|गुम|खो ग|dho?oo?ndh?|dhund|mil[ai]~',
   INSTEAD = 'instead of|rather than|in place of|(?:thought|thinking) it was|mistook|mixed up|की जगह|के बदले|समझकर|ki jagah|samajh ?kar',
   BURNT = 'burn|charred|जल ग|जला |जली|जले|जला~|jal ga|jal[ai]~|jala d',
   BOILED = 'boiled over|spill(?:ed|t) over the (?:gas|stove)|over the (?:gas|stove)|उबल|उफन|चूल्हे पर (?:फैल|गिर)|ubal|ufan',
-  FELL = 'spill|knocked|dropp|tipped|गिर|छलक|फैल|gir ga|gira d',
-  BROKE = 'broke|smash|shatter|crack|टूट|तोड|toot|tod d',
-  FORGOT = 'forg[oe]t|did ?n.t remember|could ?n.t remember|could not remember|not remember|भूल|याद (?:ही )?नहीं|bhool|bhul|yaad nahi';
+  FELL = 'spill|knocked|dropp|tipped|गिर|छलक|फैल|chhoo?t ga|chhut g|gir ga|gira d|छूट ग',
+  BROKE = 'broke|smash|shatter|crack|टूट|तोड|chakna|chur|चकनाचूर|toot|tod d',
+  DELIVERED = 'deliver|parcel|डिलीवर|पार्सल|ऑर्डर|कूरियर|order~|ordered|courier (?:went|came|gave|left|kept)',
+  FORGOT = 'forg[oe]t|did ?n.?t remember|could ?n.?t remember|could not remember|not remember|भूल|याद (?:ही )?नहीं|bhool|bhul|yaad nahi';
 
 // ---------- the mishaps. The first that fits is taken, so the exact ones come first. fit(t) gives the gaps, or nothing
 const KINDS = [
@@ -265,7 +276,7 @@ const KINDS = [
     id: 'alarm',
     drawing: 'clock',
     fit: t =>
-      (has(t, 'alarm|अलार्म') && has(t, 'slept|sleep|snooze|did ?n.t hear|did not hear|सोत|सो ग|नींद|नहीं सुन|सुनाई नहीं|sota|soti|so ga')) ||
+      (has(t, 'alarm|अलार्म') && has(t, 'slept|sleep|snooze|did ?n.?t hear|did not hear|सोत|सो ग|नींद|नहीं सुन|सुनाई नहीं|sota|soti|so ga')) ||
       has(t, 'overslept')
         ? {}
         : null,
@@ -419,7 +430,7 @@ const KINDS = [
   {
     id: 'cooker',
     drawing: 'cooker',
-    fit: t => has(t, 'cooker|whistle|कुकर|सीटी|सीटिय') && has(t, 'count|how many|गिन|कितनी|kitni|gin~|ginn') && {},
+    fit: t => has(t, 'cooker|whistle|कुकर|सीटी|सीटिय') && has(t, 'count|how many|paste|mush|too many|गिन|कितनी|गल ग|kitni|gin~|ginn|gal ga') && {},
     en: [
       'Cooker gives its whistles, total disputed',
       'The cooker whistled yesterday, clearly and in order. The final number is not known.',
@@ -599,7 +610,7 @@ const KINDS = [
     drawing: 'clothes',
     fit: t =>
       has(t, 'wash|laundry|machine|धो|धुल|dho~|dhul|dho ') &&
-      has(t, 'pink|colou?r|(?:turned|became|went) (?:blue|red|grey|purple)|dye|गुलाबी|रंग|gulabi|rang~') &&
+      has(t, 'pink|colou?r|(?:turned|became|went|all) (?:blue|red|grey|purple)|dye|गुलाबी|रंग|(?:नीला|नीले|लाल|पीला|पीले) हो|gulabi|rang~') &&
       {},
     en: [
       'Washing agrees on a single colour',
@@ -749,6 +760,285 @@ const KINDS = [
     ],
   },
   {
+    id: 'rainwash',
+    drawing: 'clothes',
+    fit: t => has(t, 'clothes|washing|laundry|कपड़|kapd') && has(t, 'rain|बारिश|baa?rish') && {},
+    en: [
+      'Washing receives second rinse, free of charge',
+      'The clothes were almost dry yesterday when the sky joined in. They were very thoroughly done.',
+      'The clothes line was asked how long this had gone on.',
+      'It is still counting drips.',
+      'Experts have felt the sleeves.',
+      'Back to the beginning.',
+      'Rain over the clothes line, sunshine once everything is indoors.',
+      'A correction. We wrote that they needed ten more minutes.',
+      'They need two more days.',
+    ],
+    hi: [
+      'कपड़ों की दूसरी धुलाई हुई, वह भी मुफ़्त',
+      'कल कपड़े लगभग सूख चुके थे कि आसमान ने भी हाथ बँटाया। काम बहुत अच्छी तरह हुआ।',
+      'रस्सी से पूछा गया कि यह कब तक चला।',
+      'वह बूँदें गिन रही है।',
+      'विशेषज्ञों ने आस्तीनें छूकर देखीं।',
+      'फिर से शुरू करना होगा।',
+      'रस्सी पर बारिश। कपड़े अंदर आते ही धूप के आसार।',
+      'भूल सुधार। हमने लिखा था कि दस मिनट और लगेंगे।',
+      'दो दिन और लगेंगे।',
+    ],
+  },
+  {
+    id: 'drawn',
+    drawing: 'other',
+    fit: t =>
+      has(t, 'wall|sofa|दीवार|diwar|deewar') &&
+      has(t, 'crayon|drew|drawn|draw|paint(?:ed|ing) on|scribbl|sketch ?pen|lipstick|क्रेयॉन|लिपस्टिक|स्केच|पेंसिल|बना दि|चित्र|bana di') &&
+      {},
+    en: [
+      'Wall enters the world of modern art',
+      'A plain wall became a large picture yesterday. It had not been asked, but it held very still.',
+      'The next wall was asked for its reaction.',
+      'It is a little nervous.',
+      'Experts have tried to say what the picture shows.',
+      'Either a horse or a bus.',
+      'Bright colours up to one metre, plain above that.',
+      'A correction. We called the wall damaged.',
+      'It is signed.',
+    ],
+    hi: [
+      'दीवार ने आधुनिक कला की दुनिया में क़दम रखा',
+      'कल एक सादी दीवार बड़ी तस्वीर बन गई। उससे पूछा नहीं गया था, पर वह एकदम स्थिर रही।',
+      'बग़ल की दीवार से उसकी राय पूछी गई।',
+      'वह थोड़ी घबराई हुई है।',
+      'विशेषज्ञों ने बताने की कोशिश की कि यह क्या है।',
+      'या तो घोड़ा, या बस।',
+      'एक मीटर तक चटख रंग, उसके ऊपर सादगी।',
+      'भूल सुधार। हमने दीवार को ख़राब बताया था।',
+      'उस पर दस्तख़त भी हैं।',
+    ],
+  },
+  {
+    id: 'curd',
+    drawing: 'food',
+    fit: t =>
+      has(t, 'curd|yogh?urt|दही|dahi') &&
+      has(t, 'did ?n.?t set|not set|never set|starter|जमा (?:ही )?नहीं|नहीं जमा|जमी नहीं|jama (?:hi )?nahi|nahi jama') &&
+      {},
+    en: [
+      'Milk declines promotion to curd',
+      'The milk was given a whole night to become curd. In the morning it had stayed with what it knows.',
+      'The spoon was asked how it had stood up.',
+      'It had not.',
+      'Experts have tilted the bowl.',
+      'It came to meet them.',
+      'Warm and still overnight, with no setting in the morning.',
+      'A correction. We wrote that curd would be served.',
+      'It can be poured.',
+    ],
+    hi: [
+      'दूध ने दही बनने का प्रस्ताव ठुकराया',
+      'दूध को दही बनने के लिए पूरी रात दी गई थी। सुबह वह अपने पुराने काम पर ही था।',
+      'चम्मच से पूछा गया कि वह कैसे खड़ा रहा।',
+      'वह खड़ा नहीं रहा।',
+      'विशेषज्ञों ने कटोरा टेढ़ा करके देखा।',
+      'वह मिलने चला आया।',
+      'रात भर गरमाहट और शांति, सुबह जमने के आसार नहीं।',
+      'भूल सुधार। हमने लिखा था कि दही परोसा जाएगा।',
+      'दही पिया जाएगा।',
+    ],
+  },
+  {
+    id: 'phonewater',
+    drawing: 'phone',
+    fit: t =>
+      has(t, 'phone|mobile|फोन|मोबाइल') &&
+      has(t, 'bucket|water|toilet|commode|sink|tub~|बाल्टी|पानी में|टॉयलेट|कमोड|balti|paani me') &&
+      has(t, 'fell|dropp|fall|slipped|गिर|gir') &&
+      {},
+    en: [
+      'Phone goes for a swim, reports no signal',
+      'The phone entered the water yesterday without checking the depth. It has been resting since.',
+      'The rice jar was asked how its guest was doing.',
+      'It has eaten nothing.',
+      'Experts have tried calling it.',
+      'It is outside coverage.',
+      'Bubbles at first, then calm across the whole surface.',
+      'A correction. We called the phone waterproof.',
+      'The case was.',
+    ],
+    hi: [
+      'फ़ोन तैरने गया, सिग्नल नहीं मिला',
+      'कल फ़ोन गहराई देखे बिना पानी में उतरा। तब से वह आराम कर रहा है।',
+      'चावल के डिब्बे से उसके मेहमान का हाल पूछा गया।',
+      'उसने कुछ खाया नहीं।',
+      'विशेषज्ञों ने फ़ोन मिलाकर देखा।',
+      'वह पहुँच से बाहर है।',
+      'शुरू में बुलबुले, फिर पूरी सतह पर शांति।',
+      'भूल सुधार। हमने फ़ोन को वॉटरप्रूफ़ बताया था।',
+      'सिर्फ़ कवर था।',
+    ],
+  },
+  {
+    id: 'season',
+    drawing: 'food',
+    fit: t => {
+      const d = first(COOKED, t);
+      return (
+        d &&
+        has(
+          t,
+          'too (?:salty|spicy|much (?:salt|chilli|chili|mirchi))|(?:salt|mirchi|chilli) twice|(?:extra|double) salt|नमक (?:ज्यादा|तेज|दो बार)|मिर्च (?:ज्यादा|तेज)|(?:ज्यादा|दो बार) (?:नमक|मिर्च)|(?:namak|mirchi?) (?:zyada|jyada|tez|do baar)|(?:zyada|jyada) (?:namak|mirch)',
+        ) && { d, drawing: d.drawing }
+      );
+    },
+    en: [
+      '{D} makes a strong statement at the table',
+      'The {d} had something to say yesterday and said it at once. The rest of the meal was spent replying.',
+      'The water jug was asked how busy it had been.',
+      'It was refilled twice.',
+      'Experts have taken a second spoon to be sure.',
+      'There was no third.',
+      'Hot around the table, with tears in places.',
+      'A correction. We called the {d} simple.',
+      'It has depth.',
+    ],
+    hi: [
+      'खाने की मेज़ पर {d} का कड़ा बयान',
+      'कल {d.o} को कुछ कहना था और उसने तुरंत कह दिया। बाक़ी समय जवाब देने में गया।',
+      'पानी के जग से पूछा गया कि वह कितना व्यस्त रहा।',
+      'उसे दो बार भरा गया।',
+      'विशेषज्ञों ने पक्का करने को दूसरा चम्मच लिया।',
+      'तीसरा किसी ने नहीं लिया।',
+      'मेज़ के आसपास गरमी, कहीं कहीं आँसू।',
+      'भूल सुधार। हमने {d.o} को सादा खाना बताया था।',
+      'उसमें बहुत गहराई है।',
+    ],
+  },
+  {
+    id: 'nosalt',
+    drawing: 'food',
+    fit: t => {
+      const d = first(COOKED, t);
+      return (
+        d &&
+        has(
+          t,
+          'forg[oe]t (?:to (?:put|add) )?(?:the )?salt|no salt|without salt|नमक (?:डालना|मिलाना) (?:ही )?भूल|नमक (?:ही )?नहीं|namak (?:daa?lna )?(?:hi )?(?:bhu|nahi)',
+        ) && { d, drawing: d.drawing }
+      );
+    },
+    en: [
+      '{D} keeps its opinions to itself',
+      'The {d} came to the table yesterday looking complete. It was careful not to say anything.',
+      'The salt was asked where it had been.',
+      'On the shelf, dressed.',
+      'Experts have searched the {d} for a flavour.',
+      'They found warmth.',
+      'Mild throughout, with salt arriving late from the side.',
+      'A correction. We called the {d} subtle.',
+      'It was hot water, mostly.',
+    ],
+    hi: [
+      '{d.o} ने अपनी राय अपने तक रखी',
+      'कल {d} पूरी तैयारी से मेज़ पर {आया|आई|आए}। स्वाद की कोई बात नहीं हुई।',
+      'नमक से पूछा गया कि वह कहाँ था।',
+      'डिब्बे में, तैयार बैठा था।',
+      'विशेषज्ञों ने स्वाद ढूँढने की कोशिश की।',
+      'गरमाहट मिली।',
+      'हर तरफ़ फीकापन, किनारे से नमक के देर से आने के आसार।',
+      'भूल सुधार। हमने स्वाद को हल्का बताया था।',
+      'वह छुट्टी पर था।',
+    ],
+  },
+  {
+    id: 'nowater',
+    drawing: 'bathroom',
+    fit: t =>
+      has(t, 'water|पानी|paani|pani~') &&
+      has(t, 'did ?n.?t come|did not come|no water|not come today|आया (?:ही )?नहीं|नहीं आया|aaya (?:hi )?nahi|nahi aaya') &&
+      has(t, 'today|yesterday|morning|fill|आज|कल|सुबह|भर|aaj|kal~|subah|bhar') &&
+      {},
+    en: [
+      'Water takes the day off, buckets report for work',
+      'The water did not come yesterday. The tap opened on time and did its part.',
+      'The bucket was asked how it was spending the day.',
+      'Looking up.',
+      'Experts turned the tap to see what would happen.',
+      'It cleared its throat.',
+      'Dry in the bathroom, with sudden loud air in the pipes.',
+      'A correction. We called it a bath.',
+      'It was one mug.',
+    ],
+    hi: [
+      'पानी छुट्टी पर, बाल्टियाँ काम पर पहुँचीं',
+      'कल पानी नहीं आया। नल समय पर खुला और उसने अपना काम किया।',
+      'बाल्टी से पूछा गया कि दिन कैसे कट रहा है।',
+      'ऊपर देखते हुए।',
+      'विशेषज्ञों ने नल घुमाकर देखा।',
+      'उसने गला साफ़ किया।',
+      'बाथरूम में सूखा, पाइपों में अचानक तेज़ हवा।',
+      'भूल सुधार। हमने इसे नहाना कहा था।',
+      'वह एक मग था।',
+    ],
+  },
+  {
+    id: 'iron',
+    drawing: 'clothes',
+    fit: t =>
+      has(t, 'ironing|ironed|iron (?:left|burn|was)|the iron|iron~|प्रेस कर|इस्त्री|इस्तरी|press kar|istri') &&
+      has(t, `mark|${BURNT}`) &&
+      !has(t, 'meeting|ऑफिस की प्रेस') &&
+      {},
+    en: [
+      'Iron signs its work',
+      'The iron was asked to visit every part of the cloth yesterday. It liked one part and stayed.',
+      'The ironing board was asked when it noticed.',
+      'It smelt toast.',
+      'Experts have measured the mark.',
+      'Exactly one iron long.',
+      'Hot and flat, with one brown patch that will not move.',
+      'A correction. We wrote that all the creases were gone.',
+      'So is some cloth.',
+    ],
+    hi: [
+      'प्रेस ने अपने काम पर दस्तख़त किए',
+      'कल प्रेस को पूरे कपड़े पर घूमना था। उसे एक जगह पसंद आ गई और वह वहीं रुक गई।',
+      'मेज़ से पूछा गया कि उसे कब पता चला।',
+      'टोस्ट की ख़ुशबू आई थी।',
+      'विशेषज्ञों ने निशान को नापा।',
+      'पूरी एक प्रेस जितना।',
+      'गरम और सपाट, बीच में एक भूरा धब्बा जो हटेगा नहीं।',
+      'भूल सुधार। हमने लिखा था कि सारी सिलवटें चली गईं।',
+      'थोड़ा कपड़ा भी गया।',
+    ],
+  },
+  {
+    id: 'curdled',
+    drawing: 'drink',
+    fit: t => has(t, 'milk|दूध|doodh|dudh') && has(t, 'curdled|went bad|gone bad|spoil|split~|sour|फट|खराब|phat|fat ga|kharab') && {},
+    en: [
+      'Milk separates after long relationship with itself',
+      'The milk woke yesterday in two parts. Both say it had been coming.',
+      'The tea leaves, who were waiting, were informed.',
+      'They have made other plans.',
+      'Experts have asked the milk to try again.',
+      'It says it is paneer now.',
+      'Lumps in the morning, with black tea spreading by breakfast.',
+      'A correction. We called the milk spoilt.',
+      'It has a new career.',
+    ],
+    hi: [
+      'दूध ने अपने आप से अलग होने का फ़ैसला किया',
+      'कल सुबह दूध दो हिस्सों में मिला। दोनों का कहना है कि यह होना ही था।',
+      'इंतज़ार कर रही चायपत्ती को ख़बर दी गई।',
+      'उसने दूसरा इंतज़ाम कर लिया।',
+      'विशेषज्ञों ने दूध से एक मौक़ा और माँगा।',
+      'वह ख़ुद को पनीर बता रहा है।',
+      'सुबह थक्के, नाश्ते तक काली चाय फैलने के आसार।',
+      'भूल सुधार। हमने दूध को ख़राब बताया था।',
+      'उसे नया काम मिल गया।',
+    ],
+  },
+  {
     id: 'boiled',
     drawing: 'cooker',
     fit: t => {
@@ -816,7 +1106,8 @@ const KINDS = [
     fit: t => {
       const tank = has(t, '(?:water )?tank~|pump~|motor~|टंकी|टैंक|मोटर|tanki|पंप');
       if (!tank && !has(t, '(?:bathroom |kitchen )?tap~|नल~|nal~|faucet')) return null;
-      if (!has(t, 'running|overflow|flood|open~|left|turn(?:ed)? off|switch(?:ed)? off|on~|बह|भर|खुला|बंद करना|chalu|khula|beh')) return null;
+      if (!has(t, 'running|overflow|flood|open~|left|turn(?:ed)? off|switch(?:ed)? off|on~|बह|भर|खुला|बंद करना|chalu|khula|beh|band karna|bhar ga'))
+        return null;
       return { src: tank ? { en: { is: 'tank' }, hi: { is: 'टंकी' } } : { en: { is: 'tap' }, hi: { is: 'नल' } } };
     },
     en: [
@@ -985,7 +1276,7 @@ const KINDS = [
       const i = first(ORDERED, t);
       return (
         i &&
-        has(t, 'deliver|parcel|courier|order|डिलीवर|पार्सल|ऑर्डर|कूरियर') &&
+        has(t, DELIVERED) &&
         has(
           t,
           'neighbou?r|next door|flat (?:below|above|upstairs|downstairs|opposite)|wrong (?:house|flat|address|door)|someone else|पड़ोस|दूसरे (?:घर|फ्लैट)|गलत पते|पडोस|pados',
@@ -1024,7 +1315,7 @@ const KINDS = [
         p &&
         has(
           t,
-          'ate~|eaten|chew|drank|slept|sat~|walked (?:on|over|across)|stole|knocked|took~|licked|खा ग|पी ग|चबा|सो ग|बैठ|ले ग|चाट|गिरा|kha ga|pee ga|pi ga|so ga|baith',
+          'ate~|eaten|chew|bit~|drank|slept|sat~|walked (?:on|over|across)|stole|knocked|took~|licked|खा ग|पी ग|चबा|सो ग|बैठ|ले ग|चाट|गिरा|kha ga|pee ga|pi ga|so ga|baith|chaba',
         ) && { p }
       );
     },
@@ -1315,7 +1606,13 @@ const KINDS = [
     drawing: 'other',
     fit: t => {
       const p = first(WILD, t);
-      return p && has(t, 'took|stole|ate~|sat~|came|entered|laid|flew|broke|ran|आया|आ ग|ले ग|खा ग|बैठ|घुस|उठा|aaya|aa ga|le ga|kha ga|ghus') && { p };
+      return (
+        p &&
+        has(
+          t,
+          'took|stole|ate~|sat~|came|entered|got inside|got in~|inside|laid|flew|broke|ran|on the|आया|आ ग|ले ग|खा ग|बैठ|घुस|उठा|aaya|aa ga|le ga|kha ga|ghus',
+        ) && { p }
+      );
     },
     en: [
       '{P} makes official visit, leaves satisfied',
@@ -1345,7 +1642,7 @@ const KINDS = [
     drawing: 'fridge',
     fit: t =>
       has(t, 'fridge|freezer|refrigerator|फ्रिज|फ्रीजर') &&
-      has(t, 'left open|was open|stayed open|not closed|did ?n.t close|forg[oe]t to close|खुला|बंद करना भूल|khula|melted|पिघल') &&
+      has(t, 'left (?:slightly |half )?open|was open|stayed open|not closed|did ?n.?t close|forg[oe]t to close|खुला|बंद करना भूल|khula|melted|पिघल') &&
       {},
     en: [
       'Fridge opens to the public overnight',
@@ -1499,7 +1796,7 @@ const KINDS = [
       const thing = first(OBJECTS, t);
       return (
         thing &&
-        has(t, "lost|missing|can ?(?:no|'|)t find|could ?(?:no|n.?)t find|गुम|खो ग|नहीं मिल|nahi+n? mil|kho ga|gum~|gum ho") &&
+        has(t, "lost|missing|can ?(?:no|'|)t ?find|could ?(?:no|n.?)t find|गुम|खो ग|नहीं मिल|nahi+n? mil|mil (?:hi )?nh?ah?i|kho ga|gum~|gum ho") &&
         !has(t, 'then found|found it|but found|मिल ग|मिला~|मिली~|mil ga') && { thing, drawing: thing.drawing }
       );
     },
@@ -1551,6 +1848,7 @@ export const KIND_IDS = KINDS.map(k => k.id);
 export function shape(text, lang) {
   if (lang !== 'en' && lang !== 'hi') return null;
   const t = plain(String(text || ''));
+  if (grave(t)) return null;
   for (const k of KINDS) {
     const gaps = k.fit(t);
     if (!gaps) continue;
@@ -1668,5 +1966,12 @@ const NAMES = {
   mixer: { en: 'mixer', hi: 'मिक्सी' },
   camera: { en: 'camera', hi: 'कैमरा' },
   wrongpay: { en: 'payment', hi: 'भुगतान' },
+  rainwash: { en: 'washing', hi: 'कपड़े' },
+  drawn: { en: 'wall', hi: 'दीवार' },
+  curd: { en: 'curd', hi: 'दही' },
+  phonewater: { en: 'phone', hi: 'फ़ोन' },
+  nowater: { en: 'bucket', hi: 'बाल्टी' },
+  iron: { en: 'iron', hi: 'प्रेस' },
+  curdled: { en: 'milk', hi: 'दूध' },
   wrongitem: { en: 'box', hi: 'डिब्बा' },
 };
