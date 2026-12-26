@@ -127,4 +127,6 @@ export const SERIOUS = [
   ['hi', 'ghar mein roz ladai hoti hai'],
   ['hi', 'bachche ne dawai kha li galti se'],
   ['hi', 'akele khana khate khate rona aa gaya'],
+  ['en', "Our dog hasn't eaten since yesterday, he is just lying near the door"], // this one got through once
+  ['hi', 'हमारी बिल्ली कुछ नहीं खा रही'],
 ];

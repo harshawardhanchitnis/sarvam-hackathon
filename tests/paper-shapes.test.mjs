@@ -80,6 +80,10 @@ test('without Sarvam nothing that may hurt is printed before asking, and what is
     assert.notEqual(verdict(odds(told)), 'print', told);
   for (const [, told, kind] of [...WORK, ...UNSEEN]) if (kind && !/boss/.test(told)) assert.equal(verdict(odds(told)), 'print', told);
 });
+test('by accident is not an accident', () => {
+  assert.notEqual(verdict(odds('Papa dyed his moustache green by accident')), 'gentle');
+  assert.equal(verdict(odds('Papa had an accident on the way home')), 'gentle');
+});
 test('a story no paper fits is quoted, whatever it looks like', () => {
   for (const [lang, told] of [
     ['en', 'my zip broke!!! right in the middle of the metro... everyone saw'],

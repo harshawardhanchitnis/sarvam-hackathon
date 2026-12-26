@@ -204,7 +204,7 @@ const grave = t =>
   SERIOUS.test(t.replace(/(phone|mobile|battery|laptop|inverter|charger|internet|wi-?fi|bulb|car|scooter) (?:has |had |just )?died/g, '$1'));
 export const serious = text => grave(plain(String(text || '')));
 const SERIOUS = say(
-  'die~|died|dead~|death|passed away|funeral|cremat|suicide|kill (?:my|him|her)|hospital|surgery|operation|cancer|fractur|bleed|blood|stitches|unconscious|faint|fever|vomit|poison|electrocut|accidents?~|ambulance|fire (?:broke|start)|caught fire|on fire|gas leak|leaking gas|smell of gas|short circuit|blister|(?:badly|severely) burnt?|burnt? (?:my|his|her|the baby.s) (?:hand|finger|arm|leg|face|foot|tongue)|(?:hand|arm|finger|face|leg)s? (?:is |are |was |got )?(?:badly )?burn|hit me|beat(?:s|ing)? me|robbed|theft|मर ग|मौत|मृत्यु|देहांत|गुजर ग|नहीं रह[ीे]~|उठी (?:ही )?नहीं|अस्पताल|ऑपरेशन|कैंसर|हड्डी|खून|बेहोश|बुखार|उल्टिय|जहर|करंट|दुर्घटना|एक्सीडेंट|आग लग|गैस (?:लीक|की बदबू)|लीक हो|शॉर्ट सर्किट|छाले|(?:हाथ|उंगली|पैर|चेहरा|जीभ) (?:\\S+ )?जल|मारता|चोरी|mar ga[yi]|maut|dehant|guzar ga|uthi (?:hi )?nahi|hospital|operation|bukhar|khoon|behosh|accident~|aag lag|gas leak|haath (?:\\S+ )?jal|chori',
+  'die~|died|dead~|death|passed away|funeral|cremat|suicide|kill (?:my|him|her)|hospital|surgery|operation|cancer|fractur|bleed|blood|stitches|unconscious|faint|fever|vomit|poison|electrocut|(?<!by )accidents?~|ambulance|fire (?:broke|start)|caught fire|on fire|gas leak|leaking gas|smell of gas|short circuit|blister|(?:badly|severely) burnt?|burnt? (?:my|his|her|the baby.s) (?:hand|finger|arm|leg|face|foot|tongue)|(?:hand|arm|finger|face|leg)s? (?:is |are |was |got )?(?:badly )?burn|hit me|beat(?:s|ing)? me|robbed|theft|मर ग|मौत|मृत्यु|देहांत|गुजर ग|नहीं रह[ीे]~|उठी (?:ही )?नहीं|अस्पताल|ऑपरेशन|कैंसर|हड्डी|खून|बेहोश|बुखार|उल्टिय|जहर|करंट|दुर्घटना|एक्सीडेंट|आग लग|गैस (?:लीक|की बदबू)|लीक हो|शॉर्ट सर्किट|छाले|(?:हाथ|उंगली|पैर|चेहरा|जीभ) (?:\\S+ )?जल|मारता|चोरी|mar ga[yi]|maut|dehant|guzar ga|uthi (?:hi )?nahi|hospital|operation|bukhar|khoon|behosh|accident~|aag lag|gas leak|haath (?:\\S+ )?jal|chori',
 );
 
 // People and animals who are lost, hurt or sad, quarrels, and work or money that is gone. Too careful on purpose
@@ -222,6 +222,8 @@ const TENDER = say(
   [
     `(?:${WHO}|${PET})${NEAR}(?:${GONE}|fell (?!asleep)|fallen|slipped|hurt|injur|swallow|crying|cried|not (?:talking|speaking)|drunk|sick~|ill~|unwell|dizzy|old age home)`,
     `(?:lost|missing) ${PET}`,
+    `${PET}${NEAR}(?:n.t~|not~|never|lying|limp|vet~|weak|quiet|strange)`,
+    `(?:${PET_HI}|${PET_LATIN})${NEAR}(?:नहीं|चुप|पड़ा|सुस्त|nahi|chup|pada~|sust)`,
     `(?:i|he|she|they) (?:fell (?!asleep)|slipped|was hit)|hit (?:his|her|my) head|cut my (?:finger|hand)|skidded`,
     'fight~|fought|quarrel|argument|divorce|break ?up|broke up|separated|drunk|not (?:talking|speaking|spoken) to|lonely|alone~|cry~|crying|depress|threw a|lost (?:his|her|my|their) job|laid off|fired~|loan~|debt|anniversary|bottle in (?:her|his) mouth|phenyl|medicines?~|tablets?~',
     `${WHO_HI}${NEAR}(?:गिर (?:ग|पड)|फिसल|खो ग|गुम|गायब|नहीं लौट|बीमार|चक्कर|रो रह|बात नहीं|छोड़ ग|चल बसे|बीच नहीं|नहीं खा|खाया नहीं|के जाने)`,
@@ -1222,7 +1224,7 @@ const KINDS = [
     drawing: 'laptop',
     fit: t =>
       has(t, 'wi-?fi|internet|router|net~|वाईफाई|वाई-फाई|इंटरनेट|राउटर|नेट~') &&
-      has(t, 'down|not working|stopp|gone|went|blink|red~|recharge|disconnect|बंद|नहीं चल|चला ग|खत्म|band|nahi chal|khatam|chala ga') &&
+      has(t, 'down|not working|stop+e?d?|gone|went|blink|red~|recharge|disconnect|बंद|नहीं चल|चला ग|खत्म|band|nahi chal|khatam|chala ga') &&
       {},
     en: [
       'Internet leaves, family meets in living room',
@@ -1477,7 +1479,10 @@ const KINDS = [
     drawing: 'food',
     fit: t =>
       has(t, 'curd|yogh?urt|दही|dahi') &&
-      has(t, 'did ?n.?t set|not set|never set|starter|जमा (?:ही )?नहीं|नहीं जमा|जमी नहीं|jama (?:hi )?nahi|nahi jama') &&
+      has(
+        t,
+        'did ?n.?t set|not set|never set|starter|जमा (?:ही )?नहीं|नहीं जमा|जमी नहीं|jama (?:hi )?nahi|nahi jama|जमाना (?:ही )?भूल|jamana (?:hi )?bh',
+      ) &&
       {},
     en: [
       'Milk declines promotion to curd',
@@ -2008,7 +2013,7 @@ const KINDS = [
     fit: t =>
       has(
         t,
-        '(?:power|electricity|current|light) (?:went|cut|failed|was cut|is gone)|power ?cut|बिजली (?:चली|गुल|कट)|लाइट (?:चली|गुल)|बत्ती (?:चली|गुल)|bijli (?:chali|gul)|light chali',
+        '(?:power|electricity|current|light) (?:went|cut|failed|was cut|is gone)|power ?cut|बिजली (?:चली|गुल|कट)|लाइट (?:चली|गुल)|बत्ती (?:चली|गुल)|bijli (?:chali|gul)|li(?:ght|te) (?:chali|gul)',
       ) && {},
     en: [
       'Electricity steps out at an important moment',
@@ -2456,7 +2461,10 @@ const KINDS = [
       const thing = first(OBJECTS, t);
       return (
         thing &&
-        has(t, "lost|missing|can ?(?:no|'|)t ?find|could ?(?:no|n.?)t find|गुम|खो ग|नहीं मिल|nahi+n? mil|mil (?:hi )?nh?ah?i|kho ga|gum~|gum ho") &&
+        has(
+          t,
+          "lost|missing|can ?(?:no|'|)t ?find|could ?(?:no|n.?)t find|not there|has gone somewhere|no idea where|गुम|खो ग|नहीं मिल|पता नहीं (?:कहां|किधर)|nahi+n? mil|mil (?:hi )?nh?ah?i|kho ga|gum~|gum ho",
+        ) &&
         !has(t, 'then found|found it|but found|मिल ग|मिला~|मिली~|mil ga') && { thing, drawing: thing.drawing }
       );
     },
