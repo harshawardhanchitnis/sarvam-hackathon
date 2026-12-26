@@ -18,6 +18,8 @@ Tell it something small that happened at home. A very serious editor reads it to
 
 `public/paper` · `api/paper-*.js` · `tools/paper` · [how it works](public/paper/README.md)
 
+[Watch the Editor read the news](docs/hasna-mana-hai-editor-reads.mp4) (17 seconds, with sound). The voice is Sarvam's Bulbul v4 Flash.
+
 ![The Editor tries not to laugh, his cheeks swell, and then the grey page bursts into colour](docs/newspaper.webp)
 
 ## What Sarvam does here
