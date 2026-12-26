@@ -36,10 +36,14 @@ export const voiceOf = (lang, line) => ({
 });
 const speak = async (text, lang, line, keep) =>
   new Response(await sayStream(text, voiceOf(lang, line)), {
-    headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': keep && !MOCK ? 'public, max-age=86400, s-maxage=31536000' : 'no-store' },
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      'Cache-Control': keep && !MOCK ? 'public, max-age=86400, s-maxage=31536000' : 'no-store',
+    },
   });
 
 export const GET = guard(async request => {
+  if (!new URL(request.url).search) return new Response(null, { status: 204 }); // only to wake the server, before the first line is needed
   const q = new URL(request.url).searchParams,
     lang = q.get('lang'),
     line = q.get('line'),
@@ -49,7 +53,10 @@ export const GET = guard(async request => {
     ? STOCK.includes(stock) && stockText(stock, lang)
     : LINES.includes(line) && NEWS.find(n => n.id === q.get('paper'))?.[lang]?.[line];
   // Only this one spelling of the address: anything added to it would be a new address to the network, and paid for again.
-  if (!text || new URL(request.url).search !== (stock ? `?stock=${stock}&lang=${lang}` : `?paper=${q.get('paper')}&lang=${lang}&line=${line}`))
+  if (
+    !text ||
+    new URL(request.url).search !== (stock ? `?stock=${stock}&lang=${lang}` : `?paper=${q.get('paper')}&lang=${lang}&line=${line}`)
+  )
     throw new Refusal(404, 'no such line');
   limit(request, 'paper-stock', { times: 200, minutes: 60 }); // a whole office can share one address, and each line is made only once
   limit(null, 'paper-stock', { times: 400, minutes: 1440 }); // some requests get past the network's memory, so there is an end to it

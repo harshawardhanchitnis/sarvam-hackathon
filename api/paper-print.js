@@ -330,6 +330,8 @@ async function edit({ clip, typed }, send, gone) {
   send({ done: true });
 }
 
+// Asked for while somebody is still telling their story, so that the server is awake when the story comes
+export const GET = () => new Response(null, { status: 204 });
 export const POST = guard(async request => {
   limit(request, 'paper-print', { times: 20, minutes: 60 });
   const typed = (request.headers.get('content-type') || '').includes('json') ? await request.json().catch(() => ({})) : null;

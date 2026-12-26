@@ -215,6 +215,7 @@ function tongues() {
 // ---------- guessing ----------
 const started = {}, ear = openEar(); const words = text => { $('micWord').textContent = text; };
 async function allow(kept) {
+  for (const api of [LINE.guess, '/api/line-say']) fetch(api).catch(() => {});          // so the server is awake when the guess comes
   keep = kept; words('Your browser is asking. Please allow the microphone.');
   try { mic = await openMic({ ctx: wake() }); } catch (e) { words(!navigator.mediaDevices?.getUserMedia ? 'This app’s own browser has no microphone. Open the page in Chrome or Safari, or send a voice note.' : e?.name === 'NotFoundError' ? 'There’s no microphone here. You can send a voice note instead.' : 'The microphone is blocked here. Allow it in your browser’s settings, or send a voice note.'); return; }
   await opened; words(''); $('agree').close('yes'); hurry(); leave(); mode = 'ready'; say($('hold'), LINE.hold); tell(LINE.ready);

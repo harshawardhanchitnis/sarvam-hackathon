@@ -4,6 +4,7 @@ import { sayStream } from './_sarvam.js';
 import { DAY, passes, spoken, WHO } from './line-guess.js';
 
 const used = new Map();          // a sentence is for hearing once, and twice more if the network drops it
+export const GET = () => new Response(null, { status: 204 });          // only wakes the server, while somebody is still thinking about their guess
 export const POST = guard(async request => {
   limit(request, 'line-say', { times: 30, minutes: 10 });
   const ask = await request.json().catch(() => ({})), text = String(ask.text || ''), lang = spoken(ask.lang);

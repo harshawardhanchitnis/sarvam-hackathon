@@ -26,4 +26,8 @@ test('big files are kept by the browser for a day, pages are not', async () => {
   for (const f of ['/paper/yamnet.tflite', '/line/fonts/anek-first.woff2']) assert.match((await get(f)).headers.get('cache-control'), /max-age=86400(?!.*immutable)/, 'a day, and not for ever: the names stay the same when the files change');
   assert.doesNotMatch((await get('/line/page.js')).headers.get('cache-control') || '', /max-age=[1-9]/);
 });
+test('a page can wake the server before it is needed, and nothing is made or paid for', async () => {
+  for (const name of ['paper-print', 'paper-say', 'line-say']) { const r = await get('/api/' + name); assert.equal(r.status, 204, name); assert.equal(await r.text(), '', name); }
+  assert.equal(typeof (await (await get('/api/line-guess')).json()).open, 'boolean');
+});
 test('a wrong address gets a kind page', async () => { const r = await get('/nothing/here'); assert.equal(r.status, 404); assert.match(await r.text(), /Back to the start/); });

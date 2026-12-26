@@ -36,7 +36,11 @@ const PRESS = 3600,
   LATE = 11500, // the press always runs this long; after LATE a ready-made paper is read instead
   DEAF = 8000, // when nothing has been heard by then, he cannot hear today
   LAST = 900; // its last two strokes, the knife, and a breath
-export const EXAMPLES = ['Salt went into the tea', 'The keys were in the fridge', 'Ten minutes in the lift, and nobody had pressed the button'];
+export const EXAMPLES = [
+  'Salt went into the tea',
+  'The keys were in the fridge',
+  'Ten minutes in the lift, and nobody had pressed the button',
+];
 // Our own jokes in the nine languages after Hindi and English. Asked for when a story is told, in case he has to write it by hand
 const drawer = lang => (knows(lang) ? Promise.resolve() : import('./pool.js').then(learn).catch(() => {}));
 let spare = null,
@@ -57,6 +61,7 @@ export async function tell(lang) {
   bright(false);
   const from = now.scene;
   show('tell');
+  if (!window.PREVIEW) for (const name of ['paper-print', 'paper-say']) fetch('/api/' + name).catch(() => {}); // so the server is awake when the story comes
   idle('One small thing. A lost slipper, burnt toast. Say it in any of 11 languages.');
   $('story').value = '';
   if (from !== 'sorry' && from !== 'press' && from !== 'ask') {
