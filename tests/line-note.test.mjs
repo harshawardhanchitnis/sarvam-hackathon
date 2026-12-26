@@ -45,6 +45,8 @@ test('without credits: a note waits for its words, somebody writes them down, an
   const [, { guess: b }] = await ask({ ...note, text: 'लग्नाची वेबसाइट', lang: 'mr', english: 'A wedding website' }); assert.equal(b.lang, 'mr-IN'); assert.equal(b.words.length, 2); assert.equal(b.english, 'A wedding website'); assert.equal(b.right, null); assert.equal((await ask({ ...note, text: 'x', adult: false }))[0], 422, 'typing it changes nothing about consent');
   assert.equal((await counts()).guess || 0, spent, 'not one paid call'); const [, { guess: same }] = await ask({ id: b.id, do: 'hear' }); assert.equal(same.text, b.text); assert.equal((await counts()).guess || 0, spent, 'what has words is not heard again');
   const [, { guess: c }] = await ask(note), [st, { guess: heard }] = await ask({ id: c.id, do: 'hear' }); assert.equal(st, 200); assert.ok(heard.text && heard.words.length); assert.equal((await counts()).guess, spent + 1); assert.equal((await read(c.id)).state, 'waiting', 'and it still needs a yes');
+  for (const more of [{ again: true }, { again: true, lang: 'xx' }, { lang: 'ta' }]) assert.equal((await ask({ id: b.id, do: 'hear', ...more }))[1].guess.text, b.text); assert.equal((await counts()).guess, spent + 1, 'only again, and only once somebody has said which language it is');
+  const [, { guess: d }] = await ask({ id: b.id, do: 'hear', again: true, lang: 'ta' }); assert.notEqual(d.text, b.text); assert.equal(d.state, 'waiting'); assert.equal((await counts()).guess, spent + 2);
 });
 
 test('Hindi, Marathi and English are told apart, also when they are typed in English letters', async () => {

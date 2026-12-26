@@ -32,11 +32,14 @@ function card(g) {
   const lang = choose(g.lang), words = () => ({ text: text.value, lang: lang.value, english: english.value, name: name.value }), busy = async (b, work) => { b.disabled = true; await work(); b.disabled = false; };
   const flags = [g.right && 'Right guess. Keep it hidden until Tuesday', g.fit === false && 'Listen carefully before showing this', g.practice && 'Practice, not a real guess', !g.text && 'Waiting for its words: listen and write them down below. That costs nothing', g.text && g.right == null && !g.practice && 'Nobody has checked whether this is right. If it is, keep it hidden until Tuesday'];
   const facts = [NAMES[(g.lang || '').split('-')[0]] || g.lang, g.seconds + ' seconds', new Date(g.at).toLocaleString(), 'agreed: ' + (g.agreed?.how || 'unknown')];
+  // Sarvam often takes one word alone for another language. Once somebody says which it is, it can listen again
+  const spend = button('', '', b => { if (b.dataset.sure) return busy(b, () => send(g.id, 'hear', { lang: lang.value, again: true })); b.dataset.sure = 1; b.textContent = 'Spend about 0.1 credit?'; setTimeout(label, 4000); });
+  const label = () => { delete spend.dataset.sure; spend.hidden = !!g.text && (!lang.value || lang.value === (g.lang || '').split('-')[0]); spend.textContent = g.text ? `Have Sarvam listen again in ${NAMES[lang.value]}` : 'Ask Sarvam, for credits'; }; lang.onchange = label; label();
   return make('article', {}, ...flags.filter(Boolean).map(f => make('span', { className: 'flag', textContent: f })), make('p', { textContent: facts.filter(Boolean).join(' · ') }), said, make('label', { textContent: 'Language' }, lang), meant, who, make('div', { className: 'row' },
     button('Listen', 'listen', b => play(g, b)),
     button(on ? 'Hide it' : 'Yes, show it', on ? '' : 'yes', b => busy(b, async () => { const next = !on && cards.get(g.id).nextElementSibling; if (!on && !text.value.trim()) { text.focus(); return tell('Please write down what they said first.'); } if (await send(g.id, on ? 'hide' : 'show', words()) && !on) { go(next || $('waiting').firstElementChild); tell(next || $('waiting').firstElementChild ? 'It’s in the line. Here is the next one.' : 'It’s in the line. Nobody else is waiting.'); } })),
     button('Save the words', '', b => busy(b, () => send(g.id, 'words', words()))),
-    ...(g.text ? [] : [button('Ask Sarvam, for credits', '', b => { if (b.dataset.sure) return busy(b, () => send(g.id, 'hear')); b.dataset.sure = 1; b.textContent = 'Spend about 0.1 credit?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Ask Sarvam, for credits'; }, 4000); })]),
+    spend,
     button('Delete', 'no', b => { if (b.dataset.sure) return busy(b, () => send(g.id, 'remove')); b.dataset.sure = 1; b.textContent = 'Delete for good?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Delete'; }, 4000); })));
 }
 // Waiting ones have the newest on top. Those on the page are in the order visitors hear them.

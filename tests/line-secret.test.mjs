@@ -57,6 +57,11 @@ test('words are asked for in the speaker’s own script, and in the language the
   await go(); assert.match(heard, /name="mode"\r\n\r\ntranscribe/); assert.match(heard, /name="language_code"\r\n\r\nunknown/);
   for (const [lang, asks] of [['ta', 'ta-IN'], ['od', 'od-IN'], ['xx', 'unknown'], ['constructor', 'unknown'], ['', 'unknown']]) { await (await send('&lang=' + lang)).text(); assert.ok(heard.includes(`name="language_code"\r\n\r\n${asks}\r\n`), lang); }
 });
+test('a voice note is heard in the language the builder says it is in', async () => {
+  const { POST: owner } = await import('../api/line-owner.js'), ask = async o => (await owner(new Request('http://x/api/line-owner', { method: 'POST', headers: { 'x-owner': 'correct%20horse%20battery' }, body: JSON.stringify(o) }))).json(), inLang = code => assert.ok(heard.includes(`name="language_code"\r\n\r\n${code}\r\n`), code);
+  const { guess } = await ask({ do: 'note', sound: Buffer.from(clip).toString('base64'), type: 'audio/wav', adult: true, agreed: 'typed haan', hear: true }); inLang('unknown'); await ask({ id: guess.id, do: 'hear', again: true, lang: 'ta' }); inLang('ta-IN');
+  await ask({ do: 'note', sound: Buffer.from(clip).toString('base64'), type: 'audio/wav', adult: true, agreed: 'typed haan', hear: true, lang: 'od' }); inLang('od-IN');
+});
 test('no guessing until the answer and the owner’s password are both set', async () => {
   for (const name of ['LINE_ANSWER', 'LINE_OWNER_PASSWORD']) { const was = process.env[name]; delete process.env[name]; assert.equal((await send()).status, 503); assert.equal((await (await GET(new Request('http://x/api/line-guess'))).json()).open, false); process.env[name] = was; } assert.equal((await (await GET(new Request('http://x/api/line-guess'))).json()).open, true);
 });
