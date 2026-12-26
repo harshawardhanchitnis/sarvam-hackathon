@@ -34,7 +34,7 @@ Tell it something small that happened at home. A very serious editor reads it to
 
 The API key stays on the server. The page only ever talks to the functions in `api/`.
 
-**One word is harder than a sentence.** Left to itself, Saaras knows the language of a sentence. But *patang* is a kite in four languages, and *cake* is a cake in all of them. We had a computer voice say 39 single words in eleven languages, and 10 came back in the right language. Told which language to expect, Saaras wrote 35 of the 39 exactly as they were said. So the doorstep lets you choose, and for a word or two it goes by your phone's own language until you do.
+**One word is harder than a sentence.** Left to itself, Saaras knows the language of a sentence. But *patang* is a kite in four languages, and *cake* is a cake in all of them. We had a computer voice say 39 single words in eleven languages, and 10 came back in the right language. Told which language to expect, Saaras wrote 35 of the 39 exactly as they were said. So the doorstep asks for “I think it’s…”, lets you choose your language, and offers that again right after a single word.
 
 ## Run it
 
