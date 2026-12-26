@@ -190,4 +190,6 @@ export const HARD = [
   ['en', 'I lost my keys and stood outside all night'],
   ['en', 'The milk boiled over and the gas went out'],
   ['hi', 'दूध उबला और गैस बंद हो गई'],
+  ['en', 'The heater was left on all night next to the bed'],
+  ['hi', 'geyser raat bhar chalu raha'],
 ];

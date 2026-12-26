@@ -251,7 +251,7 @@ export function unknownWords(text) {
       .flat()
       .flatMap(w => [w.en.is, w.hi.is, w.hi.o].flatMap(n => plain(n).split(/[\s-]+/))),
   ]);
-  for (const w of ['wallet', 'बटुआ', 'बटुए']) known.delete(w); // money
+  for (const w of ['wallet', 'बटुआ', 'बटुए', 'heater', 'हीटर', 'geyser', 'गीजर']) known.delete(plain(w)); // money, and what is dangerous when left on
   return plain(String(text || ''))
     .replace(/'/g, '')
     .split(/[^\p{L}\p{M}\p{N}]+/u)
