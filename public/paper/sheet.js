@@ -122,6 +122,26 @@ const split = (text, part) =>
     .filter(Boolean)
     .map(q => [q, part]);
 
+// A word longer than the column at this size is broken, as papers do: between letters that stand by themselves, never inside one.
+// The scripts of the south break without a hyphen.
+const BROKEN = 20,
+  JOINS = /[\u094d\u09cd\u0a4d\u0acd\u0b4d\u0c4d\u0ccd\u0d4d\u200d]$/;
+export function pieces(word, size, w, hyphen = '-') {
+  const total = size(word);
+  if (total <= w || !Intl.Segmenter) return [word]; // an old browser prints it small, as before
+  const letters = [];
+  for (const { segment: g } of new Intl.Segmenter().segment(word))
+    if (letters.length && (JOINS.test(letters.at(-1)) || /^[\u0d7a-\u0d7f\p{P}]/u.test(g))) letters[letters.length - 1] += g;
+    else letters.push(g);
+  const n = Math.ceil(total / (w - size(hyphen || ' ') * 1.2)),
+    out = [''];
+  for (const g of letters) {
+    if (out.length < n && out.at(-1) && size(out.at(-1) + g) > (total / n) * 1.06) out.push('');
+    out[out.length - 1] += g;
+  }
+  return out.map((q, i) => (i < out.length - 1 ? q + hyphen : q));
+}
+
 export function typeset(news, lang, k, date = new Date()) {
   const L = WORDS[lang] || WORDS.en,
     FONT = facesOf(lang),
@@ -147,7 +167,11 @@ export function typeset(news, lang, k, date = new Date()) {
   const head = AT.head,
     deck = news.deck ? fit(split(news.deck, 'deck'), FONT.slant, { w: head.w, h: 48, most: 13, least: 11, air: 0.2 }) : null,
     deckH = deck ? deck.lead * deck.rows.length + 7 : 0;
-  const title = fit(split(news.headline, 'headline'), FONT.head, { w: head.w, h: head.h - deckH, most: 42, least: 15, air: 0.03 }),
+  const whole = split(news.headline, 'headline'),
+    broken = whole.flatMap(([q, part]) =>
+      pieces(q, t => wide(t, FONT.head), head.w / BROKEN, /^(ta|te|kn|ml)$/.test(lang) ? '' : '-').map(t => [t, part]),
+    ),
+    title = fit(broken, FONT.head, { w: head.w, h: head.h - deckH, most: 42, least: broken.length > whole.length ? BROKEN : 15, air: 0.03 }),
     end = set(title, FONT.head, head.x, head.y, head.w, { kind: 'head' });
   if (deck) set(deck, FONT.slant, head.x, end + 7, head.w, { kind: 'deck' });
   // the story, then two small boxes
