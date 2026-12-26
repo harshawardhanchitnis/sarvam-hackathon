@@ -422,13 +422,14 @@ async function late({ text, lang }, { why, by, greeted }) {
   }
   const own = shape(text, lang) || sworn(text, lang, kept.told());
   if (!own) {
-    const other = await choice(
+    const paper = spare(lang),
+      other = await choice(
       `He can’t write in ${WORDS[lang]?.english || 'that language'} today.`,
       `Sarvam does that for him, and ${out}. By hand he writes only Hindi and English.`,
-      'Read today’s paper',
+      paper.lang === lang ? 'Read today’s paper' : `Read one in ${WORDS[paper.lang].english}`,
       'Go back',
     );
-    return other ? ready(spare()) : tell();
+    return other ? ready(paper) : tell();
   }
   const ours = ownVerdict(text);
   if (ours === 'gentle') return sorry('gentle');

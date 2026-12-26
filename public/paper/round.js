@@ -52,6 +52,7 @@ export const caught = who => {
   }
 };
 
+const AWAY = 'His voice is away, so he is mouthing it.';
 export async function round(news, live = null) {
   // live: a paper still being written (see tell.js)
   newAct();
@@ -59,6 +60,7 @@ export async function round(news, live = null) {
   now.live = live;
   now.read = false; // whether his voice has read a line of this paper
   $('away').hidden = true;
+  $('away').textContent = AWAY;
   by = '';
   broke = laughed = false;
   unlock();
@@ -181,7 +183,7 @@ async function duel() {
 // "Excuse me. I cannot read this." Where an actor recorded it, his voice goes halfway through, and the page goes with it
 async function breaking() {
   broke = true;
-  const at = CRACKS[now.news.lang];
+  const at = !now.live?.silent && CRACKS[now.news.lang]; // a voice that is away cannot crack
   if (at)
     quietly(
       (async () => {
@@ -253,7 +255,10 @@ async function cough() {
   now.ear?.deaf((own ? own.duration * 1000 : 700) + 200, -100);
   paper.slip();
   paper.ring(0.6);
-  if (own) now.sound.play(own, { gain: LOUD.coughs });
+  if (own) {
+    now.sound.play(own, { gain: LOUD.coughs });
+    $('away').textContent = 'His voice is away. The cough stayed.';
+  }
   return own ? own.duration : now.sound.hum('cough');
 }
 
@@ -270,6 +275,10 @@ async function giveIn() {
   paper.burst(wait);
   const own = await Promise.race([clip('laugh', now.news.lang), null]);
   laughed = !!own;
+  // he has mouthed his paper, and the laugh is a recording. So that is when his voice came back, and it stays for what he says next
+  const back = laughed && !$('away').hidden;
+  if (back && now.live) now.live.silent = false;
+  if (back) $('away').hidden = true;
   now.ear?.deaf((own ? own.duration * 1000 : 1700) + wait * 1000);
   if (own) now.sound.play(own, { gain: LOUD.laughs, late: wait });
   else now.sound.hum('haha', { late: wait + 0.04 });
@@ -280,7 +289,7 @@ async function giveIn() {
   setTimeout(() => bright(true), calm ? 0 : wait * 1000 + 360);
   kept.laughed();
   boards({ slow: true, click: () => now.sound.hum('flap') });
-  caption(by === 'editor' ? 'He broke first. You win.' : `Caught at ${secondsOf(held)}.`);
+  caption(by === 'editor' ? 'He broke first. You win.' : `Caught at ${secondsOf(held)}.`, back ? 'His voice came back for this.' : '');
   await rest(own ? Math.max(2600, (wait + own.duration) * 1000) : 2600);
   band?.level(0.35);
   await stock(by === 'editor' ? 'youWin' : 'youLaughed');

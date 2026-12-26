@@ -23,9 +23,14 @@ const pile = () => [...NEWS.filter(n => n[lang]), ...NEWS.filter(n => !n[lang])]
     return edition(n, n[lang] ? lang : 'en');
   },
   today = () => take(choice().now),
-  spare = () => {
-    // one he has recorded, for when Sarvam cannot help
-    const news = today();
+  spare = (want = lang) => {
+    // one he has recorded, for when Sarvam cannot help: in the language they told him their story in, if there is one
+    const news = today(),
+      read = n => n[want] && recorded({ id: n.id, lang: want });
+    if (news.lang !== want || !recorded(news)) {
+      const own = NEWS.find(n => n.id === news.id && read(n)) || NEWS.find(read);
+      if (own) return edition(own, want);
+    }
     return recorded(news) ? news : edition(NEWS[0], 'en');
   };
 async function cover() {
