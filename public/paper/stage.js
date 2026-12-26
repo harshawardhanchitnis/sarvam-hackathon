@@ -187,15 +187,20 @@ export async function openEars() {
   // asks once; null when there is none or the answer is no
   if (now.mic) return now.mic;
   if (now.sound.silent || !navigator.mediaDevices?.getUserMedia) return null;
-  try {
-    now.mic = await openMic({ ctx: now.sound.ctx, audio: { echoCancellation: { ideal: 'all' } } });
-  } catch {
-    return null;
-  }
-  return now.mic;
+  asking ||= openMic({ ctx: now.sound.ctx, audio: { echoCancellation: { ideal: 'all' } } })
+    .then(
+      mic => (now.mic = mic),
+      () => null,
+    )
+    .finally(() => (asking = null));
+  return asking;
 }
-export function listenFor(onLaugh) {
-  if (now.mic) now.ear ||= openEar(now.mic.stream, { onLaugh });
+let asking = null; // the question to the visitor, for as long as it is on their screen
+// It may open before there is anything to listen for: onLaugh can come later
+let laughs = null;
+export function listenFor(onLaugh = null) {
+  laughs = onLaugh;
+  if (now.mic) now.ear ||= openEar(now.mic.stream, { onLaugh: () => laughs?.() });
 }
 export function closeEars() {
   now.ear?.close();

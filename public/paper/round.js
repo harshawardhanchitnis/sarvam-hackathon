@@ -82,7 +82,8 @@ export async function round(news, live = null) {
   warm().catch(() => {});
   $('duel').hidden = false;
   show('read');
-  aside(now.mic ? 'He puts on his reading face.' : 'Asking for your microphone, to hear who laughs first');
+  if (!live?.greeted) aside(now.mic ? 'He puts on his reading face.' : 'Asking for your microphone, to hear who laughs first');
+  else caption('');
   now.sound.room(true);
   now.sound.hum('rustle');
   paper.glide('press', 0, 0.8);
@@ -99,7 +100,7 @@ export async function round(news, live = null) {
   try {
     await during(ears());
     voices.then(() => now.sound.band?.load({ mic: !!now.mic }));
-    await rest(200);
+    await rest(live?.greeted ? 350 : 200);
     if (!live?.greeted) {
       now.ear?.learn();
       await stock('greeting');
@@ -133,6 +134,7 @@ async function read(part, more) {
   if (now.live && !now.news[part]) await within(now.live.get(part), 5000);
   const text = now.news[part];
   if (!text) return;
+  await now.live?.laid(part); // on the page before he reads it
   const sound = now.voice.want(part);
   now.voice.after(part);
   await utter(text, now.news.english?.[part], { sound, part, ...more });
@@ -146,13 +148,13 @@ async function duel() {
   paper.look(0.7, 1);
   paper.hold(0.55);
   closer(0.8, 0.5);
-  await rest(800);
+  await rest(600);
   paper.look(0, 0);
   leak();
-  await rest(420);
+  await rest(320);
   paper.hold(0.12); // and nothing happened. He is a serious man
   back(0.7);
-  await rest(480);
+  await rest(280);
   await read('lead');
   paper.hold(0.34);
   await rest(650);

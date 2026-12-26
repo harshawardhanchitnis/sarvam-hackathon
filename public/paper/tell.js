@@ -14,6 +14,7 @@ import {
   unlock,
   hush,
   openEars,
+  listenFor,
   closeEars,
   utter,
   clip,
@@ -29,11 +30,11 @@ import { odds, written } from './practice.js';
 import { LOUD } from './sound.js';
 import { shape, sworn, ownVerdict, knows, learn } from './shapes.js';
 import { credits } from './credit.js';
+import { warm } from './ear.js';
 
-const PRESS = 5000,
-  LATE = 11500, // the press always runs five seconds; after LATE a ready-made paper is read instead
+const PRESS = 3600,
+  LATE = 11500, // the press always runs this long; after LATE a ready-made paper is read instead
   DEAF = 8000, // when nothing has been heard by then, he cannot hear today
-  GREET = 6200, // when the writing takes longer than this, he says good morning while the press is still running
   LAST = 900; // its last two strokes, the knife, and a breath
 export const EXAMPLES = ['Salt went into the tea', 'The keys were in the fridge', 'Ten minutes in the lift, and nobody had pressed the button'];
 // Our own jokes in the nine languages after Hindi and English. Asked for when a story is told, in case he has to write it by hand
@@ -144,10 +145,12 @@ export function hear(dt) {
   now.sound.press(0.05 + loud * 0.9);
   paper.look(0, loud > 0.3 ? 0.1 : 0.5);
   if (loud > 0.3) {
+    h.long = (h.long || 0) + dt + (h.spoke ? h.quiet : 0); // from the first word to the last
     h.spoke += dt;
     h.quiet = 0;
   } else h.quiet += dt;
-  if (h.spoke > 0.7 && h.quiet > 2.1) h.done?.(); // two seconds of silence: they have finished
+  // Two seconds of silence: they have finished. After a whole story a second and a half is enough
+  if (h.spoke > 0.7 && h.quiet > (h.long > 3.5 ? 1.5 : 2.1)) h.done?.();
 }
 
 // ---------- the press
@@ -180,7 +183,7 @@ function paperInProgress(story) {
     news = { live: true, lang: story.lang || 'hi', deck: '', drawing: null },
     spoken = {}; // part -> how to ask for his voice reading it
   let over = false,
-    layout = null;
+    layout = new Set();
   const put = (k, v) => {
       box.set(k, v);
       waiting.get(k)?.forEach(r => r(v));
@@ -209,12 +212,12 @@ function paperInProgress(story) {
       stop.abort();
       end();
     },
-    async laid() {
-      await within(job.get('done'), 2500);
-      if (layout !== 'all') {
-        layout = 'all';
-        await paper.set(news, news.lang, { keep: true });
-      }
+    // Puts what has come so far on the page. Before the headline he does not wait for the rest: it is set while he reads
+    async laid(part) {
+      if (part ? layout.has(part) : layout.has('lead')) return;
+      layout = new Set(LINES.filter(l => news[l]));
+      await paper.set(news, news.lang, { keep: true });
+      if (!part) job.get('done').then(() => now.live === job && now.scene === 'read' && job.laid('correction_punch'));
     },
   };
   (async () => {
@@ -341,6 +344,8 @@ export async function print(story) {
   show('press');
   paper.listen(false);
   now.sound.press(1);
+  clip('greeting', told().lang);
+  warm().catch(() => {});
   paper.roll(1, 3.9, 9, 0.13);
   paper.look(0.3, 0.8);
   try {
@@ -366,8 +371,7 @@ export async function print(story) {
       by.permit();
       desk('cleared');
     }
-    const early = greet(job, left);
-    early.catch(() => {}); // the round may be over before he has said it
+    const hello = greet(job).catch(() => 0);
     if (!(await within(job.get('headline'), left(LATE)))) {
       ruling = job.box.get('verdict');
       return ruling === 'gentle' || ruling === 'help' ? sorry(ruling) : late(told(), job);
@@ -381,7 +385,8 @@ export async function print(story) {
     paper.slip();
     $('pressSay').textContent = 'Front page.';
     if (!(await within(job.get('lead'), left(LATE)))) return late(told(), job);
-    await rest(Math.max(0, left(PRESS) - LAST));
+    const till = (await within(hello, 2000)) || 0;
+    await rest(Math.max(0, left(PRESS) - LAST, till - performance.now() - LAST));
     paper.roll(1, 0.46, 2);
     await rest(LAST * 0.58);
     now.sound.press(0);
@@ -389,27 +394,38 @@ export async function print(story) {
     navigator.vibrate?.(30);
     paper.cut();
     await rest(LAST * 0.42);
-    await early;
     round(job.news, job).then(ended).catch(oops);
   } catch (e) {
     if (!(e instanceof Over)) oops(e);
   }
 }
-// Nobody waits more than ten seconds for his voice. Only for a story that may be joked about, and only when it is slow.
-async function greet(job, left) {
-  if (
-    await within(
-      job.get('lead').then(() => true),
-      left(GREET),
-    )
-  )
-    return;
-  const hello = await clip('greeting', job.news.lang);
-  if (!hello || now.live !== job || now.scene !== 'press' || job.box.get('lead')) return;
+// He says good morning while the press still runs, as soon as the story may be joked about. So the first thing he reads is the
+// headline. It gives the time at which he will have finished. The page learns here how much of his voice its own ear can hear.
+async function greet(job) {
+  const lang = job.news.lang,
+    here = () => now.live === job && now.scene === 'press',
+    mic = openEars().then(m => {
+      if (!m) return;
+      if (now.live !== job) return ['read', 'club'].includes(now.scene) || closeEars();
+      if (!here()) return; // allowed so late that the reading has begun: the round listens by itself
+      listenFor();
+      now.ear.learn();
+    }),
+    hello = await clip('greeting', lang);
+  await within(mic, 500); // on a phone, opening the microphone can cut a sound short
+  if (!hello || !here()) return 0;
   job.greeted = true;
   now.sound.press(0.3);
-  $('pressSay').textContent = WORDS[job.news.lang].greeting;
-  await during(now.sound.play(hello));
+  $('pressSay').textContent = WORDS[lang].greeting;
+  now.speaking = 'heard';
+  const said = now.sound.play(hello);
+  during(said)
+    .catch(() => {})
+    .then(() => {
+      now.ear?.learned();
+      if (here()) now.speaking = '';
+    });
+  return performance.now() + hello.duration * 1000;
 }
 async function late({ text, lang }, { why, by, greeted }) {
   // Nobody sees an error, and nobody is told a story that is not true: Sarvam did not write this one, so it says who did. First a
@@ -526,6 +542,7 @@ async function another(text) {
   print({ text, into: hindi ? 'hi' : 'en', lang: hindi ? 'hi' : 'en' });
 }
 async function sorry(kind) {
+  hush();
   now.live?.stop();
   now.live = null;
   now.sound.press(0);
