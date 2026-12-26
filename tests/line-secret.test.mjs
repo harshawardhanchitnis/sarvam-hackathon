@@ -5,14 +5,14 @@ import http from 'node:http';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-const SECRET = 'a paper boat', asked = []; let says = 'क्या यह नाव है', right = false, writes = 'नहीं।', heard = '', touchy = 'no', dull = false, busy = false, means = 'Is it a boat';
+const SECRET = 'a paper boat', asked = []; let says = 'क्या यह नाव है', right = false, writes = 'नहीं।', heard = '', touchy = 'no', dull = false, busy = false, doubt = false, means = 'Is it a boat';
 const nameOf = b => b.response_format?.json_schema.name || 'prism', since = async does => { const n = asked.length; const got = await does(); return [asked.slice(n), got]; };
 const stand = http.createServer(async (q, s) => {
   const parts = []; for await (const c of q) parts.push(c); const raw = Buffer.concat(parts).toString('utf8'), out = b => { s.writeHead(200, { 'Content-Type': 'application/json' }); s.end(JSON.stringify(b)); };
   if (q.url === '/speech-to-text') { heard = raw; return out({ transcript: says, words: says ? says.split(' ').map((text, i) => ({ text, start: i * .3, end: i * .3 + .25 })) : [], language_code: 'hi-IN', language_probability: 1 }); }
   const b = JSON.parse(raw); asked.push(b); if (q.url === '/v2/systemone') return out({ answers: Object.fromEntries(Object.entries(b.questions).map(([id, x]) => [id, { noul: id.startsWith('smile') && /crows/.test(x.instructions) ? .9 : .1 }])) });
   const kind = nameOf(b), n = asked.filter(x => nameOf(x) === kind).length; if (busy && kind === 'jokes') { s.writeHead(429); return s.end(); }
-  out({ choices: [{ message: { content: JSON.stringify({ judged: { right }, meaning: { english: means, fit: true, touchy }, jokes: { home: `Joke ${n}.`, thing: n % 5 || dull ? '' : 'The crows have refused.', already: '' }, reply: { says: writes, ends: writes && 'इशारा।' } }[kind]) } }] });
+  out({ choices: [{ message: { content: JSON.stringify({ judged: { right: right && !(doubt && b.messages.at(-1).content.includes(means)) }, meaning: { english: means, fit: true, touchy }, jokes: { home: `Joke ${n}.`, thing: n % 5 || dull ? '' : 'The crows have refused.', already: '' }, reply: { says: writes, ends: writes && 'इशारा।' } }[kind]) } }] });
 });
 await new Promise(r => stand.listen(0, r)); test.after(() => stand.close());
 Object.assign(process.env, { SARVAM_BASE_URL: `http://127.0.0.1:${stand.address().port}`, SARVAM_API_KEY: 'k', LINE_ANSWER: SECRET, LINE_OWNER_PASSWORD: 'correct horse battery', LINE_HINTS: 'It floats. | It is folded.', DATA_DIR: await mkdtemp(path.join(tmpdir(), 'line-')) }); delete process.env.SARVAM_MOCK;
@@ -28,6 +28,11 @@ test('a right guess always gets the same sentence, never one from the model, and
 });
 test('if the model writes nothing, there is still a reply', async () => { writes = ''; const v = await verdict(); assert.ok(v.reply.length > 10); assert.ok(v.replyEnglish); writes = 'नहीं।'; });
 test('the joke Prism likes best is the one they hear, and its English is ours', async () => { const [calls, v] = await since(verdict), told = JSON.parse(calls.find(b => nameOf(b) === 'reply').messages.at(-1).content); assert.equal(told.joke, 'The crows have refused.'); assert.match(v.replyEnglish, /^No\. The crows have refused\. A hint: it (floats|is folded)\.$/); assert.equal(v.reply, 'नहीं। इशारा।'); });
+test('one or two words have to be right twice, as they were heard and in English', async () => {
+  const sentence = says; right = doubt = true;
+  for (const [words, times] of [['नाव', 2], [sentence, 1]]) { says = words; const [calls, v] = await since(verdict); assert.equal(calls.filter(b => nameOf(b) === 'judged').length, times); assert.equal(v.right, times === 1); assert.match(v.replyEnglish, times === 1 ? /^Exactly right/ : /^No\. The crows have refused\./); }
+  says = sentence; right = doubt = false;
+});
 test('whoever names only what everybody can see is told so, and asked again', async () => {
   for (const [english, judged, is] of [['A rangoli?', true, false], ['Some kind of pattern', false, false], ['The very same rangoli', true, true], ['The very same rangoli', false, false]]) {
     means = english; right = judged; const [calls, v] = await since(verdict); assert.equal(v.right, is, english); assert.ok(!calls.some(b => ['prism', 'reply'].includes(nameOf(b))), english); assert.match(v.replyEnglish, is ? /^Exactly right/ : /^Yes, we can all see that\./); assert.equal(v.pass, pass(v.reply, 'hi-IN'));

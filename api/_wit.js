@@ -93,11 +93,11 @@ At most 20 words together, the way people talk at home and not the way they writ
 const SORRY = { hi: 'यह सुनकर बहुत दुख हुआ। नहीं, यह वह नहीं है।', en: 'I’m so sorry to hear that. No, it isn’t that.', bn: 'শুনে খুব খারাপ লাগল। না, এটা সেটা নয়।', gu: 'સાંભળીને બહુ દુઃખ થયું. ના, એ નથી.', kn: 'ಕೇಳಿ ತುಂಬಾ ಬೇಜಾರಾಯ್ತು. ಇಲ್ಲ, ಅದಲ್ಲ.', ml: 'കേട്ടിട്ട് ഒരുപാട് വിഷമമായി. അല്ല, അതല്ല.', mr: 'ऐकून खूप वाईट वाटलं. नाही, ते हे नाही.', od: 'ଶୁଣି ବହୁତ ଦୁଃଖ ଲାଗିଲା। ନା, ତାହା ନୁହେଁ।', pa: 'ਸੁਣ ਕੇ ਬਹੁਤ ਦੁੱਖ ਹੋਇਆ। ਨਹੀਂ, ਇਹ ਉਹ ਨਹੀਂ ਹੈ।', ta: 'கேட்டதும் ரொம்ப வருத்தமா இருக்கு. இல்லைங்க, அது இல்லை.', te: 'వినడానికి చాలా బాధగా ఉంది. కాదండీ, అది కాదు.' };
 export const inEnglish = (joke, hint) => [joke ? 'No. ' + joke : 'No, it isn’t that.', hint ? 'A hint: ' + hint[0].toLowerCase() + hint.slice(1) : 'Please try again.'].join(' ');
 
-// guess: their words. l: the language of the reply. wrong: a promise that says whether the guess is wrong, because a right one needs no joke
-export async function answerBack(guess, l, hint, { man = false, wrong = true } = {}) {
+// guess: their words. l: the language of the reply. wrong: asked with the guess in English, says whether it is wrong, because a right one needs no joke
+export async function answerBack(guess, l, hint, { man = false, wrong = async () => true } = {}) {
   if (MOCK) { const [joke, clue, says, ends] = ALOUD[l] || ALOUD.hi, english = inEnglish(joke, clue), en = l === 'en'; return { english: '', fit: true, reply: en ? english : says + ' ' + ends, replyEnglish: en ? '' : english, joke }; }          // practice, without a key
   const tries = Array.from({ length: Date.now() - crowded < 6e4 ? 2 : SETS }, (_, go) => soon(three(guess, go), 2500).catch(e => { if (e.status === 429) crowded = Date.now(); return {}; })), { english, fit, touchy } = await soon(meaning(guess, l), 4000);
-  if (seen(english || guess) !== 'no' || !(await wrong)) return { english, fit, reply: '', replyEnglish: '' };
+  if (seen(english || guess) !== 'no' || !(await wrong(english))) return { english, fit, reply: '', replyEnglish: '' };
   if (touchy === 'sorry') return { english, fit, reply: SORRY[l], replyEnglish: l === 'en' ? '' : SORRY.en };
   const byHand = ours(english || guess), lines = touchy === 'yes' || !fit ? [] : [...new Set([byHand, ...(await Promise.all(tries)).flatMap(t => [t.home, t.thing, t.already])])].filter(line => line && line.length < 110);
   const joke = lines.length ? await soon(best(english || guess, lines, byHand), 1500).catch(() => '') : '', replyEnglish = inEnglish(joke, hint);

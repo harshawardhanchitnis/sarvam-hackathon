@@ -76,12 +76,15 @@ export const POST = guard(async request => {
     if (!paid) return later();
     const h = await soon(hear(clip, { name: 'guess.' + kind, mode: 'transcribe', ...(told && { lang: told }) }), PATIENCE.hear * 1000, 'hearing').catch(e => { console.error(e.message); return null; }); if (!h) return later(); const guess = h.text.slice(0, 400); await send({ heard: { text: guess, lang: h.lang, words: h.words } }); if (!guess) return;
     const lang = spoken(h.lang), l = lang.split('-')[0], list = hints(), hint = list.length ? list[Math.floor(Math.random() * list.length)] : '', swears = rude(guess);
-    const judged = soon(judge(guess, process.env.LINE_ANSWER || 'a practice secret'), PATIENCE.answer * 1000, 'judging'), wrong = judged.then(j => j.right === false, () => false);          // a right guess, or one nobody can judge, needs no joke
+    const answer = process.env.LINE_ANSWER || 'a practice secret', judged = soon(judge(guess, answer), PATIENCE.answer * 1000, 'judging'); let twice = true;
+    // Says whether the guess needs a joke. A right one doesn't, and neither does one that nobody can judge.
+    // A word that was heard badly can look right by accident, so one or two words have to be right twice: as they were heard, and in English
+    const few = guess.trim().split(/\s+/).length < 3, wrong = async english => { try { const { right } = await judged; if (right && few && english && english !== guess) twice = (await judge(english, answer)).right; return !right || !twice; } catch { return false; } };
     const both = await Promise.allSettled([judged, swears ? { english: '', reply: '', replyEnglish: '', fit: false } : soon(answerBack(guess, l, hint, { man: MEN.includes(l), wrong }), PATIENCE.answer * 1000, 'answering')]), j = both[0].value, timed = h.words.map(w => [w.text, w.start, w.end]), length = seconds || +Math.max(1, (h.words.at(-1)?.end || 3) + .3).toFixed(2);
     for (const b of both) if (b.reason) console.error(b.reason.message);
     if (typeof j?.right !== 'boolean') return later({ lang: h.lang, text: guess, words: timed, seconds: length, ...(swears && { fit: false }) });          // nobody can say whether it's right, so nothing is said about it
     const a = both[1].value || { english: '', reply: '', replyEnglish: '', fit: null };
-    const right = truly(j.right, a.english || guess), { reply, replyEnglish } = right ? fixed(YES, l) : seen(a.english || guess) !== 'no' ? fixed(SEEN, l) : a.reply ? a : fixed(SHELF, l);
+    const right = truly(j.right && twice, a.english || guess), { reply, replyEnglish } = right ? fixed(YES, l) : seen(a.english || guess) !== 'no' ? fixed(SEEN, l) : a.reply ? a : fixed(SHELF, l);
     await send({ verdict: { right, english: a.english === guess ? '' : a.english, reply, replyEnglish: replyEnglish || '', lang, pass: pass(reply, lang) } });
     if (wanted) await send({ kept: await store({ lang: h.lang, text: guess, english: a.english, words: timed, seconds: length, right, fit: a.fit }) });
   };
